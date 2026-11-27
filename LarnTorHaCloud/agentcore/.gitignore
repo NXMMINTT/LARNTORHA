@@ -1,0 +1,17 @@
+# Secrets (local environment files are never committed)
+.env.local
+
+# CDK Build Artifacts
+cdk/cdk.out/
+cdk/node_modules/
+
+# CLI Internals
+.cli/*
+
+# Ephemeral Staging
+.cache/*
+
+# Account-specific files stay local (the GitHub mirror is public):
+# copy aws-targets.example.json to aws-targets.json and set your account;
+# .cli/deployed-state.json is written by the agentcore CLI on deploy.
+aws-targets.json

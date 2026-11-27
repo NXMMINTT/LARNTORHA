@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#d71920" />
+  <title>ระบบทำงานอย่างไร · หลานโทรหา</title>
+  <link rel="icon" href="favicon.png" type="image/png" />
+  <link rel="stylesheet" href="fonts/fonts.css" />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="docs.js" defer></script>
+</head>
+<body>
+<header class="site-header"><div class="nav-shell">
+  <a class="brand" href="index.html"><img src="img/logo.webp" alt="หลานโทรหา LarnTorHa" width="258" height="120" /></a>
+  <nav aria-label="เมนูหลัก"><a href="index.html#overview" data-th="ภาพรวม" data-en="Overview">ภาพรวม</a><a href="index.html#presentation" data-th="สไลด์" data-en="Slides">สไลด์</a><a href="docs.html" data-th="เอกสาร" data-en="Docs">เอกสาร</a><a href="index.html#demo" data-th="เดโม" data-en="Demo">เดโม</a></nav>
+  <div class="nav-actions"><div class="lang-switch" role="group" aria-label="Language"><button type="button" class="lang active" data-lang="th" aria-pressed="true">TH</button><button type="button" class="lang" data-lang="en" aria-pressed="false">EN</button></div><a class="nav-cta" href="index.html#demo" data-th="เปิดเดโม" data-en="Live demo">เปิดเดโม</a></div>
+</div></header>
+<main class="doc" id="main"><div class="doc-inner">
+  <p class="eyebrow">Architecture · Docs</p>
+  <h1 data-th="หลานโทรหา สร้างอย่างไร" data-en="How LarnTorHa is built">หลานโทรหา สร้างอย่างไร</h1>
+  <p class="hero-lead" data-th="ส่วนประกอบหลัก บริการ AWS และการไหลของข้อมูลในต้นแบบที่ใช้งานได้วันนี้ รวมถึงแผนโทรศัพท์จริงในอนาคต" data-en="The components, AWS services and data flow in today's working prototype, plus the future real-phone plan.">ส่วนประกอบหลัก บริการ AWS และการไหลของข้อมูลในต้นแบบที่ใช้งานได้วันนี้ รวมถึงแผนโทรศัพท์จริงในอนาคต</p>
+
+  <section class="call-flow" aria-labelledby="flow-title">
+    <p class="kicker">One call · End to end</p>
+    <h2 id="flow-title" data-th="การทำงานของหนึ่งสาย ใน 5 ขั้น" data-en="One call in 5 steps">การทำงานของหนึ่งสาย ใน 5 ขั้น</h2>
+    <div class="flow-grid">
+      <article><b>01</b><h3 data-th="โทรออก" data-en="Call out">โทรออก</h3><p data-th="ต้นแบบเริ่มจากหน้าเว็บ ส่วนระบบจริงจะให้ EventBridge Scheduler สั่ง Amazon Connect โทรเวลาเดิมทุกวัน" data-en="The prototype starts in the browser. The real service will use EventBridge Scheduler and Amazon Connect at the same time each day.">ต้นแบบเริ่มจากหน้าเว็บ ส่วนระบบจริงจะให้ EventBridge Scheduler สั่ง Amazon Connect โทรเวลาเดิมทุกวัน</p></article>
+      <article><b>02</b><h3 data-th="ผู้สูงอายุรับสาย" data-en="Older person answers">ผู้สูงอายุรับสาย</h3><p data-th="น้องหลานแนะนำตัวว่าเป็นผู้ช่วย AI ผู้สูงอายุใช้โทรศัพท์ปกติ ไม่ต้องใช้แอป" data-en="LarnTorHa identifies itself as an AI assistant. The older person uses a normal phone, with no app.">น้องหลานแนะนำตัวว่าเป็นผู้ช่วย AI ผู้สูงอายุใช้โทรศัพท์ปกติ ไม่ต้องใช้แอป</p></article>
+      <article><b>03</b><h3 data-th="คุยและฟัง" data-en="Talk and listen">คุยและฟัง</h3><p data-th="Transcribe ฟังภาษาไทย AgentCore กับ Claude Sonnet 5 ชวนคุย เตือนยา และถาม 2Q เฉพาะเมื่อยินยอม อนาคต Polly จะพูดกลับเมื่อรองรับภาษาไทย" data-en="Transcribe hears Thai. AgentCore and Claude Sonnet 5 converse, remind about medication and ask 2Q only with consent. Polly can speak replies when Thai is supported.">Transcribe ฟังภาษาไทย AgentCore กับ Claude Sonnet 5 ชวนคุย เตือนยา และถาม 2Q เฉพาะเมื่อยินยอม อนาคต Polly จะพูดกลับเมื่อรองรับภาษาไทย</p></article>
+      <article><b>04</b><h3 data-th="วางสายและสรุป" data-en="Hang up and summarise">วางสายและสรุป</h3><p data-th="กฎความปลอดภัยตรวจคำเร่งด่วน และ Bedrock สรุปสำหรับ อสม. กับลูกหลาน พร้อมระดับความเสี่ยง" data-en="Safety rules detect urgent words. Bedrock creates separate summaries for the health volunteer and family, plus a risk level.">กฎความปลอดภัยตรวจคำเร่งด่วน และ Bedrock สรุปสำหรับ อสม. กับลูกหลาน พร้อมระดับความเสี่ยง</p></article>
+      <article><b>05</b><h3 data-th="ส่งต่อให้คนดูแล" data-en="Hand off to carers">ส่งต่อให้คนดูแล</h3><p data-th="บันทึกผลใน DynamoDB อัปเดต Dashboard และสร้างการ์ด LINE ให้ลูกหลาน ภายในเป้าหมาย 5 นาที" data-en="Save to DynamoDB, update the dashboard and create the family LINE card within the five-minute target.">บันทึกผลใน DynamoDB อัปเดต Dashboard และสร้างการ์ด LINE ให้ลูกหลาน ภายในเป้าหมาย 5 นาที</p></article>
+    </div>
+  </section>
+
+  <h2 data-th="ระบบที่ทำงานอยู่ตอนนี้" data-en="What works today">ระบบที่ทำงานอยู่ตอนนี้</h2>
+  <pre>เบราว์เซอร์ (อสม. / ผู้ทดสอบ)
+   │ HTTPS
+   ▼
+Amazon ECS Express Mode (Fargate) ─ งาน 1 ชุด มี 2 containers
+   ├─ Next.js web (container เดียวที่เปิดสู่สาธารณะ)
+   └─ FastAPI backend (รับจากหน้าเว็บภายใน task เดียวกัน)
+          ├─► Amazon Bedrock AgentCore Runtime
+          │      └─► น้องหลาน (Strands Agents) ─► Amazon Bedrock (Claude Sonnet 5)
+          ├─► Amazon Bedrock ─ วิเคราะห์หลังวางสาย ─► Dashboard + การ์ด LINE
+          ├─► Amazon DynamoDB ─ ผู้สูงอายุ, ผลสาย, งานติดตาม 9Q
+          └─► URL ชั่วคราว ─► Amazon Transcribe (th-TH streaming)</pre>
+
+  <h2 data-th="บริการ AWS และหน้าที่" data-en="AWS services and roles">บริการ AWS และหน้าที่</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Service</th><th data-th="หน้าที่" data-en="Role">หน้าที่</th></tr></thead>
+    <tbody>
+      <tr><td>Amazon ECS Express Mode (Fargate)</td><td data-th="รัน Next.js และ FastAPI พร้อม HTTPS" data-en="Runs Next.js and FastAPI over HTTPS">รัน Next.js และ FastAPI พร้อม HTTPS</td></tr>
+      <tr><td>Bedrock AgentCore Runtime</td><td data-th="โฮสต์ agent น้องหลานที่สร้างด้วย Strands Agents" data-en="Hosts the Strands-based น้องหลาน agent">โฮสต์ agent น้องหลานที่สร้างด้วย Strands Agents</td></tr>
+      <tr><td>Amazon Bedrock · Claude Sonnet 5</td><td data-th="สร้างคำตอบ สรุปสาย และระดับความเสี่ยง" data-en="Creates replies, call summaries and risk levels">สร้างคำตอบ สรุปสาย และระดับความเสี่ยง</td></tr>
+      <tr><td>Amazon Transcribe (th-TH)</td><td data-th="แปลงเสียงไทยเป็นข้อความแบบสตรีม" data-en="Streams Thai speech to text">แปลงเสียงไทยเป็นข้อความแบบสตรีม</td></tr>
+      <tr><td>Amazon DynamoDB</td><td data-th="เก็บผู้สูงอายุ ผลสาย และงานติดตาม 9Q" data-en="Stores elders, call results and 9Q follow-ups">เก็บผู้สูงอายุ ผลสาย และงานติดตาม 9Q</td></tr>
+      <tr><td>Secrets Manager · IAM · CloudWatch</td><td data-th="เก็บรหัสลับ จำกัดสิทธิ์ และเก็บ log" data-en="Protects secrets, limits access and records logs">เก็บรหัสลับ จำกัดสิทธิ์ และเก็บ log</td></tr>
+      <tr><td>CodeCommit · CodeBuild · ECR · CloudFormation</td><td data-th="เก็บโค้ด build images และสร้างระบบเป็นโค้ด" data-en="Stores source, builds images and provisions infrastructure">เก็บโค้ด build images และสร้างระบบเป็นโค้ด</td></tr>
+      <tr><td>Amazon S3 + CloudFront</td><td data-th="โฮสต์ microsite นี้แบบ static และ HTTPS" data-en="Hosts this static HTTPS microsite">โฮสต์ microsite นี้แบบ static และ HTTPS</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2 data-th="แผนอนาคต: โทรเข้าโทรศัพท์จริง" data-en="Future: real phone calls">แผนอนาคต: โทรเข้าโทรศัพท์จริง</h2>
+  <pre>EventBridge Scheduler (09:00 ทุกวัน)
+   ▼
+Amazon Connect ─ โทรออกเบอร์ผู้สูงอายุ
+   ├─► Amazon Transcribe ─ ฟังเสียงภาษาไทย
+   ├─► AgentCore Runtime + Bedrock ─ สร้างบทสนทนา
+   └─► Amazon Polly ─ พูดคำตอบกลับในสาย (เมื่อรองรับเสียงไทย)
+วางสาย ─► Bedrock สรุป ─► DynamoDB
+          ├─► Dashboard อสม.
+          └─► LINE ลูกหลาน ภายใน 5 นาที</pre>
+  <p class="note" data-th="สิ่งที่ต้องพิสูจน์ก่อนนำร่อง: Amazon Connect ต้องได้รับอนุญาตให้โทรไปประเทศไทย และ Amazon Polly ยังไม่มีเสียงภาษาไทย ณ ตอนนี้ จึงใช้โมเดลเสียงไทยบน SageMaker เป็นแนวทางระหว่างรอการรองรับ" data-en="Gates before a pilot: Amazon Connect must be enabled for calls to Thailand. Amazon Polly has no Thai voice today, so a Thai voice model on SageMaker is the interim plan until Polly supports Thai.">สิ่งที่ต้องพิสูจน์ก่อนนำร่อง: Amazon Connect ต้องได้รับอนุญาตให้โทรไปประเทศไทย และ Amazon Polly ยังไม่มีเสียงภาษาไทย ณ ตอนนี้ จึงใช้โมเดลเสียงไทยบน SageMaker เป็นแนวทางระหว่างรอการรองรับ</p>
+  <div class="hero-actions"><a class="button primary" href="index.html#presentation" data-th="กลับไปดูสไลด์" data-en="Back to slides">กลับไปดูสไลด์</a><a class="button secondary" href="https://la-9f0c86215a594b23b4c8d9bb2ea44061.ecs.ap-southeast-1.on.aws/demo" target="_blank" rel="noopener" data-th="เปิด Live Demo" data-en="Open live demo">เปิด Live Demo</a></div>
+</div></main>
+<footer><div><img src="img/face.webp" alt="" width="64" height="64" /><p><strong>หลานโทรหา · LarnTorHa</strong><span data-th="ทีมสาดไปสมาชิก" data-en="Team สาดไปสมาชิก">ทีมสาดไปสมาชิก</span></p></div><p data-th="ต้นแบบเพื่อการสาธิต ไม่ใช่บริการวินิจฉัยหรือสายด่วน" data-en="Demonstration prototype, not a diagnostic or emergency service.">ต้นแบบเพื่อการสาธิต ไม่ใช่บริการวินิจฉัยหรือสายด่วน</p></footer>
+</body></html>

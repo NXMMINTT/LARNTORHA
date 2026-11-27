@@ -74,6 +74,7 @@ uv run python scripts/create_osm.py --name "สมใจ ใจดี" --phone 0
 
 ## Decisions
 
+- **Demo reset supports both memory and DynamoDB:** `/v1/demo/reset` clears every item in the configured table and reseeds it when using DynamoDB. The route is available only with `DEMO_MODE=true`, which configuration forbids in production. Startup seeds only when the demo OSM is absent, so restarts preserve existing data.
 - **แดชบอร์ดลูกหลาน `/family` (ผู้ใช้สั่งเพิ่ม 2026-11-21 นอกขอบเขต §0 เดิม):** เข้าผ่าน LINE Login (LIFF) จากปุ่ม "ข้อมูลผู้สูงอายุ" ในเมนู LINE · backend ตรวจ ID token กับ LINE (`LINE_LOGIN_CHANNEL_ID`) แล้วออก session แยกจากของ อสม. (cookie `ltr_family`, path `/family`) · แสดงเฉพาะข้อมูลฉบับครอบครัว: สถานะ, summary_family, ยา, ตารางยา, อสม. ที่ดูแล **ไม่แสดง 2Q/9Q, เหตุผลความเสี่ยง, หลักฐานจากบทสนทนา, สรุปฉบับ อสม. และอารมณ์** · LINE Login channel ต้องอยู่ provider เดียวกับ Messaging API ไม่อย่างนั้น userId ไม่ตรงกัน
 - **Rich menu ของ LINE OA (6 ปุ่ม):** ปุ่มส่ง postback `menu=<key>` บอทตอบจากข้อมูลจริงเฉพาะลูกหลานที่เชื่อม LINE แล้ว (`app/services/line_menu.py`) ไม่แสดงเรื่อง 2Q/9Q หรือเหตุผลความเสี่ยง ปุ่ม "ตั้งค่าการแจ้งเตือน" ตอบว่า "เร็ว ๆ นี้" เพราะยังไม่มีฟีเจอร์ ปุ่ม "ติดต่อเจ้าหน้าที่" แสดงแค่ชื่อและตำบลของ อสม. **ไม่แสดงเบอร์ อสม.** (เลือกทางที่ปลอดภัยด้าน privacy) สร้าง/เปลี่ยนเมนูด้วย `uv run python scripts/setup_rich_menu.py`
 - **ปิด `cacheComponents` ของ Next.js 16:** ทุกหน้าที่มีข้อมูลเป็นข้อมูลส่วนตัวรายบัญชีและต้อง `no-store` จึงใช้ dynamic rendering ล้วน ลดความเสี่ยงที่ข้อมูลสุขภาพจะถูก cache ข้ามผู้ใช้
@@ -92,16 +93,8 @@ uv run python scripts/create_osm.py --name "สมใจ ใจดี" --phone 0
 - **Rate limit ใช้ IP ที่ Next.js ส่งมาใน `X-Client-IP`** (เชื่อได้เพราะต้องมี internal token) production ต้องเสริมด้วย AWS WAF
 - **ยังไม่เก็บ transcript ถาวร** (`RETAIN_TRANSCRIPT_DAYS` ยังไม่ได้ทำ ค่าเริ่มต้น 0 จึงไม่มีผล)
 
-## AWS
-
-- **ข้อมูล:** Amazon DynamoDB (`REPO_DRIVER=dynamodb`, `app/repo/dynamo.py`) ตาม single-table §9 ทุก test ของ API รันทั้ง memory และ DynamoDB (moto)
-- **AI:** Amazon Bedrock Converse + Bedrock Guardrails (`infra/guardrail.json`: ห้ามแนะนำยา/วินิจฉัย/ขอข้อมูลการเงินใน output, ปิดบังเลขบัตร บัญชี เบอร์โทร ไม่ตรวจฝั่ง input เพื่อไม่ให้บล็อกเรื่องทำร้ายตัวเองตาม §5A.7)
-- **เสียงในโหมดเดโม:** Amazon Transcribe Streaming (th-TH) ผ่าน `POST /v1/demo/transcribe` ไม่เก็บไฟล์เสียง (Amazon Polly ยังไม่มีเสียงภาษาไทย น้องหลานจึงตอบเป็นข้อความ)
-- **Metric/Alarm:** `bedrock_fallback` ส่งเป็น CloudWatch Embedded Metric Format (`app/metrics.py`) และ alarm `larntorha-bedrock-fallback`
-- **Deploy:** `cd backend && uv run python ../infra/deploy_aws.py` สร้าง/อัปเดต DynamoDB, Guardrail, Secrets Manager, IAM, ECR, App Runner (backend + frontend) และ CloudWatch alarm (ต้อง `aws sso login` และเปิด Docker ก่อน)
-- **วัดความแม่นยำ:** `cd backend && uv run python scripts/eval_bedrock.py --write` → `docs/eval-results.md` (24 บทสนทนา)
-
 ## ยังไม่ได้ทำ
 
-- `RETAIN_TRANSCRIPT_DAYS` (ยังไม่เก็บ transcript ถาวร ซึ่งเป็นค่าเริ่มต้นที่ต้องการอยู่แล้ว)
-- `/v1/demo/reset` ใช้ได้เฉพาะ memory repo (ตาม §6.5) บน DynamoDB ไม่ล้างข้อมูล
+- หน้า `/demo` บนเว็บ และการต่อ `agent.py` เข้ากับ `/v1/demo/calls`
+- fixtures ให้ครบ 24 ชุด + `scripts/eval_bedrock.py` + `docs/eval-results.md` (ตอนนี้มี 8 ชุด)
+- Bedrock Guardrail จริง, Dockerfile/deploy

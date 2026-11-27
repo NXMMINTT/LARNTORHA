@@ -1,134 +1,459 @@
 "use client";
-// Speech-to-text for the /demo voice call with Amazon Transcribe (th-TH), user decision
-// 2026-11-21: AWS only. The browser records the mic as 16 kHz mono 16-bit PCM, stops after a
-// pause (or when the user presses stop), and posts it to /demo/transcribe → backend → Transcribe.
-// Use with made-up demo content only.
-import { useCallback, useRef, useState, useSyncExternalStore } from "react";
+// One utterance via Amazon Transcribe, with Web Speech as the browser fallback.
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-const RATE = 16_000;
-const MAX_SECONDS = 30;
-const SILENCE_MS = 1500; // stop after this long a pause once speech was heard
-const SPEECH_RMS = 0.02; // above this a frame counts as speech
+import { sttSessionAction } from "@/app/demo/actions";
 
-const noop = () => () => {};
-const canRecord = () =>
-  typeof window !== "undefined" &&
-  !!navigator.mediaDevices?.getUserMedia &&
-  typeof window.AudioContext !== "undefined";
+import { encodeAudioEvent, EventStreamDecoder } from "./eventstream";
+import { Resampler, Vad } from "./vad";
 
-/** Float samples at `from` Hz → 16-bit PCM at 16 kHz (simple averaging downsampler). */
-function toPcm16(chunks: Float32Array[], from: number): ArrayBuffer {
-  const total = chunks.reduce((n, c) => n + c.length, 0);
-  const input = new Float32Array(total);
-  let o = 0;
-  for (const c of chunks) {
-    input.set(c, o);
-    o += c.length;
-  }
-  const ratio = from / RATE;
-  const out = new Int16Array(Math.floor(total / ratio));
-  for (let i = 0; i < out.length; i++) {
-    const start = Math.floor(i * ratio);
-    const end = Math.min(total, Math.floor((i + 1) * ratio));
-    let sum = 0;
-    for (let j = start; j < end; j++) sum += input[j];
-    const v = Math.max(-1, Math.min(1, sum / Math.max(1, end - start)));
-    out[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
-  }
-  return out.buffer;
+// Minimal types: SpeechRecognition is not in TypeScript's lib.dom.
+interface RecognitionResult {
+  isFinal: boolean;
+  0: { transcript: string };
+}
+interface RecognitionEvent {
+  resultIndex: number;
+  results: ArrayLike<RecognitionResult>;
+}
+interface Recognition {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  maxAlternatives: number;
+  start(): void;
+  stop(): void;
+  abort(): void;
+  onresult: ((e: RecognitionEvent) => void) | null;
+  onerror: ((e: { error: string }) => void) | null;
+  onend: (() => void) | null;
+}
+type RecognitionCtor = new () => Recognition;
+
+function getCtor(): RecognitionCtor | null {
+  if (typeof window === "undefined") return null;
+  const w = window as unknown as {
+    SpeechRecognition?: RecognitionCtor;
+    webkitSpeechRecognition?: RecognitionCtor;
+  };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
-type Rec = { stop: (keep: boolean) => void };
+const noop = () => () => {};
+
+function canStream(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof AudioContext !== "undefined" &&
+    typeof AudioWorkletNode !== "undefined" &&
+    "audioWorklet" in AudioContext.prototype &&
+    typeof navigator.mediaDevices?.getUserMedia === "function" &&
+    typeof WebSocket !== "undefined"
+  );
+}
+
+const WORKLET = `class Capture extends AudioWorkletProcessor {
+  process(inputs) {
+    const channel = inputs[0]?.[0];
+    if (channel) {
+      const copy = channel.slice();
+      this.port.postMessage(copy, [copy.buffer]);
+    }
+    return true;
+  }
+}
+registerProcessor("demo-capture", Capture);`;
+
+interface Session {
+  stop(): void;
+  cancel(update?: boolean): void;
+}
+
+interface TranscriptResult {
+  ResultId: string;
+  IsPartial: boolean;
+  Alternatives: { Transcript: string }[];
+}
+
+const ERRORS: Record<string, string> = {
+  "not-allowed": "เบราว์เซอร์ไม่ได้รับอนุญาตให้ใช้ไมค์ กดอนุญาตที่แถบที่อยู่ แล้วลองใหม่",
+  "service-not-allowed": "เบราว์เซอร์ไม่อนุญาตให้ใช้ระบบแปลงเสียง",
+  "no-speech": "ไม่ได้ยินเสียง ลองกดพูดใหม่",
+  "audio-capture": "ไม่พบไมโครโฟน",
+  network: "แปลงเสียงไม่ได้ เพราะเชื่อมต่ออินเทอร์เน็ตไม่ได้",
+  transcribe: "แปลงเสียงไม่สำเร็จ (Amazon Transcribe) ลองกดพูดใหม่",
+};
 
 /**
- * Press to talk: listen() records one utterance; onFinal gets the text from Amazon Transcribe.
+ * Press to talk: listen() records one utterance; onFinal gets the text when the speaker stops.
  */
 export function useSpeech(onFinal: (text: string) => void) {
-  const supported = useSyncExternalStore(noop, canRecord, () => false);
+  const supported = useSyncExternalStore(
+    noop,
+    () => canStream() || getCtor() !== null,
+    () => false,
+  );
   const [listening, setListening] = useState(false);
   const [interim, setInterim] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const recRef = useRef<Rec | null>(null);
+  const sessionRef = useRef<Session | null>(null);
 
-  const listen = useCallback(async () => {
-    if (recRef.current) return;
+  useEffect(() => () => sessionRef.current?.cancel(false), []);
+
+  const listen = useCallback(() => {
+    if (sessionRef.current || (!canStream() && !getCtor())) return;
     setError(null);
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
-      });
-    } catch {
-      setError("เบราว์เซอร์ไม่ได้รับอนุญาตให้ใช้ไมค์ กดอนุญาตที่แถบที่อยู่ แล้วลองใหม่");
-      return;
-    }
-    const ctx = new AudioContext();
-    const source = ctx.createMediaStreamSource(stream);
-    const node = ctx.createScriptProcessor(4096, 1, 1);
-    const chunks: Float32Array[] = [];
-    const started = performance.now();
-    let heard = false;
-    let lastVoice = started;
-    let done = false;
+    setInterim("");
+    setListening(true);
 
-    const finish = async (keep: boolean) => {
-      if (done) return;
-      done = true;
-      node.disconnect();
-      source.disconnect();
-      stream.getTracks().forEach((t) => t.stop());
-      const rate = ctx.sampleRate;
-      void ctx.close();
-      recRef.current = null;
-      setListening(false);
-      if (!keep || !heard) {
+    let active = true;
+    let ending = false;
+    let text = "";
+    let rec: Recognition | null = null;
+    let ws: WebSocket | null = null;
+    let stream: MediaStream | null = null;
+    let ctx: AudioContext | null = null;
+    let source: MediaStreamAudioSourceNode | null = null;
+    let worklet: AudioWorkletNode | null = null;
+    let mute: GainNode | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let endAudio: (() => void) | null = null;
+
+    function closeMic() {
+      if (worklet) {
+        worklet.port.onmessage = null;
+        worklet.onprocessorerror = null;
+        worklet.port.close();
+        worklet.disconnect();
+        worklet = null;
+      }
+      source?.disconnect();
+      mute?.disconnect();
+      source = mute = null;
+      stream?.getTracks().forEach((track) => {
+        track.onended = null;
+        track.stop();
+      });
+      stream = null;
+      if (ctx) {
+        void ctx.close().catch(() => {});
+        ctx = null;
+      }
+    }
+
+    function finish(useText: boolean, update = true) {
+      if (!active) return;
+      active = false;
+      clearTimeout(timer);
+      closeMic();
+      if (rec) {
+        rec.onresult = rec.onerror = rec.onend = null;
+        try {
+          rec.abort();
+        } catch {
+          /* Recognition may never have started. */
+        }
+      }
+      if (ws) {
+        ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
+        if (ws.readyState < WebSocket.CLOSING) ws.close();
+      }
+      sessionRef.current = null;
+      if (update) {
+        setListening(false);
         setInterim("");
-        if (keep) setError("ไม่ได้ยินเสียง ลองกดพูดใหม่");
+      }
+      if (useText && text.trim()) onFinal(text.trim());
+    }
+
+    function fail(code: string) {
+      if (!active) return;
+      setError(ERRORS[code] ?? `แปลงเสียงไม่สำเร็จ (${code})`);
+      finish(false);
+    }
+
+    sessionRef.current = {
+      stop() {
+        if (ending) return;
+        if (rec) {
+          ending = true;
+          timer = setTimeout(() => finish(true), 3000);
+          try {
+            rec.stop();
+          } catch {
+            finish(true);
+          }
+        } else if (endAudio) endAudio();
+        else finish(true); // Also cancels a pending URL or microphone permission request.
+      },
+      cancel: (update = true) => finish(false, update),
+    };
+
+    function fallback() {
+      if (!active) return;
+      clearTimeout(timer);
+      closeMic();
+      const Ctor = getCtor();
+      if (!Ctor) {
+        fail("transcribe");
         return;
       }
-      setInterim("กำลังแปลงเสียงด้วย Amazon Transcribe…");
+      rec = new Ctor();
+      rec.lang = "th-TH";
+      rec.interimResults = true;
+      rec.continuous = false;
+      rec.maxAlternatives = 1;
+      rec.onresult = (e) => {
+        if (!active) return;
+        // The result list includes previous finals; rebuilding also replaces revised partials.
+        text = Array.from(e.results, (r) => r[0].transcript)
+          .join("")
+          .trim();
+        setInterim(text);
+      };
+      rec.onerror = (e) => {
+        if (e.error !== "aborted") fail(e.error);
+      };
+      rec.onend = () => finish(true);
       try {
-        const res = await fetch("/demo/transcribe", {
-          method: "POST",
-          headers: { "Content-Type": "application/octet-stream" },
-          body: toPcm16(chunks, rate),
-        });
-        if (!res.ok) throw new Error(String(res.status));
-        const { text } = (await res.json()) as { text: string };
-        if (text.trim()) onFinal(text.trim());
-        else setError("ฟังไม่ออก ลองพูดใหม่อีกครั้ง");
+        rec.start();
       } catch {
-        setError("แปลงเสียงไม่สำเร็จ ลองใหม่อีกครั้ง หรือพิมพ์แทน");
-      } finally {
-        setInterim("");
+        fail("audio-capture");
       }
-    };
+    }
 
-    node.onaudioprocess = (e) => {
-      const data = e.inputBuffer.getChannelData(0);
-      chunks.push(new Float32Array(data));
-      let sum = 0;
-      for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
-      const now = performance.now();
-      if (Math.sqrt(sum / data.length) > SPEECH_RMS) {
-        heard = true;
-        lastVoice = now;
+    async function startStreaming(context: AudioContext, resumed: Promise<void>) {
+      let session: Awaited<ReturnType<typeof sttSessionAction>>;
+      try {
+        session = await sttSessionAction();
+      } catch {
+        session = { ok: false };
       }
-      if ((heard && now - lastVoice > SILENCE_MS) || now - started > MAX_SECONDS * 1000) {
-        void finish(true);
+      if (!active) return;
+      if (!session.ok) {
+        fallback();
+        return;
       }
-    };
-    source.connect(node);
-    node.connect(ctx.destination);
-    recRef.current = { stop: (keep) => void finish(keep) };
-    setInterim("กำลังฟัง…");
-    setListening(true);
+      try {
+        await resumed;
+        if (!active) return;
+        const captured = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            channelCount: 1,
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        });
+        if (!active) {
+          captured.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        stream = captured;
+        captured.getTracks().forEach((track) => {
+          track.onended = () => fail("audio-capture");
+        });
+        const moduleUrl = URL.createObjectURL(
+          new Blob([WORKLET], { type: "application/javascript" }),
+        );
+        try {
+          await context.audioWorklet.addModule(moduleUrl);
+        } finally {
+          URL.revokeObjectURL(moduleUrl);
+        }
+        if (!active) return;
+
+        const socket = (ws = new WebSocket(session.url));
+        socket.binaryType = "arraybuffer";
+        const decoder = new EventStreamDecoder();
+        const jsonDecoder = new TextDecoder();
+        const results = new Map<string, { text: string; partial: boolean }>();
+        const vad = new Vad();
+        const resampler = new Resampler(context.sampleRate);
+        let queue: ArrayBuffer[] = [];
+        let packet = new Uint8Array(3200); // 100 ms of 16 kHz, mono, signed little-endian PCM.
+        let packetView = new DataView(packet.buffer);
+        let packetLength = 0;
+        let pre: Int16Array[] = [];
+        let preLength = 0;
+        let streaming = false;
+
+        function send(payload: Uint8Array) {
+          const message = encodeAudioEvent(payload);
+          if (socket.readyState === WebSocket.OPEN) socket.send(message);
+          else if (socket.readyState === WebSocket.CONNECTING) queue.push(message);
+        }
+
+        function flush() {
+          if (!packetLength) return;
+          send(packet.subarray(0, packetLength));
+          packet = new Uint8Array(3200);
+          packetView = new DataView(packet.buffer);
+          packetLength = 0;
+        }
+
+        function queuePcm(pcm: Int16Array) {
+          for (const sample of pcm) {
+            packetView.setInt16(packetLength, sample, true);
+            packetLength += 2;
+            if (packetLength === packet.length) flush();
+          }
+        }
+
+        endAudio = () => {
+          if (!active || ending) return;
+          ending = true;
+          closeMic();
+          flush();
+          send(new Uint8Array(0));
+          // The mic stops now; let Transcribe finish its last result before closing the socket.
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            if (!text.trim()) setError(ERRORS["no-speech"]);
+            finish(true);
+          }, 3000);
+        };
+
+        socket.onopen = () => {
+          if (!active) return;
+          if (!ending) clearTimeout(timer);
+          for (const message of queue) socket.send(message);
+          queue = [];
+        };
+        socket.onerror = () => {
+          if (!active) return;
+          if (ending) {
+            setError(ERRORS.network);
+            finish(true);
+          } else fail("network");
+        };
+        socket.onclose = () => {
+          if (!active) return;
+          if (ending) {
+            if (!text.trim()) setError(ERRORS["no-speech"]);
+            finish(true);
+          } else fail("network");
+        };
+        socket.onmessage = (event: MessageEvent<ArrayBuffer>) => {
+          if (!active) return;
+          try {
+            for (const message of decoder.push(new Uint8Array(event.data))) {
+              if (message.headers[":message-type"] === "exception") {
+                fail("transcribe");
+                return;
+              }
+              if (
+                message.headers[":message-type"] !== "event" ||
+                message.headers[":event-type"] !== "TranscriptEvent"
+              )
+                continue;
+              const transcript = JSON.parse(jsonDecoder.decode(message.payload)) as {
+                Transcript?: { Results?: TranscriptResult[] };
+              };
+              for (const result of transcript.Transcript?.Results ?? []) {
+                results.set(result.ResultId, {
+                  text: result.Alternatives[0]?.Transcript ?? "",
+                  partial: result.IsPartial,
+                });
+              }
+              const segments = [...results.values()];
+              text = segments
+                .map((r) => r.text)
+                .filter(Boolean)
+                .join(" ")
+                .trim();
+              vad.settled = !!text && !segments.some((r) => r.partial);
+              setInterim(text);
+            }
+          } catch {
+            fail("transcribe");
+          }
+        };
+
+        // Judge exact 20 ms windows, independent of the AudioWorklet's render quantum size.
+        const frame = new Float32Array(Math.round(context.sampleRate * 0.02));
+        let frameLength = 0;
+        worklet = new AudioWorkletNode(context, "demo-capture", { channelCount: 1 });
+        worklet.onprocessorerror = () => fail("audio-capture");
+        worklet.port.onmessage = (event: MessageEvent<Float32Array>) => {
+          if (!active || ending) return;
+          try {
+            for (const sample of event.data) {
+              frame[frameLength++] = sample;
+              if (frameLength !== frame.length) continue;
+              frameLength = 0;
+              const pcm = resampler.push(frame);
+              if (streaming) queuePcm(pcm);
+              else {
+                pre.push(pcm);
+                preLength += pcm.length;
+                while (pre.length > 1 && preLength - pre[0].length >= 4800) {
+                  preLength -= pre.shift()!.length;
+                }
+              }
+              const rms = Math.sqrt(
+                frame.reduce((sum, value) => sum + value * value, 0) / frame.length,
+              );
+              const state = vad.feed(rms, 20);
+              if (!streaming && vad.speaking) {
+                streaming = true;
+                pre.forEach(queuePcm);
+                pre = [];
+                preLength = 0;
+              }
+              if (state === "end") {
+                endAudio?.();
+                return;
+              }
+              if (state === "timeout") {
+                fail("no-speech");
+                return;
+              }
+            }
+          } catch {
+            fail("transcribe");
+          }
+        };
+        source = context.createMediaStreamSource(captured);
+        mute = context.createGain();
+        mute.gain.value = 0;
+        source.connect(worklet);
+        worklet.connect(mute);
+        mute.connect(context.destination);
+        clearTimeout(timer);
+        timer = setTimeout(() => fail("network"), 10000);
+      } catch (e) {
+        if (!active) return;
+        const name = e instanceof Error ? e.name : "";
+        fail(
+          name === "NotAllowedError" || name === "SecurityError"
+            ? "not-allowed"
+            : name === "NotFoundError" || name === "NotReadableError"
+              ? "audio-capture"
+              : "transcribe",
+        );
+      }
+    }
+
+    if (!canStream()) {
+      fallback();
+      return;
+    }
+    try {
+      // Resume during the mic button's user gesture, before awaiting a server action.
+      ctx = new AudioContext();
+      const resumed = ctx.resume();
+      void resumed.catch(() => {}); // The setup awaits it; don't leave an early rejection unhandled.
+      void startStreaming(ctx, resumed);
+    } catch {
+      fallback();
+    }
   }, [onFinal]);
 
-  /** Stop listening and transcribe what was heard so far. */
-  const stop = useCallback(() => recRef.current?.stop(true), []);
+  /** Stop listening and use what was heard so far. */
+  const stop = useCallback(() => sessionRef.current?.stop(), []);
   /** Stop listening and drop what was heard. */
-  const cancel = useCallback(() => recRef.current?.stop(false), []);
+  const cancel = useCallback(() => sessionRef.current?.cancel(), []);
 
   return { supported, listening, interim, error, listen, stop, cancel };
 }

@@ -7,12 +7,17 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+import boto3
+from botocore.exceptions import BotoCoreError
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, model_validator
 
-from app.ai.live_call import LiveCallSettings, ScenarioBrief, next_turn
-from app.ai.transcribe import MAX_BYTES, transcribe_pcm
+from app.ai.agentcore import build_profile
+from app.ai.live_call import LiveCallSettings, ScenarioBrief, agent_turn, next_turn
+from app.ai.transcribe import presign_transcribe_url
 from app.domain.models import TranscriptTurn
+from app.repo.dynamo import DynamoRepo
 from app.repo.memory import MemoryRepo
 from app.repo.osm_accounts import load_into
 from app.repo.seed import link_demo_line, seed
@@ -22,6 +27,20 @@ from app.services.calls import _context as call_context
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "transcripts"
 router = APIRouter(prefix="/v1/demo", dependencies=[Depends(require_internal)])
+
+
+@router.post("/stt/session", response_model=None)
+def stt_session(deps: DepsDep) -> dict[str, str | int] | JSONResponse:
+    try:
+        credentials = boto3.Session().get_credentials()
+        if credentials is None:
+            return JSONResponse({"error": "stt_unavailable"}, status_code=503)
+        url = presign_transcribe_url(
+            credentials.get_frozen_credentials(), deps.settings.aws_region, datetime.now(UTC)
+        )
+    except BotoCoreError:
+        return JSONResponse({"error": "stt_unavailable"}, status_code=503)
+    return {"url": url, "expires_in": 300, "sample_rate": 16000, "language": "th-TH"}
 
 
 @lru_cache
@@ -114,6 +133,19 @@ def live_turn(body: LiveTurnIn, deps: DepsDep) -> dict[str, Any]:
             title=sc["title"],
             elder_lines=[t["text"] for t in sc["transcript"] if t["speaker"] == "elder"],
         )
+    if body.role == "ai" and deps.agent_runtime is not None:
+        # น้องหลาน on AgentCore Runtime; on any failure the in-process path below answers instead.
+        ctx = call_context(deps, elder)
+        profile = build_profile(
+            elder,
+            ctx.recent_topics,
+            deps.repo.list_calls(elder.id, 14),
+            deps.repo.list_open_tasks(elder.id),
+            datetime.now(UTC),
+        )
+        hosted = agent_turn(deps.agent_runtime, elder.id, profile, body.history)
+        if hosted is not None:
+            return hosted.as_dict()
     s = deps.settings
     live_settings = (
         LiveCallSettings(s.bedrock_model_id, s.bedrock_guardrail_id, s.bedrock_guardrail_version)
@@ -126,22 +158,9 @@ def live_turn(body: LiveTurnIn, deps: DepsDep) -> dict[str, Any]:
     return turn.as_dict()
 
 
-@router.post("/transcribe")
-async def transcribe(request: Request, deps: DepsDep) -> dict[str, str]:
-    """Voice demo: 16 kHz mono 16-bit PCM in, Thai text out (Amazon Transcribe, th-TH)."""
-    pcm = await request.body()
-    if not pcm or len(pcm) > MAX_BYTES or len(pcm) % 2:
-        raise HTTPException(422, "bad_audio")
-    try:
-        text = await transcribe_pcm(pcm, deps.settings.aws_region)
-    except Exception as e:
-        raise HTTPException(502, "transcribe_failed") from e
-    return {"text": text}
-
-
 @router.post("/reset")
 def reset(deps: DepsDep) -> dict[str, bool]:
-    if not isinstance(deps.repo, MemoryRepo):
+    if not isinstance(deps.repo, (MemoryRepo, DynamoRepo)):
         raise HTTPException(409, "reset_only_for_memory_repo")
     deps.repo.clear()
     seed(deps.repo)

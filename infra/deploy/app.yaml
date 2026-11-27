@@ -1,0 +1,264 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  LarnTorHa web app on Amazon ECS Express Mode (Fargate, HTTPS endpoint managed by ECS).
+  One task runs two containers: Main = Next.js (the only one behind the load balancer) and
+  backend = FastAPI on 127.0.0.1:8000, reachable only from Main inside the task (CLAUDE.md section 3).
+
+Parameters:
+  ImageTag: { Type: String, Description: "Tag of both images in ECR" }
+  BackendRepoUri: { Type: String }
+  FrontendRepoUri: { Type: String }
+  AppBaseUrl: { Type: String, Default: "", Description: "https://<endpoint>, used in LINE card buttons" }
+  RepoDriver: { Type: String, Default: memory, AllowedValues: [memory, dynamodb] }
+  AgentRuntimeArn: { Type: String, Default: "", Description: "AgentCore Runtime of the live call agent (empty = Bedrock Converse in the backend)" }
+  GuardrailId: { Type: String, Default: "" }
+  GuardrailVersion: { Type: String, Default: "" }
+  ModelId: { Type: String, Default: anthropic.claude-sonnet-5 }
+  LineSecretArn: { Type: String, Default: "", Description: "Secrets Manager secret (JSON keys LINE_CHANNEL_ACCESS_TOKEN, LINE_CHANNEL_SECRET), created outside the template" }
+  LineToUserIds: { Type: String, Default: "", Description: "Demo: LINE userIds that get the family card when no guardian has linked LINE" }
+
+Conditions:
+  HasLine: !Not [!Equals [!Ref LineSecretArn, ""]]
+  HasRuntime: !Not [!Equals [!Ref AgentRuntimeArn, ""]]
+  HasGuardrail: !Not [!Equals [!Ref GuardrailId, ""]]
+  UsesDynamo: !Equals [!Ref RepoDriver, dynamodb]
+
+Resources:
+  # ---------------------------------------------------------------- secrets (generated, never in code)
+  SessionSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: LarnTorHa SESSION_SECRET
+      GenerateSecretString: { PasswordLength: 48, ExcludePunctuation: true }
+  CallsApiToken:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: LarnTorHa CALLS_API_TOKEN
+      GenerateSecretString: { PasswordLength: 48, ExcludePunctuation: true }
+  InternalApiToken:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: LarnTorHa INTERNAL_API_TOKEN (shared by frontend and backend)
+      GenerateSecretString: { PasswordLength: 48, ExcludePunctuation: true }
+
+  # ---------------------------------------------------------------- data
+  Table:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: PK, AttributeType: S }
+        - { AttributeName: SK, AttributeType: S }
+        - { AttributeName: GSI1PK, AttributeType: S }
+        - { AttributeName: GSI1SK, AttributeType: S }
+      KeySchema:
+        - { AttributeName: PK, KeyType: HASH }
+        - { AttributeName: SK, KeyType: RANGE }
+      GlobalSecondaryIndexes:
+        - IndexName: GSI1
+          KeySchema:
+            - { AttributeName: GSI1PK, KeyType: HASH }
+            - { AttributeName: GSI1SK, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+      SSESpecification: { SSEEnabled: true, SSEType: KMS }
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
+
+  # ---------------------------------------------------------------- logs + roles
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /ecs/larntorha
+      RetentionInDays: 14
+
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition: { StringEquals: { aws:SourceAccount: !Ref AWS::AccountId } }
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy]
+      Policies:
+        - PolicyName: read-app-secrets
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - !Ref SessionSecret
+                  - !Ref CallsApiToken
+                  - !Ref InternalApiToken
+                  - !If [HasLine, !Ref LineSecretArn, !Ref AWS::NoValue]
+
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition: { StringEquals: { aws:SourceAccount: !Ref AWS::AccountId } }
+      Policies:
+        - PolicyName: larntorha-app
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: BedrockChosenModelOnly
+                Effect: Allow
+                Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+                Resource: !Sub "arn:aws:bedrock:${AWS::Region}::foundation-model/${ModelId}"
+              - Sid: DynamoTable
+                Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:DeleteItem
+                  - dynamodb:Query
+                  - dynamodb:Scan
+                  - dynamodb:BatchWriteItem
+                  - dynamodb:TransactWriteItems
+                  - dynamodb:ConditionCheckItem
+                  - dynamodb:DescribeTable
+                Resource: [!GetAtt Table.Arn, !Sub "${Table.Arn}/index/*"]
+              - Sid: TranscribeStreamingForDemoVoice
+                Effect: Allow
+                Action: [transcribe:StartStreamTranscriptionWebSocket, transcribe:StartStreamTranscription]
+                Resource: "*"
+              - Sid: FallbackMetric
+                Effect: Allow
+                Action: cloudwatch:PutMetricData
+                Resource: "*"
+                Condition: { StringEquals: { cloudwatch:namespace: LarnTorHa } }
+              - !If
+                - HasRuntime
+                - Sid: LiveCallAgentRuntime
+                  Effect: Allow
+                  Action: bedrock-agentcore:InvokeAgentRuntime
+                  Resource: [!Ref AgentRuntimeArn, !Sub "${AgentRuntimeArn}/*"]
+                - !Ref AWS::NoValue
+              - !If
+                - HasGuardrail
+                - Sid: GuardrailChosenOnly
+                  Effect: Allow
+                  Action: bedrock:ApplyGuardrail
+                  Resource: !Sub "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:guardrail/${GuardrailId}"
+                - !Ref AWS::NoValue
+
+  InfrastructureRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition: { StringEquals: { aws:SourceAccount: !Ref AWS::AccountId } }
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AmazonECSInfrastructureRoleforExpressGatewayServices
+
+  # ---------------------------------------------------------------- compute
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: larntorha
+      CapacityProviders: [FARGATE]
+      DefaultCapacityProviderStrategy: [{ CapacityProvider: FARGATE, Weight: 1 }]
+
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: larntorha
+      NetworkMode: awsvpc
+      RequiresCompatibilities: [FARGATE]
+      Cpu: "1024"
+      Memory: "2048"
+      RuntimePlatform: { CpuArchitecture: X86_64, OperatingSystemFamily: LINUX }
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      TaskRoleArn: !GetAtt TaskRole.Arn
+      ContainerDefinitions:
+        - Name: Main
+          Image: !Sub "${FrontendRepoUri}:${ImageTag}"
+          Essential: true
+          PortMappings: [{ ContainerPort: 3000, Protocol: tcp, Name: web }]
+          Environment:
+            - { Name: BACKEND_URL, Value: "http://127.0.0.1:8000" }
+            - { Name: DEMO_MODE, Value: "true" }
+            - { Name: HOSTNAME, Value: "0.0.0.0" }
+            - { Name: PORT, Value: "3000" }
+          Secrets:
+            - { Name: INTERNAL_API_TOKEN, ValueFrom: !Ref InternalApiToken }
+          DependsOn: [{ ContainerName: backend, Condition: HEALTHY }]
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: { awslogs-group: !Ref Logs, awslogs-region: !Ref AWS::Region, awslogs-stream-prefix: frontend }
+        - Name: backend
+          Image: !Sub "${BackendRepoUri}:${ImageTag}"
+          Essential: true
+          Command: ["/app/.venv/bin/uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8000"]
+          HealthCheck:
+            Command: ["CMD", "/app/.venv/bin/python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).status == 200 else 1)"]
+            Interval: 10
+            Timeout: 5
+            Retries: 3
+            StartPeriod: 20
+          Environment:
+            - { Name: ENV, Value: development }
+            - { Name: DEMO_MODE, Value: "true" }
+            - { Name: SEED_DEMO, Value: "true" }
+            - { Name: REPO_DRIVER, Value: !Ref RepoDriver }
+            - { Name: DYNAMODB_TABLE, Value: !Ref Table }
+            - { Name: AWS_REGION, Value: !Ref AWS::Region }
+            - { Name: AWS_DEFAULT_REGION, Value: !Ref AWS::Region }
+            - { Name: AI_PROVIDER, Value: bedrock }
+            - { Name: BEDROCK_REGION, Value: !Ref AWS::Region }
+            - { Name: BEDROCK_MODEL_ID, Value: !Ref ModelId }
+            - { Name: BEDROCK_GUARDRAIL_ID, Value: !Ref GuardrailId }
+            - { Name: BEDROCK_GUARDRAIL_VERSION, Value: !Ref GuardrailVersion }
+            - { Name: AGENTCORE_RUNTIME_ARN, Value: !Ref AgentRuntimeArn }
+            - { Name: APP_BASE_URL, Value: !Ref AppBaseUrl }
+            - { Name: CARD_IMAGE_BASE_URL, Value: "https://raw.githubusercontent.com/NXMMINTT/LARNTORHA/main/backend/app/static/cards" }
+            - { Name: PYTHONUTF8, Value: "1" }
+            - { Name: LINE_TO_USER_IDS, Value: !Ref LineToUserIds }
+          Secrets:
+            - { Name: SESSION_SECRET, ValueFrom: !Ref SessionSecret }
+            - { Name: CALLS_API_TOKEN, ValueFrom: !Ref CallsApiToken }
+            - { Name: INTERNAL_API_TOKEN, ValueFrom: !Ref InternalApiToken }
+            - !If
+              - HasLine
+              - { Name: LINE_CHANNEL_ACCESS_TOKEN, ValueFrom: !Sub "${LineSecretArn}:LINE_CHANNEL_ACCESS_TOKEN::" }
+              - !Ref AWS::NoValue
+            - !If
+              - HasLine
+              - { Name: LINE_CHANNEL_SECRET, ValueFrom: !Sub "${LineSecretArn}:LINE_CHANNEL_SECRET::" }
+              - !Ref AWS::NoValue
+          LogConfiguration:
+            LogDriver: awslogs
+            Options: { awslogs-group: !Ref Logs, awslogs-region: !Ref AWS::Region, awslogs-stream-prefix: backend }
+
+  Service:
+    Type: AWS::ECS::ExpressGatewayService
+    Properties:
+      ServiceName: larntorha
+      Cluster: !Ref Cluster
+      InfrastructureRoleArn: !GetAtt InfrastructureRole.Arn
+      TaskDefinitionArn: !Ref TaskDefinition
+      HealthCheckPath: /
+      ScalingTarget:
+        MinTaskCount: 1
+        MaxTaskCount: !If [UsesDynamo, 3, 1]  # the memory repo only works with one task
+
+Outputs:
+  Endpoint: { Value: !GetAtt Service.Endpoint }
+  ServiceArn: { Value: !GetAtt Service.ServiceArn }
+  TableName: { Value: !Ref Table }

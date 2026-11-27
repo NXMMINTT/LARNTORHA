@@ -1,4 +1,5 @@
-FROM python:3.12-slim AS base
+# Docker Hub's official image through the ECR Public mirror (no Docker Hub pull limits in CodeBuild).
+FROM public.ecr.aws/docker/library/python:3.12-slim AS base
 COPY --from=ghcr.io/astral-sh/uv:0.13.8 /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy PYTHONUNBUFFERED=1
 WORKDIR /app

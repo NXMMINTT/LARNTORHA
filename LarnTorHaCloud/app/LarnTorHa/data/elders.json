@@ -1,0 +1,28 @@
+[
+  {
+    "id": "e1",
+    "name": "ยายสมศรี (ข้อมูลสมมติ)",
+    "nickname": "คุณยายสมศรี",
+    "first_call": false,
+    "medicines": [{"name": "ยาเบาหวาน", "when": "หลังอาหารเช้า"}, {"name": "ยาความดัน", "when": "หลังอาหารเช้า"}],
+    "last_story": "เล่าว่าปลูกผักบุ้งไว้หลังบ้าน",
+    "voice": "female",
+    "consent": {"record_audio": true, "family_summary": true, "osm_data": true, "two_q": true},
+    "last_two_q": null,
+    "medication_history": ["taken", "taken", "not_taken"],
+    "low_mood_history": [false, true, true]
+  },
+  {
+    "id": "e2",
+    "name": "ตาบุญมี (ข้อมูลสมมติ)",
+    "nickname": "คุณตาบุญมี",
+    "first_call": true,
+    "medicines": [{"name": "ยาความดัน", "when": "หลังอาหารเช้า"}],
+    "last_story": null,
+    "voice": "male",
+    "consent": {"record_audio": true, "family_summary": true, "osm_data": true, "two_q": false},
+    "last_two_q": null,
+    "medication_history": ["not_taken", "not_taken"],
+    "low_mood_history": []
+  }
+]

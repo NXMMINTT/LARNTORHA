@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#d71920" />
+    <meta
+      name="description"
+      content="หลานโทรหา (LarnTorHa) — AI-assisted daily check-ins for older people living alone. ทีมสาดไปสมาชิก."
+    />
+    <title>หลานโทรหา · LarnTorHa</title>
+    <link rel="icon" href="favicon.png" type="image/png" />
+    <link rel="preload" href="img/slides/1.webp" as="image" type="image/webp" />
+    <link rel="stylesheet" href="fonts/fonts.css" />
+    <link rel="stylesheet" href="styles.css" />
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main" data-th="ข้ามไปเนื้อหา" data-en="Skip to content">ข้ามไปเนื้อหา</a>
+
+    <header class="site-header">
+      <div class="nav-shell">
+        <a class="brand" href="#overview" aria-label="LarnTorHa home">
+          <img src="img/logo.webp" alt="หลานโทรหา LarnTorHa" width="258" height="120" />
+        </a>
+        <nav aria-label="เมนูหลัก" data-label-th="เมนูหลัก" data-label-en="Main navigation">
+          <a href="#overview" data-th="ภาพรวม" data-en="Overview">ภาพรวม</a>
+          <a href="#presentation" data-th="สไลด์" data-en="Slides">สไลด์</a>
+          <a href="docs.html" data-th="เอกสาร" data-en="Docs">เอกสาร</a>
+          <a href="#demo" data-th="เดโม" data-en="Demo">เดโม</a>
+        </nav>
+        <div class="nav-actions">
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button type="button" class="lang active" data-lang="th" aria-pressed="true">TH</button>
+            <button type="button" class="lang" data-lang="en" aria-pressed="false">EN</button>
+          </div>
+          <a class="nav-cta" href="#presentation" data-th="เริ่มนำเสนอ" data-en="Present">เริ่มนำเสนอ</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="hero" id="overview" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <p class="eyebrow">Health &amp; Aging Society · New Product</p>
+          <h1 id="hero-title">
+            <span data-th="มีคนถามไถ่ทุกวัน" data-en="A caring check-in every day">มีคนถามไถ่ทุกวัน</span>
+            <strong data-th="แม้ลูกหลานจะอยู่ไกล" data-en="even when family is far away">แม้ลูกหลานจะอยู่ไกล</strong>
+          </h1>
+          <p class="hero-lead" data-th="หลานโทรหา คือแนวคิดผู้ช่วย AI ภาษาไทยที่โทรพูดคุย เตือนกินยา และช่วยส่งต่อสัญญาณความเสี่ยงให้ลูกหลานกับ อสม. โดยเสริมการดูแลของคน ไม่แทนที่คน" data-en="LarnTorHa is a Thai AI assistant concept for daily conversation, medication reminders and risk escalation to families and village health volunteers. It supports human care; it does not replace it.">
+            หลานโทรหา คือแนวคิดผู้ช่วย AI ภาษาไทยที่โทรพูดคุย เตือนกินยา และช่วยส่งต่อสัญญาณความเสี่ยงให้ลูกหลานกับ อสม. โดยเสริมการดูแลของคน ไม่แทนที่คน
+          </p>
+          <div class="hero-actions">
+            <a class="button primary" href="#presentation" data-th="ดูสไลด์ 10 ภาพ" data-en="View 10 slides">ดูสไลด์ 10 ภาพ</a>
+            <a class="button secondary" href="#demo" data-th="ไปยัง Live Demo" data-en="Go to live demo">ไปยัง Live Demo</a>
+          </div>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="orbit orbit-a"></div>
+          <div class="orbit orbit-b"></div>
+          <img src="img/mascot/call.png" alt="" width="672" height="768" />
+          <div class="bubble bubble-one">09:00</div>
+          <div class="bubble bubble-two"><span class="dot green"></span> LINE</div>
+          <div class="bubble bubble-three"><span class="dot red"></span> 1669</div>
+        </div>
+      </section>
+
+      <section
+        class="presentation"
+        id="presentation"
+        aria-label="สไลด์นำเสนอ"
+        data-label-th="สไลด์นำเสนอ"
+        data-label-en="Presentation slides"
+      >
+        <article class="deck" aria-label="Presentation slides">
+          <div class="deck-topline">
+            <div>
+              <span class="slide-label" data-th="สไลด์" data-en="Slide">สไลด์</span>
+              <output id="slide-count" aria-live="polite">1 / 10</output>
+            </div>
+            <h3 id="slide-title">หลานโทรหา</h3>
+          </div>
+
+          <figure class="slide-frame">
+            <picture>
+              <source id="slide-source" media="(max-width: 720px)" srcset="img/slides/1-sm.webp" />
+              <img
+                id="slide-image"
+                src="img/slides/1.webp"
+                width="1920"
+                height="1080"
+                alt="สไลด์ปก หลานโทรหา"
+              />
+            </picture>
+          </figure>
+
+          <div class="deck-controls">
+            <button id="prev" class="deck-button" type="button" disabled>
+              <span aria-hidden="true">←</span>
+              <span data-th="ก่อนหน้า" data-en="Previous">ก่อนหน้า</span>
+            </button>
+            <div id="slide-dots" class="slide-dots" aria-label="เลือกสไลด์"></div>
+            <button id="next" class="deck-button primary-control" type="button">
+              <span data-th="ถัดไป" data-en="Next">ถัดไป</span>
+              <span aria-hidden="true">→</span>
+            </button>
+          </div>
+        </article>
+      </section>
+
+      <section class="demo-section" id="demo" aria-labelledby="demo-title">
+        <div class="demo-card">
+          <div class="demo-copy">
+            <p class="kicker" data-th="จบสไลด์ 10 · ขั้นต่อไป" data-en="After slide 10 · Next step">จบสไลด์ 10 · ขั้นต่อไป</p>
+            <h2 id="demo-title" data-th="เปิด Live Demo บนเว็บหลัก" data-en="Open the live demo on the main site">เปิด Live Demo บนเว็บหลัก</h2>
+            <p data-th="ลองจำลองสายกับน้องหลานด้วยข้อความหรือเสียง แล้ววางสายเพื่อดูสรุป การ์ด LINE และ Dashboard ที่เรียงตามความเสี่ยง" data-en="Simulate a call with LarnTorHa by text or voice, hang up, then see the summary, LINE card and risk-sorted dashboard.">
+              ลองจำลองสายกับน้องหลานด้วยข้อความหรือเสียง แล้ววางสายเพื่อดูสรุป การ์ด LINE และ Dashboard ที่เรียงตามความเสี่ยง
+            </p>
+            <div class="scope-note">
+              <strong data-th="ขอบเขตต้นแบบปัจจุบัน" data-en="Current prototype scope">ขอบเขตต้นแบบปัจจุบัน</strong>
+              <span data-th="จำลองสายผ่านเว็บ ยังไม่โทรเข้าเบอร์จริง และยังไม่ส่ง LINE จริง" data-en="The call runs in the browser. It does not place a real phone call or send a real LINE message yet.">จำลองสายผ่านเว็บ ยังไม่โทรเข้าเบอร์จริง และยังไม่ส่ง LINE จริง</span>
+            </div>
+            <a
+              class="button demo-button"
+              href="https://la-9f0c86215a594b23b4c8d9bb2ea44061.ecs.ap-southeast-1.on.aws/demo"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span data-th="เปิด Live Demo" data-en="Open live demo">เปิด Live Demo</span>
+              <span aria-hidden="true">↗</span>
+            </a>
+          </div>
+          <div class="demo-login">
+            <div class="login-ticket">
+              <p data-th="บัญชีสำหรับกรรมการ" data-en="Judge account">บัญชีสำหรับกรรมการ</p>
+              <dl>
+                <div><dt data-th="เบอร์โทร" data-en="Phone">เบอร์โทร</dt><dd>0812345678</dd></div>
+                <div><dt data-th="รหัสผ่าน" data-en="Password">รหัสผ่าน</dt><dd>demo-password</dd></div>
+              </dl>
+              <small data-th="ข้อมูลทั้งหมดเป็นข้อมูลสมมติ" data-en="All data is fictional.">ข้อมูลทั้งหมดเป็นข้อมูลสมมติ</small>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div>
+        <img src="img/face.webp" alt="" width="64" height="64" />
+        <p><strong>หลานโทรหา · LarnTorHa</strong><span data-th="ทีมสาดไปสมาชิก · Health & Aging Society" data-en="Team สาดไปสมาชิก · Health & Aging Society">ทีมสาดไปสมาชิก · Health &amp; Aging Society</span></p>
+      </div>
+      <p data-th="ต้นแบบเพื่อการสาธิต · ไม่ใช่บริการวินิจฉัย สายด่วน หรือระบบเฝ้าระวัง 24 ชั่วโมง" data-en="Demonstration prototype · Not a diagnostic service, emergency line or 24-hour monitoring system.">ต้นแบบเพื่อการสาธิต · ไม่ใช่บริการวินิจฉัย สายด่วน หรือระบบเฝ้าระวัง 24 ชั่วโมง</p>
+    </footer>
+  </body>
+</html>

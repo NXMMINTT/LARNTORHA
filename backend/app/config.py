@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     bedrock_guardrail_id: str = ""
     bedrock_guardrail_version: str = ""
     bedrock_timeout_sec: float = 20.0
+    # /demo live call: น้องหลาน on Amazon Bedrock AgentCore Runtime (empty = Converse in-process).
+    agentcore_runtime_arn: str = ""
     retain_transcript_days: int = 0
 
     @property

@@ -20,7 +20,7 @@ from app.domain.models import Elder, Guardian, NotificationLog, Osm
 from app.line_client import LineClient, SendResult
 from app.main import create_app
 from app.repo.base import Repo
-from app.repo.dynamo import DynamoRepo
+from app.repo.dynamo import DynamoRepo, _encode, _model_item
 from app.repo.memory import MemoryRepo
 from app.repo.seed import OSM_ID, seed
 
@@ -60,7 +60,10 @@ TABLE_SPEC = Path(__file__).resolve().parents[2] / "infra" / "dynamodb-table.jso
 def put_elder(repo: Repo, e: Elder) -> None:
     """Tests change consents/ownership directly; the Repo protocol has no elder update."""
     if isinstance(repo, DynamoRepo):
-        repo._table.put_item(Item=repo._elder_item(e))
+        item = _model_item(
+            f"ELDER#{e.id}", "PROFILE", e, GSI1PK=f"OSM#{e.osm_id}", GSI1SK=f"ELDER#{e.id}"
+        )
+        repo.client.put_item(TableName=repo.table_name, Item=_encode(item))
     else:
         assert isinstance(repo, MemoryRepo)
         repo.elders[e.id] = e
@@ -69,11 +72,8 @@ def put_elder(repo: Repo, e: Elder) -> None:
 def notifications(repo: Repo, elder_id: str) -> list[NotificationLog]:
     """Notification log, oldest first, from either driver."""
     if isinstance(repo, DynamoRepo):
-        items = repo._query(
-            KeyConditionExpression="PK = :pk AND begins_with(SK, :sk)",
-            ExpressionAttributeValues={":pk": f"ELDER#{elder_id}", ":sk": "NOTIF#"},
-        )
-        return [NotificationLog.model_validate_json(str(i["data"])) for i in items]
+        items = repo._query(f"ELDER#{elder_id}", "NOTIF#")
+        return [NotificationLog.model_validate(i["data"]) for i in items]
     assert isinstance(repo, MemoryRepo)
     return [n for n in repo.notifications if n.elder_id == elder_id]
 
@@ -569,9 +569,7 @@ def test_demo_scenario_runs_full_pipeline(env: dict[str, Any]) -> None:
     rows = c.get("/v1/osm/dashboard", headers=login(c)).json()["rows"]
     assert rows[0]["name"] in ("ตาสมชาย", "ยายสมศรี") and rows[1]["status"] == "red"
     reset = c.post("/v1/demo/reset", headers=H).json()
-    if isinstance(env["repo"], DynamoRepo):  # reset is for the in-memory demo only (§6.5)
-        assert reset["error"] == "reset_only_for_memory_repo"
-        return
+    # deploy/aws: the cloud demo runs on DynamoDB, so reset works on both drivers.
     assert reset == {"ok": True}
 
 

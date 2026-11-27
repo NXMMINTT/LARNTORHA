@@ -4,6 +4,7 @@ import "server-only";
 
 import { cookies, headers as requestHeaders } from "next/headers";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { cache } from "react";
 
 import { FAMILY_COOKIE, SESSION_COOKIE } from "./constants";
@@ -46,6 +47,9 @@ async function call<T>(
   path: string,
   opts: { body?: unknown; auth?: boolean | "family" } = {},
 ): Promise<T> {
+  // Every backend call is per-request data: mark the page dynamic so `next build` never prerenders
+  // it (prerendering would call the backend at build time, when there is none).
+  await connection();
   const base = process.env.BACKEND_URL;
   const token = process.env.INTERNAL_API_TOKEN;
   if (!base || !token) throw new Error("BACKEND_URL and INTERNAL_API_TOKEN must be set");
@@ -129,6 +133,12 @@ export const createLineLinkCode = () =>
 export const isDemoMode = () => process.env.DEMO_MODE === "true";
 
 export const getDemoScenarios = () => call<DemoScenario[]>("GET", "/v1/demo/scenarios");
+
+export const getSttSession = () =>
+  call<{ url: string; expires_in: number; sample_rate: number; language: string }>(
+    "POST",
+    "/v1/demo/stt/session",
+  );
 
 export const runDemoCall = (
   body: { elder_id: string } & (

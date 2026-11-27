@@ -1,11 +1,14 @@
-"""อสม. accounts kept in a local JSON file while the repo is in-memory (DynamoDB not built yet).
+"""อสม. accounts from scripts/create_osm.py.
 
-scripts/create_osm.py appends to the file; build_deps loads it at startup so accounts survive a
-restart. The file holds scrypt hashes only (never plain passwords) and is git-ignored.
+REPO_DRIVER=dynamodb: the account goes straight into the table (create_in_repo), so it works on
+ECS and survives restarts. REPO_DRIVER=memory: the account goes to a local JSON file
+(create_account) that build_deps loads at startup. Both hold scrypt hashes only, never plain
+passwords, and the file is git-ignored.
 """
 
 import json
 import secrets
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -33,28 +36,40 @@ class AccountError(ValueError):
     pass
 
 
-def create_account(path: Path, name: str, phone: str, tambon: str, password: str) -> Osm:
-    """Validate, append to the file and return the new account."""
+def _new_account(
+    name: str,
+    phone: str,
+    tambon: str,
+    password: str,
+    phone_taken: Callable[[str], bool],
+    code_taken: Callable[[str], bool],
+) -> Osm:
     if not (len(phone) == 10 and phone.isdigit() and phone.startswith("0")):
         raise AccountError("เบอร์โทรต้องเป็นตัวเลข 10 หลัก ขึ้นต้นด้วย 0")
     if len(password) < 8:
         raise AccountError("รหัสผ่านต้องยาวอย่างน้อย 8 ตัวอักษร")
     if not name.strip() or not tambon.strip():
         raise AccountError("ต้องระบุชื่อและตำบล")
-    accounts = read_accounts(path)
-    taken_phones = {o.phone for o in accounts} | {"0812345678"}  # demo อสม. in the seed
-    if phone in taken_phones:
+    if phone == "0812345678" or phone_taken(phone):  # 0812345678 = demo อสม. in the seed
         raise AccountError("เบอร์นี้มีบัญชี อสม. แล้ว")
-    taken_codes = {o.referral_code for o in accounts} | {"OSM-DEMO"}
-    code = _referral_code(taken_codes)
-    osm = Osm(
+    return Osm(
         id=f"osm_{secrets.token_hex(10)}",
         name=name.strip(),
         phone=phone,
         tambon=tambon.strip(),
         password_hash=hash_password(password),
-        referral_code=code,
+        referral_code=_referral_code(lambda c: c == "OSM-DEMO" or code_taken(c)),
         created_at=datetime.now(UTC),
+    )
+
+
+def create_account(path: Path, name: str, phone: str, tambon: str, password: str) -> Osm:
+    """Memory repo: validate, append to the file and return the new account."""
+    accounts = read_accounts(path)
+    phones = {o.phone for o in accounts}
+    codes = {o.referral_code for o in accounts}
+    osm = _new_account(
+        name, phone, tambon, password, lambda p: p in phones, lambda c: c in codes
     )
     path.parent.mkdir(parents=True, exist_ok=True)
     data = [o.model_dump(mode="json") for o in [*accounts, osm]]
@@ -62,8 +77,22 @@ def create_account(path: Path, name: str, phone: str, tambon: str, password: str
     return osm
 
 
-def _referral_code(taken: set[str]) -> str:
+def create_in_repo(repo: Repo, name: str, phone: str, tambon: str, password: str) -> Osm:
+    """DynamoDB (or any repo): validate against the repo, write the account and return it."""
+    osm = _new_account(
+        name,
+        phone,
+        tambon,
+        password,
+        lambda p: repo.get_osm_by_phone(p) is not None,
+        lambda c: repo.get_osm_by_referral(c) is not None,
+    )
+    repo.put_osm(osm)
+    return osm
+
+
+def _referral_code(taken: Callable[[str], bool]) -> str:
     while True:
         code = "OSM-" + "".join(secrets.choice(REFERRAL_ALPHABET) for _ in range(4))
-        if code not in taken:
+        if not taken(code):
             return code

@@ -1,0 +1,113 @@
+"""น้องหลาน on Amazon Bedrock AgentCore Runtime for the /demo live call.
+
+The agent (Strands + anthropic.claude-sonnet-5 in ap-southeast-1) is hosted on AgentCore Runtime
+and called with IAM (the ECS task role). The call is stateless: every turn sends the elder's
+profile and the chat so far, and the website keeps the transcript, the analysis and the history,
+as CLAUDE.md section 3 requires.
+What the agent gets (CLAUDE.md section 5A.2): nickname, medicine names and times, recent topics,
+whether the 2Q screening is due. Never the phone number, guardians, the อสม. or internal ids.
+Safety never depends on the agent: the caller still runs red_flags on the elder's line and
+forces 1669.
+"""
+
+import hashlib
+import json
+import logging
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any, Protocol
+
+import boto3
+from botocore.config import Config
+
+from app.domain.models import CallResult, Elder, NineQTask, TranscriptTurn
+
+log = logging.getLogger("larntorha.agentcore")
+
+TWO_Q_EVERY_DAYS = 7
+MAX_HISTORY = 60
+
+
+class InvokeClient(Protocol):
+    def invoke_agent_runtime(self, **kwargs: Any) -> Any: ...
+
+
+class AgentError(Exception):
+    pass
+
+
+@dataclass
+class AgentReply:
+    text: str
+    end: bool
+
+
+def session_id(elder_id: str) -> str:
+    """One warm runtime session per elder (the turns are stateless).
+    Hashed, so no internal id leaves the backend."""
+    return "larntorha-web-" + hashlib.sha256(elder_id.encode()).hexdigest()[:32]
+
+
+def two_q_due(elder: Elder, calls: list[CallResult], tasks: list[NineQTask], now: datetime) -> bool:
+    """Screen at most weekly, only with consent (4), and not while a 9Q follow-up is open."""
+    if not elder.consents.screening_2q or tasks:
+        return False
+    asked = [c.started_at for c in calls if c.analysis and c.analysis.two_q != "not_asked"]
+    return not asked or now - max(asked) >= timedelta(days=TWO_Q_EVERY_DAYS)
+
+
+def build_profile(
+    elder: Elder, topics: list[str], calls: list[CallResult], tasks: list[NineQTask], now: datetime
+) -> dict[str, Any]:
+    return {
+        "nickname": elder.name,
+        "first_call": not calls,
+        "consent_2q": two_q_due(elder, calls, tasks, now),
+        "medicines": [{"name": m.name, "when": ", ".join(m.times)} for m in elder.medications],
+        "last_story": ("เรื่องที่เคยคุย: " + ", ".join(topics)) if topics else None,
+        "voice": "male",
+    }
+
+
+@dataclass
+class AgentRuntime:
+    client: InvokeClient
+    runtime_arn: str
+
+    def turn(
+        self, elder_id: str, profile: dict[str, Any], history: list[TranscriptTurn]
+    ) -> AgentReply:
+        chat = [
+            {"speaker": t.speaker, "text": t.text}
+            for t in history[-MAX_HISTORY:]
+            if t.speaker in ("ai", "elder") and t.text.strip()
+        ]
+        payload = {"action": "live_turn", "profile": profile, "history": chat}
+        res = self.client.invoke_agent_runtime(
+            agentRuntimeArn=self.runtime_arn,
+            runtimeSessionId=session_id(elder_id),
+            payload=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        )
+        data = json.loads(res["response"].read())
+        if not isinstance(data, dict) or "error" in data or not isinstance(data.get("text"), str):
+            raise AgentError(str(data.get("error") if isinstance(data, dict) else "bad reply"))
+        text = data["text"].strip()
+        if not text:
+            raise AgentError("empty reply")
+        return AgentReply(text=text, end=bool(data.get("end")))
+
+
+def make_runtime(runtime_arn: str, region: str) -> AgentRuntime:
+    cfg = Config(
+        region_name=region,
+        connect_timeout=5,
+        read_timeout=60,  # a turn with tool calls can take ~10 s; a cold start adds a few more
+        retries={"total_max_attempts": 2, "mode": "standard"},
+        tcp_keepalive=True,
+    )
+    client: Any = boto3.client("bedrock-agentcore", config=cfg)
+    return AgentRuntime(client, runtime_arn)
+
+
+def now_utc() -> datetime:
+    return datetime.now(UTC)

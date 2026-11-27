@@ -1,333 +1,404 @@
-"""DynamoDB single-table repository (CLAUDE.md §9) for production.
+"""DynamoDB single-table repository (CLAUDE.md §9)."""
 
-Each item keeps the Pydantic model as JSON in `data`, next to its keys. Unique values (phone,
-referral code, LINE link codes, call ids) get a pointer item `LOOKUP#<KIND>#<value>` written in
-the same TransactWriteItems as the main item with `attribute_not_exists(PK)`, so duplicates and
-concurrent writes are rejected by DynamoDB itself.
-
-Extension to the §9 table: a guardian linked to LINE also carries GSI1PK=`LINEUSER#<uid>` so the
-LINE menu can find "my elders" without a scan.
-"""
-
-from __future__ import annotations
-
-from datetime import timedelta
-from typing import Any, TypeVar
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING, Any
 
 import boto3
-from boto3.dynamodb.conditions import Attr, Key
+from boto3.dynamodb.types import TypeDeserializer, TypeSerializer
 from botocore.exceptions import ClientError
 from pydantic import BaseModel
 
 from app.domain.models import CallResult, Elder, Guardian, NineQTask, NotificationLog, Osm
 
-M = TypeVar("M", bound=BaseModel)
-NOTIF_TTL = timedelta(days=180)
+if TYPE_CHECKING:
+    from mypy_boto3_dynamodb import DynamoDBClient
+    from mypy_boto3_dynamodb.type_defs import TransactWriteItemTypeDef
+
+Item = dict[str, Any]
+_serializer = TypeSerializer()
+_deserializer = TypeDeserializer()
 
 
-def _osm_pk(osm_id: str) -> str:
-    return f"OSM#{osm_id}"
+def _encode(item: Item) -> Item:
+    return {key: _serializer.serialize(value) for key, value in item.items()}
 
 
-def _elder_pk(elder_id: str) -> str:
-    return f"ELDER#{elder_id}"
+def _decode(item: Item) -> Item:
+    return {key: _deserializer.deserialize(value) for key, value in item.items()}
 
 
-def _lookup(kind: str, value: str) -> dict[str, str]:
-    return {"PK": f"LOOKUP#{kind}#{value}", "SK": "LOOKUP"}
+def _timestamp(value: datetime) -> str:
+    return value.astimezone(UTC).isoformat(timespec="microseconds")
 
 
-def _call_sk(call: CallResult) -> str:
-    return f"CALL#{call.started_at.isoformat()}#{call.id}"
+def _key(pk: str, sk: str) -> Item:
+    return {"PK": pk, "SK": sk}
 
 
-def _task_gsi_sk(task: NineQTask) -> str:
-    return f"TASK9Q#{task.status}#{task.due_at.isoformat()}"
+def _model_item(pk: str, sk: str, model: BaseModel, **attributes: Any) -> Item:
+    return {**_key(pk, sk), "data": model.model_dump(mode="json"), **attributes}
+
+
+def _lookup(kind: str, value: str, **target: str) -> Item:
+    return {**_key(f"LOOKUP#{kind}#{value}", "LOOKUP"), **target}
+
+
+def _condition_failed(exc: ClientError, index: int) -> bool:
+    reasons = exc.response.get("CancellationReasons", [])
+    return (
+        exc.response["Error"]["Code"] == "TransactionCanceledException"
+        and len(reasons) > index
+        and reasons[index].get("Code") == "ConditionalCheckFailed"
+    )
 
 
 class DynamoRepo:
-    def __init__(self, table_name: str, region: str, endpoint_url: str | None = None) -> None:
-        self._ddb = boto3.resource("dynamodb", region_name=region, endpoint_url=endpoint_url)
-        self._table = self._ddb.Table(table_name)
-        self._client = self._ddb.meta.client
-        self._name = table_name
+    def __init__(
+        self,
+        table_name: str,
+        region: str,
+        endpoint_url: str | None = None,
+        client: "DynamoDBClient | None" = None,
+    ) -> None:
+        self.table_name = table_name
+        self.client = (
+            client
+            if client is not None
+            else boto3.client("dynamodb", region_name=region, endpoint_url=endpoint_url)
+        )
 
-    # ------------------------------------------------------------------ helpers
+    def _get(self, pk: str, sk: str) -> Item | None:
+        result = self.client.get_item(
+            TableName=self.table_name, Key=_encode(_key(pk, sk)), ConsistentRead=True
+        )
+        item = result.get("Item")
+        return _decode(item) if item else None
 
-    @staticmethod
-    def _load(model: type[M], item: dict[str, Any] | None) -> M | None:
-        return model.model_validate_json(str(item["data"])) if item else None
+    def _pointer(self, kind: str, value: str) -> Item | None:
+        return self._get(f"LOOKUP#{kind}#{value}", "LOOKUP")
 
-    def _get(self, key: dict[str, str]) -> dict[str, Any] | None:
-        item: dict[str, Any] | None = self._table.get_item(Key=key, ConsistentRead=True).get("Item")
-        return item
-
-    def _query(self, **kw: Any) -> list[dict[str, Any]]:
-        """Query and follow LastEvaluatedKey until done (or `Limit` items are collected)."""
-        limit = kw.get("Limit")
-        out: list[dict[str, Any]] = []
+    def _query(self, pk: str, prefix: str, *, index: bool = False) -> Iterator[Item]:
+        args: dict[str, Any] = {
+            "TableName": self.table_name,
+            "KeyConditionExpression": "#pk = :pk AND begins_with(#sk, :prefix)",
+            "ExpressionAttributeNames": {
+                "#pk": "GSI1PK" if index else "PK",
+                "#sk": "GSI1SK" if index else "SK",
+            },
+            "ExpressionAttributeValues": _encode({":pk": pk, ":prefix": prefix}),
+        }
+        if index:
+            args["IndexName"] = "GSI1"
+        else:
+            args["ConsistentRead"] = True
         while True:
-            resp = self._table.query(**kw)
-            out.extend(resp.get("Items", []))
-            last = resp.get("LastEvaluatedKey")
-            if not last or (limit and len(out) >= limit):
-                return out[:limit] if limit else out
-            kw["ExclusiveStartKey"] = last
+            page = self.client.query(**args)
+            yield from (_decode(item) for item in page.get("Items", []))
+            if not page.get("LastEvaluatedKey"):
+                break
+            args["ExclusiveStartKey"] = page["LastEvaluatedKey"]
 
-    def _transact(self, items: list[dict[str, Any]]) -> bool:
-        """Run a write transaction; False when a condition failed (duplicate)."""
-        for it in items:
-            for op in it.values():
-                op["TableName"] = self._name
+    def _scan(self, prefix: str = "") -> Iterator[Item]:
+        args: dict[str, Any] = {"TableName": self.table_name, "ConsistentRead": True}
+        if prefix:
+            args.update(
+                FilterExpression="begins_with(#sk, :prefix)",
+                ExpressionAttributeNames={"#sk": "SK"},
+                ExpressionAttributeValues=_encode({":prefix": prefix}),
+            )
+        while True:
+            page = self.client.scan(**args)
+            yield from (_decode(item) for item in page.get("Items", []))
+            # Filtered pages can be empty and still have a continuation key.
+            if not page.get("LastEvaluatedKey"):
+                break
+            args["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+
+    def _put(self, item: Item, *, absent: bool = False) -> "TransactWriteItemTypeDef":
+        action: TransactWriteItemTypeDef = {
+            "Put": {"TableName": self.table_name, "Item": _encode(item)}
+        }
+        if absent:
+            action["Put"]["ConditionExpression"] = "attribute_not_exists(#pk)"
+            action["Put"]["ExpressionAttributeNames"] = {"#pk": "PK"}
+        return action
+
+    def _replace(self, item: Item, previous: Item | None) -> "TransactWriteItemTypeDef":
+        action = self._put(item, absent=previous is None)
+        if previous is not None:
+            # A stale writer must not leave an old link pointer behind after a concurrent edit.
+            action["Put"]["ConditionExpression"] = "#data = :previous"
+            action["Put"]["ExpressionAttributeNames"] = {"#data": "data"}
+            action["Put"]["ExpressionAttributeValues"] = _encode({":previous": previous["data"]})
+        return action
+
+    def _delete(self, item: Item) -> "TransactWriteItemTypeDef":
+        return {
+            "Delete": {
+                "TableName": self.table_name,
+                "Key": _encode(_key(item["PK"], item["SK"])),
+            }
+        }
+
+    def _change_lookup(
+        self, kind: str, old: str | None, new: str | None, **target: str
+    ) -> "list[TransactWriteItemTypeDef]":
+        if old == new:
+            return []
+        actions = []
+        if old:
+            actions.append(self._delete(_lookup(kind, old)))
+        if new:
+            actions.append(self._put(_lookup(kind, new, **target), absent=True))
+        return actions
+
+    def _find_id(self, prefix: str, model_id: str) -> Item | None:
+        # Guardian/task IDs are global in MemoryRepo; §9 has no ID index for either type.
+        return next((item for item in self._scan(prefix) if item["data"]["id"] == model_id), None)
+
+    def clear(self) -> None:
+        """Delete the whole table's contents for the non-production demo reset."""
+        for item in self._scan():
+            self.client.delete_item(
+                TableName=self.table_name, Key=_encode(_key(item["PK"], item["SK"]))
+            )
+
+    # OSM
+    def get_osm(self, osm_id: str) -> Osm | None:
+        item = self._get(f"OSM#{osm_id}", "PROFILE")
+        return Osm.model_validate(item["data"]) if item else None
+
+    def _lookup_osm(self, kind: str, value: str) -> Osm | None:
+        pointer = self._pointer(kind, value)
+        return self.get_osm(pointer["osm_id"]) if pointer else None
+
+    def get_osm_by_phone(self, phone: str) -> Osm | None:
+        return self._lookup_osm("PHONE", phone)
+
+    def get_osm_by_referral(self, code: str) -> Osm | None:
+        return self._lookup_osm("REF", code)
+
+    def get_osm_by_link_code(self, code: str) -> Osm | None:
+        return self._lookup_osm("OSMLINK", code)
+
+    def put_osm(self, osm: Osm) -> None:
+        previous = self._get(f"OSM#{osm.id}", "PROFILE")
+        old = Osm.model_validate(previous["data"]) if previous else None
+        actions = [self._replace(_model_item(f"OSM#{osm.id}", "PROFILE", osm), previous)]
+        for kind, field in (
+            ("PHONE", "phone"),
+            ("REF", "referral_code"),
+            ("OSMLINK", "line_link_code"),
+        ):
+            actions.extend(
+                self._change_lookup(
+                    kind, getattr(old, field) if old else None, getattr(osm, field), osm_id=osm.id
+                )
+            )
+        self.client.transact_write_items(TransactItems=actions)
+
+    # Elders + guardians
+    def get_elder(self, elder_id: str) -> Elder | None:
+        item = self._get(f"ELDER#{elder_id}", "PROFILE")
+        return Elder.model_validate(item["data"]) if item else None
+
+    def list_elders_by_osm(self, osm_id: str) -> list[Elder]:
+        return [
+            Elder.model_validate(item["data"])
+            for item in self._query(f"OSM#{osm_id}", "ELDER#", index=True)
+        ]
+
+    def create_registration(self, elder: Elder, guardian: Guardian) -> None:
+        if self._find_id("GUARDIAN#", guardian.id):
+            raise ValueError("duplicate id")
+        actions = [
+            self._put(
+                _model_item(
+                    f"ELDER#{elder.id}",
+                    "PROFILE",
+                    elder,
+                    GSI1PK=f"OSM#{elder.osm_id}",
+                    GSI1SK=f"ELDER#{elder.id}",
+                ),
+                absent=True,
+            ),
+            self._put(
+                _model_item(
+                    f"ELDER#{guardian.elder_id}",
+                    f"GUARDIAN#{guardian.id}",
+                    guardian,
+                ),
+                absent=True,
+            ),
+            *self._change_lookup(
+                "LINK",
+                None,
+                guardian.line_link_code,
+                elder_id=guardian.elder_id,
+                guardian_id=guardian.id,
+            ),
+        ]
         try:
-            self._client.transact_write_items(TransactItems=items)  # type: ignore[arg-type]
-        except ClientError as e:
-            if e.response["Error"]["Code"] == "TransactionCanceledException":
+            self.client.transact_write_items(TransactItems=actions)
+        except ClientError as exc:
+            if _condition_failed(exc, 0) or _condition_failed(exc, 1):
+                raise ValueError("duplicate id") from exc
+            if _condition_failed(exc, 2):
+                raise ValueError("duplicate link code") from exc
+            raise
+
+    def list_guardians(self, elder_id: str) -> list[Guardian]:
+        return [
+            Guardian.model_validate(item["data"])
+            for item in self._query(f"ELDER#{elder_id}", "GUARDIAN#")
+        ]
+
+    def get_guardian_by_link_code(self, code: str) -> Guardian | None:
+        pointer = self._pointer("LINK", code)
+        if pointer is None:
+            return None
+        item = self._get(f"ELDER#{pointer['elder_id']}", f"GUARDIAN#{pointer['guardian_id']}")
+        return Guardian.model_validate(item["data"]) if item else None
+
+    def list_guardians_by_line_user(self, line_user_id: str) -> list[Guardian]:
+        return [
+            Guardian.model_validate(item["data"])
+            for item in self._scan("GUARDIAN#")
+            if item["data"]["line_user_id"] == line_user_id
+        ]
+
+    def put_guardian(self, guardian: Guardian) -> None:
+        item = _model_item(f"ELDER#{guardian.elder_id}", f"GUARDIAN#{guardian.id}", guardian)
+        previous = self._get(item["PK"], item["SK"])
+        previous = previous or self._find_id("GUARDIAN#", guardian.id)
+        old = Guardian.model_validate(previous["data"]) if previous else None
+        moved = previous is not None and previous["PK"] != item["PK"]
+        actions = [self._replace(item, None if moved else previous)]
+        if moved and previous:
+            actions.append(self._delete(previous))
+        actions.extend(
+            self._change_lookup(
+                "LINK",
+                old.line_link_code if old else None,
+                guardian.line_link_code,
+                elder_id=guardian.elder_id,
+                guardian_id=guardian.id,
+            )
+        )
+        if (
+            moved
+            and guardian.line_link_code
+            and old
+            and old.line_link_code == guardian.line_link_code
+        ):
+            actions.append(
+                self._put(
+                    _lookup(
+                        "LINK",
+                        guardian.line_link_code,
+                        elder_id=guardian.elder_id,
+                        guardian_id=guardian.id,
+                    )
+                )
+            )
+        self.client.transact_write_items(TransactItems=actions)
+
+    # Calls
+    @staticmethod
+    def _call_item(call: CallResult) -> Item:
+        return _model_item(
+            f"ELDER#{call.elder_id}", f"CALL#{_timestamp(call.started_at)}#{call.id}", call
+        )
+
+    def call_exists(self, call_id: str) -> bool:
+        return self._pointer("CALLID", call_id) is not None
+
+    def put_call_if_absent(self, call: CallResult) -> bool:
+        item = self._call_item(call)
+        actions = [
+            self._put(item, absent=True),
+            self._put(
+                _lookup("CALLID", call.id, elder_id=call.elder_id, sk=item["SK"]), absent=True
+            ),
+        ]
+        try:
+            self.client.transact_write_items(TransactItems=actions)
+        except ClientError as exc:
+            if _condition_failed(exc, 1):
                 return False
             raise
         return True
 
-    @staticmethod
-    def _put(item: dict[str, Any], *, new: bool = False) -> dict[str, Any]:
-        op: dict[str, Any] = {"Item": item}
-        if new:
-            op["ConditionExpression"] = "attribute_not_exists(PK)"
-        return {"Put": op}
-
-    @staticmethod
-    def _put_lookup(kind: str, value: str, owner: dict[str, str]) -> dict[str, Any]:
-        """Pointer item; may be rewritten only by the same owner."""
-        return {
-            "Put": {
-                "Item": {**_lookup(kind, value), **owner},
-                "ConditionExpression": "attribute_not_exists(PK) OR #o = :o",
-                "ExpressionAttributeNames": {"#o": "owner"},
-                "ExpressionAttributeValues": {":o": owner["owner"]},
-            }
-        }
-
-    @staticmethod
-    def _delete(key: dict[str, str]) -> dict[str, Any]:
-        return {"Delete": {"Key": key}}
-
-    # ------------------------------------------------------------------ OSM
-
-    def get_osm(self, osm_id: str) -> Osm | None:
-        return self._load(Osm, self._get({"PK": _osm_pk(osm_id), "SK": "PROFILE"}))
-
-    def _osm_via(self, kind: str, value: str) -> Osm | None:
-        ptr = self._get(_lookup(kind, value))
-        return self.get_osm(str(ptr["osm_id"])) if ptr else None
-
-    def get_osm_by_phone(self, phone: str) -> Osm | None:
-        return self._osm_via("PHONE", phone)
-
-    def get_osm_by_referral(self, code: str) -> Osm | None:
-        return self._osm_via("REF", code)
-
-    def get_osm_by_link_code(self, code: str) -> Osm | None:
-        return self._osm_via("OSMLINK", code)
-
-    def put_osm(self, osm: Osm) -> None:
-        old = self.get_osm(osm.id)
-        owner = {"owner": osm.id, "osm_id": osm.id}
-        items: list[dict[str, Any]] = [
-            self._put({"PK": _osm_pk(osm.id), "SK": "PROFILE", "data": osm.model_dump_json()})
-        ]
-        pairs = [
-            ("PHONE", osm.phone, old.phone if old else None),
-            ("REF", osm.referral_code, old.referral_code if old else None),
-            ("OSMLINK", osm.line_link_code, old.line_link_code if old else None),
-        ]
-        for kind, new, prev in pairs:
-            if prev and prev != new:
-                items.append(self._delete(_lookup(kind, prev)))
-            if new and new != prev:
-                items.append(self._put_lookup(kind, new, owner))
-        if not self._transact(items):
-            raise ValueError("phone, referral code or LINE link code already in use")
-
-    # ------------------------------------------------------------------ elders + guardians
-
-    def get_elder(self, elder_id: str) -> Elder | None:
-        return self._load(Elder, self._get({"PK": _elder_pk(elder_id), "SK": "PROFILE"}))
-
-    def list_elders_by_osm(self, osm_id: str) -> list[Elder]:
-        items = self._query(
-            IndexName="GSI1",
-            KeyConditionExpression=Key("GSI1PK").eq(_osm_pk(osm_id))
-            & Key("GSI1SK").begins_with("ELDER#"),
-        )
-        return [Elder.model_validate_json(str(i["data"])) for i in items]
-
-    def _elder_item(self, elder: Elder) -> dict[str, Any]:
-        return {
-            "PK": _elder_pk(elder.id),
-            "SK": "PROFILE",
-            "GSI1PK": _osm_pk(elder.osm_id),
-            "GSI1SK": f"ELDER#{elder.id}",
-            "data": elder.model_dump_json(),
-        }
-
-    @staticmethod
-    def _guardian_item(g: Guardian) -> dict[str, Any]:
-        item: dict[str, Any] = {
-            "PK": _elder_pk(g.elder_id),
-            "SK": f"GUARDIAN#{g.id}",
-            "data": g.model_dump_json(),
-        }
-        if g.line_user_id:
-            item["GSI1PK"] = f"LINEUSER#{g.line_user_id}"
-            item["GSI1SK"] = f"GUARDIAN#{g.id}"
-        return item
-
-    def create_registration(self, elder: Elder, guardian: Guardian) -> None:
-        items = [
-            self._put(self._elder_item(elder), new=True),
-            self._put(self._guardian_item(guardian), new=True),
-        ]
-        if guardian.line_link_code:
-            owner = {"owner": guardian.id, "elder_id": elder.id, "guardian_id": guardian.id}
-            items.append(self._put_lookup("LINK", guardian.line_link_code, owner))
-        if not self._transact(items):
-            raise ValueError("duplicate id or link code")
-
-    def list_guardians(self, elder_id: str) -> list[Guardian]:
-        items = self._query(
-            KeyConditionExpression=Key("PK").eq(_elder_pk(elder_id))
-            & Key("SK").begins_with("GUARDIAN#"),
-            ConsistentRead=True,
-        )
-        return [Guardian.model_validate_json(str(i["data"])) for i in items]
-
-    def _get_guardian(self, elder_id: str, guardian_id: str) -> Guardian | None:
-        return self._load(
-            Guardian, self._get({"PK": _elder_pk(elder_id), "SK": f"GUARDIAN#{guardian_id}"})
-        )
-
-    def get_guardian_by_link_code(self, code: str) -> Guardian | None:
-        ptr = self._get(_lookup("LINK", code))
-        if not ptr:
-            return None
-        return self._get_guardian(str(ptr["elder_id"]), str(ptr["guardian_id"]))
-
-    def list_guardians_by_line_user(self, line_user_id: str) -> list[Guardian]:
-        items = self._query(
-            IndexName="GSI1",
-            KeyConditionExpression=Key("GSI1PK").eq(f"LINEUSER#{line_user_id}"),
-        )
-        return [Guardian.model_validate_json(str(i["data"])) for i in items]
-
-    def put_guardian(self, guardian: Guardian) -> None:
-        old = self._get_guardian(guardian.elder_id, guardian.id)
-        items: list[dict[str, Any]] = [self._put(self._guardian_item(guardian))]
-        prev = old.line_link_code if old else None
-        new = guardian.line_link_code
-        if prev and prev != new:
-            items.append(self._delete(_lookup("LINK", prev)))  # link codes are single use
-        if new and new != prev:
-            owner = {
-                "owner": guardian.id,
-                "elder_id": guardian.elder_id,
-                "guardian_id": guardian.id,
-            }
-            items.append(self._put_lookup("LINK", new, owner))
-        if not self._transact(items):
-            raise ValueError("link code already in use")
-
-    # ------------------------------------------------------------------ calls
-
-    def call_exists(self, call_id: str) -> bool:
-        return self._get(_lookup("CALLID", call_id)) is not None
-
-    def put_call_if_absent(self, call: CallResult) -> bool:
-        sk = _call_sk(call)
-        return self._transact(
-            [
-                {
-                    "Put": {
-                        "Item": {**_lookup("CALLID", call.id), "elder_id": call.elder_id, "sk": sk},
-                        "ConditionExpression": "attribute_not_exists(PK)",
-                    }
-                },
-                self._put(
-                    {"PK": _elder_pk(call.elder_id), "SK": sk, "data": call.model_dump_json()}
-                ),
-            ]
-        )
-
     def get_call(self, elder_id: str, call_id: str) -> CallResult | None:
-        ptr = self._get(_lookup("CALLID", call_id))
-        if not ptr or ptr["elder_id"] != elder_id:
+        pointer = self._pointer("CALLID", call_id)
+        if pointer is None or pointer["elder_id"] != elder_id:
             return None
-        return self._load(CallResult, self._get({"PK": _elder_pk(elder_id), "SK": str(ptr["sk"])}))
+        item = self._get(f"ELDER#{elder_id}", pointer["sk"])
+        return CallResult.model_validate(item["data"]) if item else None
 
     def list_calls(self, elder_id: str, limit: int) -> list[CallResult]:
-        items = self._query(
-            KeyConditionExpression=Key("PK").eq(_elder_pk(elder_id))
-            & Key("SK").begins_with("CALL#"),
-            ScanIndexForward=False,
-            Limit=limit,
-            ConsistentRead=True,
-        )
-        return [CallResult.model_validate_json(str(i["data"])) for i in items]
+        calls = [
+            CallResult.model_validate(item["data"])
+            for item in self._query(f"ELDER#{elder_id}", "CALL#")
+        ]
+        calls.sort(key=lambda call: (call.started_at, call.id), reverse=True)
+        return calls[:limit]
 
     def put_call(self, call: CallResult) -> None:
-        """Insert or update; keeps the CALLID pointer so get_call/call_exists find it."""
-        sk = _call_sk(call)
-        self._transact(
-            [
-                self._put({**_lookup("CALLID", call.id), "elder_id": call.elder_id, "sk": sk}),
-                self._put(
-                    {"PK": _elder_pk(call.elder_id), "SK": sk, "data": call.model_dump_json()}
-                ),
-            ]
-        )
+        item = self._call_item(call)
+        pointer = self._pointer("CALLID", call.id)
+        actions = [
+            self._put(item),
+            self._put(
+                _lookup("CALLID", call.id, elder_id=call.elder_id, sk=item["SK"]),
+                absent=pointer is None,
+            ),
+        ]
+        if pointer and (pointer["elder_id"] != call.elder_id or pointer["sk"] != item["SK"]):
+            actions.append(self._delete(_key(f"ELDER#{pointer['elder_id']}", pointer["sk"])))
+        self.client.transact_write_items(TransactItems=actions)
 
-    # ------------------------------------------------------------------ 9Q tasks
-
+    # 9Q tasks
     def list_open_tasks(self, elder_id: str) -> list[NineQTask]:
-        items = self._query(
-            KeyConditionExpression=Key("PK").eq(_elder_pk(elder_id))
-            & Key("SK").begins_with("TASK9Q#"),
-            FilterExpression=Attr("status").eq("open"),
-            ConsistentRead=True,
-        )
-        return [NineQTask.model_validate_json(str(i["data"])) for i in items]
+        return [
+            NineQTask.model_validate(item["data"])
+            for item in self._query(f"ELDER#{elder_id}", "TASK9Q#")
+            if item["data"]["status"] == "open"
+        ]
 
     def list_open_tasks_by_osm(self, osm_id: str) -> list[NineQTask]:
-        items = self._query(
-            IndexName="GSI1",
-            KeyConditionExpression=Key("GSI1PK").eq(_osm_pk(osm_id))
-            & Key("GSI1SK").begins_with("TASK9Q#open#"),
-        )
-        return [NineQTask.model_validate_json(str(i["data"])) for i in items]  # sorted by due_at
+        tasks = [
+            NineQTask.model_validate(item["data"])
+            for item in self._query(f"OSM#{osm_id}", "TASK9Q#open#", index=True)
+        ]
+        return sorted(tasks, key=lambda task: task.due_at)
 
     def get_task(self, elder_id: str, task_id: str) -> NineQTask | None:
-        return self._load(
-            NineQTask, self._get({"PK": _elder_pk(elder_id), "SK": f"TASK9Q#{task_id}"})
-        )
+        item = self._get(f"ELDER#{elder_id}", f"TASK9Q#{task_id}")
+        return NineQTask.model_validate(item["data"]) if item else None
 
     def put_task(self, task: NineQTask) -> None:
-        self._table.put_item(
-            Item={
-                "PK": _elder_pk(task.elder_id),
-                "SK": f"TASK9Q#{task.id}",
-                "GSI1PK": _osm_pk(task.osm_id),
-                "GSI1SK": _task_gsi_sk(task),
-                "status": task.status,
-                "data": task.model_dump_json(),
-            }
+        item = _model_item(
+            f"ELDER#{task.elder_id}",
+            f"TASK9Q#{task.id}",
+            task,
+            GSI1PK=f"OSM#{task.osm_id}",
+            GSI1SK=f"TASK9Q#{task.status}#{_timestamp(task.due_at)}",
         )
+        actions = [self._put(item)]
+        if self._get(item["PK"], item["SK"]) is None:
+            previous = self._find_id("TASK9Q#", task.id)
+            if previous:
+                actions.append(self._delete(previous))
+        self.client.transact_write_items(TransactItems=actions)
 
-    # ------------------------------------------------------------------ notifications
-
+    # Notifications
     def add_notification(self, log: NotificationLog) -> None:
-        self._table.put_item(
-            Item={
-                "PK": _elder_pk(log.elder_id),
-                "SK": f"NOTIF#{log.at.isoformat()}#{log.id}",
-                "ttl": int((log.at + NOTIF_TTL).timestamp()),
-                "data": log.model_dump_json(),
-            }
+        item = _model_item(
+            f"ELDER#{log.elder_id}",
+            f"NOTIF#{_timestamp(log.at)}#{log.id}",
+            log,
+            ttl=int((log.at + timedelta(days=180)).timestamp()),
         )
+        self.client.put_item(TableName=self.table_name, Item=_encode(item))

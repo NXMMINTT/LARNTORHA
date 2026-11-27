@@ -16,6 +16,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from app.ai.agentcore import AgentRuntime
 from app.ai.analyzer import AnalysisContext
 from app.ai.bedrock_client import ConverseClient
 from app.domain.models import TranscriptTurn
@@ -215,6 +216,39 @@ class LiveCallSettings:
     guardrail_version: str = ""
 
 
+def _fresh_urgent(history: Sequence[TranscriptTurn]) -> tuple[str | None, bool]:
+    """(urgent word, self-harm) in the elder's last line, if the AI has not answered it yet."""
+    last_elder = next((t for t in reversed(history) if t.speaker == "elder"), None)
+    # Urgent instruction only for the reply right after the elder said it.
+    fresh = check_transcript([last_elder]) if last_elder and history[-1] is last_elder else None
+    urgent = fresh.urgent_term if fresh and fresh.risk == "red" else None
+    return urgent, bool(fresh and fresh.self_harm)
+
+
+def agent_turn(
+    runtime: AgentRuntime,
+    elder_id: str,
+    profile: dict[str, Any],
+    history: Sequence[TranscriptTurn],
+) -> LiveTurn | None:
+    """น้องหลาน's reply from AgentCore Runtime, under the same safety rules as next_turn.
+    None means the runtime failed: the caller falls back to next_turn (Converse here, then the
+    script)."""
+    urgent, _ = _fresh_urgent(history)
+    try:
+        reply = runtime.turn(elder_id, profile, list(history))
+    except Exception as e:  # any runtime failure falls back to the in-process path
+        log.warning("live_call_agentcore_failed error=%s", type(e).__name__)
+        return None
+    text, end = _clean(reply.text)
+    if not text:
+        return None
+    if urgent and "1669" not in text:
+        # The rule wins over the model: always say 1669 after an urgent word.
+        text = f"{text} อาการแบบนี้ แนะนำให้โทร 1669 ทันทีนะคะ"
+    return LiveTurn("ai", text, end or reply.end, "bedrock", urgent)
+
+
 def next_turn(
     client: ConverseClient | None,
     s: LiveCallSettings | None,
@@ -223,10 +257,7 @@ def next_turn(
     history: Sequence[TranscriptTurn],
     brief: ScenarioBrief | None,
 ) -> LiveTurn:
-    last_elder = next((t for t in reversed(history) if t.speaker == "elder"), None)
-    # Urgent instruction only for the reply right after the elder said it.
-    fresh = check_transcript([last_elder]) if last_elder and history[-1] is last_elder else None
-    urgent = fresh.urgent_term if fresh and fresh.risk == "red" else None
+    urgent, self_harm = _fresh_urgent(history)
 
     if client is None or s is None or not s.model_id:
         return _script_ai(ctx, history, urgent) if role == "ai" else _script_elder(history, brief)
@@ -234,7 +265,7 @@ def next_turn(
     try:
         if role == "ai":
             guard = (s.guardrail_id, s.guardrail_version) if s.guardrail_id else None
-            system = _grandchild_prompt(ctx, len(history), urgent, bool(fresh and fresh.self_harm))
+            system = _grandchild_prompt(ctx, len(history), urgent, self_harm)
             raw = _converse(client, s.model_id, system, _messages(history, "ai"), guard)
         else:
             raw = _converse(

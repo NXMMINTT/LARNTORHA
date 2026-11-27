@@ -181,9 +181,12 @@ def process_call(deps: Deps, req: CallIn, now: datetime | None = None) -> dict[s
     if card_kind and elder.consents.family_summary:
         msg = family_card(card_kind, elder, call, s.card_image_base_url or None)
         cards.append({"to": "guardian", "kind": card_kind, "message": msg})
-        for g in repo.list_guardians(elder.id):
-            if g.line_user_id:
-                notified += _send(deps, elder, call.id, "guardian", card_kind, g.line_user_id, msg)
+        linked = [g.line_user_id for g in repo.list_guardians(elder.id) if g.line_user_id]
+        if not linked and s.demo_mode:
+            # Demo: no guardian has linked LINE yet, so show the card on the presenter's phone.
+            linked = [u.strip() for u in s.line_to_user_ids.split(",") if u.strip()]
+        for user_id in linked:
+            notified += _send(deps, elder, call.id, "guardian", card_kind, user_id, msg)
 
     # 8. อสม.
     if elder.consents.osm_share and st.status in ("red", "yellow", "unreachable"):
