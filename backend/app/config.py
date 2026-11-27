@@ -45,6 +45,16 @@ class Settings(BaseSettings):
     agentcore_runtime_arn: str = ""
     retain_transcript_days: int = 0
 
+    # น้องหลาน's voice (CLAUDE.md §00.1). fake = silent audio for dev/tests, no network.
+    tts_provider: Literal["fake", "elevenlabs"] = "fake"
+    elevenlabs_api_key: str = ""  # Secrets Manager on ECS; never in the page or the repo
+    elevenlabs_voice_id: str = ""  # a premade voice from the ElevenLabs library (no cloning)
+    # Cheapest Thai-capable model as of 2026-11-28 (Flash/Turbo v2.5 have no Thai).
+    elevenlabs_model_id: str = "eleven_v4_turbo"
+    tts_timeout_sec: float = 8.0
+    tts_cache_bucket: str = ""  # S3 bucket for spoken sentences; empty = in-memory cache
+    tts_max_chars_per_call: int = 1500
+
     @property
     def is_production(self) -> bool:
         return self.env == "production"
@@ -71,6 +81,10 @@ class Settings(BaseSettings):
         for name in ("bedrock_model_id", "bedrock_guardrail_id", "bedrock_guardrail_version"):
             if not getattr(self, name):
                 problems.append(f"{name.upper()} is required")
+        if self.tts_provider == "elevenlabs" and not (
+            self.elevenlabs_api_key and self.elevenlabs_voice_id
+        ):
+            problems.append("ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID are required")
         if problems:
             raise ValueError("; ".join(problems))
         return self

@@ -7,6 +7,7 @@ from app.ai.agentcore import AgentRuntime, make_runtime
 from app.ai.analyzer import Analyzer, BedrockAnalyzer
 from app.ai.bedrock_client import BedrockSettings, ConverseClient, make_client
 from app.ai.fake import FakeAnalyzer
+from app.ai.tts import TtsService, make_tts
 from app.auth import RateLimiter
 from app.config import Settings
 from app.line_client import LineClient
@@ -27,6 +28,8 @@ class Deps:
     live_client: ConverseClient | None = None
     # น้องหลาน on AgentCore Runtime for the /demo live call (None = live_client above).
     agent_runtime: AgentRuntime | None = None
+    # น้องหลาน's voice for /call (fake by default: no network, no credits).
+    tts: TtsService = field(default_factory=lambda: make_tts("fake"))
     login_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(5, 15 * 60))
     register_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(10, 60 * 60))
 
@@ -70,5 +73,15 @@ def build_deps(s: Settings) -> Deps:
             make_runtime(s.agentcore_runtime_arn, s.aws_region)
             if s.demo_mode and s.ai_provider == "bedrock" and s.agentcore_runtime_arn
             else None
+        ),
+        tts=make_tts(
+            s.tts_provider,
+            api_key=s.elevenlabs_api_key,
+            voice_id=s.elevenlabs_voice_id,
+            model_id=s.elevenlabs_model_id,
+            timeout_sec=s.tts_timeout_sec,
+            cache_bucket=s.tts_cache_bucket,
+            region=s.aws_region,
+            max_chars_per_call=s.tts_max_chars_per_call,
         ),
     )

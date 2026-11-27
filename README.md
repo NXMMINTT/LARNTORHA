@@ -92,6 +92,7 @@ uv run python scripts/create_osm.py --name "สมใจ ใจดี" --phone 0
 - **`notify_osm` push ครั้งเดียว:** บันทึก `osm_request_notified_at` ก่อน push เพื่อให้กดซ้ำแล้วไม่ส่งซ้ำ
 - **Rate limit ใช้ IP ที่ Next.js ส่งมาใน `X-Client-IP`** (เชื่อได้เพราะต้องมี internal token) production ต้องเสริมด้วย AWS WAF
 - **ยังไม่เก็บ transcript ถาวร** (`RETAIN_TRANSCRIPT_DAYS` ยังไม่ได้ทำ ค่าเริ่มต้น 0 จึงไม่มีผล)
+- **TTS: โมเดล `eleven_v4_turbo` (2026-11-28):** ถูกที่สุดในรุ่นที่รองรับภาษาไทย ($0.04/1K ตัวอักษร) Flash/Turbo v2.5 ไม่มีไทย · กฎประหยัดเครดิตใน `app/ai/tts.py`: ทีละประโยค ≤ 300 ตัวอักษร, cache ประโยคซ้ำ (S3 หรือหน่วยความจำ), เพดานต่อสาย `TTS_MAX_CHARS_PER_CALL`, log จำนวนตัวอักษรต่อสาย (id แบบ hash ไม่มีข้อความ) · ElevenLabs ล่ม/ช้า/เกินเพดาน → `/v1/demo/tts` ตอบ 204 แล้วหน้าเว็บแสดงเป็นข้อความ สายไม่ค้าง · **แผนฟรีของ ElevenLabs เรียกเสียงจาก Voice Library ผ่าน API ไม่ได้ (402 `paid_plan_required`)** ต้องใช้แผนที่จ่ายเงิน หรือเสียง premade
 - **TTS ใช้ ElevenLabs (บริการนอก AWS, ผู้ใช้อนุมัติ 2026-11-28):** AWS ยังไม่มีเสียงภาษาไทย (Amazon Polly และ Amazon Nova Sonic ไม่รองรับภาษาไทย) ผู้จัดอนุญาตให้ใช้บริการเสียงนอก AWS ได้ ทำเป็น adapter ใน `backend/app/ai/tts.py` เพื่อสลับไปใช้โมเดลบน SageMaker ได้ภายหลัง API key อยู่ใน AWS Secrets Manager เท่านั้น ไม่อยู่ในหน้าเว็บหรือ repo · STT ยังใช้ Amazon Transcribe (streaming, th-TH)
 
 ## ยังไม่ได้ทำ

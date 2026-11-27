@@ -12,6 +12,25 @@ import time
 NAMESPACE = "LarnTorHa"
 
 
+def value(name: str, amount: float, unit: str = "Count", **props: str) -> None:
+    """Emit metric `name` = amount (e.g. characters sent to TTS). Props as in count()."""
+    line = {
+        "_aws": {
+            "Timestamp": int(time.time() * 1000),
+            "CloudWatchMetrics": [
+                {
+                    "Namespace": NAMESPACE,
+                    "Dimensions": [[]],
+                    "Metrics": [{"Name": name, "Unit": unit}],
+                }
+            ],
+        },
+        name: amount,
+        **props,
+    }
+    print(json.dumps(line), file=sys.stdout, flush=True)
+
+
 def count(name: str, **props: str) -> None:
     """Emit metric `name` = 1. Props are log-only context (never personal data)."""
     line = {

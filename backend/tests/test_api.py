@@ -660,3 +660,28 @@ def test_create_osm_account_then_login(env: dict[str, Any], tmp_path: Any) -> No
         "/v1/osm/login", json={"phone": "0891112222", "password": "secret-pass"}, headers=H
     )
     assert r.status_code == 200
+
+
+def test_demo_tts_returns_audio_then_text_only_on_failure(env: dict[str, Any]) -> None:
+    c = env["client"]
+    body = {"call_id": "call_test_0001", "text": "สวัสดีครับคุณยาย"}
+    assert c.post("/v1/demo/tts", json=body).status_code == 401  # internal token required
+    res = c.post("/v1/demo/tts", headers=H, json=body)
+    assert res.status_code == 200 and res.headers["content-type"] == "audio/wav"
+    assert res.content[:4] == b"RIFF" and res.headers["x-tts-cached"] == "0"
+    again = c.post("/v1/demo/tts", headers=H, json={**body, "call_id": "call_test_0002"})
+    assert again.headers["x-tts-cached"] == "1"
+
+    class Down:
+        name, model_id, voice_id, mime = "down", "m", "v", "audio/mpeg"
+
+        def synthesize(self, text: str) -> bytes:
+            raise TimeoutError
+
+    from app.ai.tts import MemoryCache, TtsService
+
+    env["deps"].tts = TtsService(Down(), MemoryCache())
+    down = c.post("/v1/demo/tts", headers=H, json=body)
+    assert down.status_code == 204 and down.headers["x-tts-reason"] == "provider_error"
+    bad = c.post("/v1/demo/tts", headers=H, json={"call_id": "../x", "text": "ก"})
+    assert bad.status_code == 422

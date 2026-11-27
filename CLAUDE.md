@@ -111,7 +111,7 @@
 **เฟส 1 — สายผ่านเว็บ**
 - **หน้าสายเรียกเข้า** (`/call` ใน LIFF): เปิดจากข้อความ LINE "น้องหลานโทรมา" มีเสียงเรียกเข้า รูปน้องหลาน ชื่อผู้โทร ปุ่มรับ (เขียว) / วางสาย (แดง) ขนาดใหญ่ ตัวหนังสือใหญ่
 - **มาสคอตมี 3 สถานะ:** ฟัง / คิด / พูด (ขยับปากหรือขยับตัวเบาๆ) และป้าย "น้องหลานเป็น AI" ตลอดสาย
-- **เสียง:** ไมค์ → WebSocket ไป server บน ECS → STT → Bedrock (streaming) → TTS ทีละประโยค → เล่นเสียง · พูดแทรกได้ (barge-in) · ถ้าตอบช้าเกิน 3 วินาทีให้น้องหลานพูดคำรับสั้นๆ ระหว่างรอ
+- **เสียง:** ไมค์ → Amazon Transcribe (presigned URL) → Route Handler → backend → AgentCore (`stream: true`) → TTS ทีละประโยค → เล่นเสียง (ดู §3) · พูดแทรกได้ (barge-in) · ถ้าตอบช้าเกิน 3 วินาทีให้น้องหลานพูดคำรับสั้นๆ ระหว่างรอ
 - **บุคลิก:** เปิดสายแบบหลานทัก บอกว่าเป็น AI · พูด 1–2 ประโยคต่อรอบ · ชวนคุยเรื่องทั่วไปก่อน แล้วแทรกเรื่องสุขภาพ การกิน การนอน การกินยา · ปิดสายอบอุ่นและบอกว่าพรุ่งนี้จะโทรมาใหม่
 - **เสร็จเมื่อ:** คุยบนมือถือจริงได้ 5 นาทีต่อเนื่อง ตอบภายใน ~2 วินาที แล้ว transcript เข้า pipeline เดิม
 
@@ -363,7 +363,8 @@ transcript → red_flags (กฎ) ─┐
 
 **กฎการเชื่อมต่อ:**
 - เบราว์เซอร์ **ไม่เรียก backend ตรง** ทุก request ไป backend ต้องผ่าน Server Component / Server Action / Route Handler ของ Next.js
-  - **ข้อยกเว้นเดียว (ผู้ใช้ตัดสินใจ 2026-11-28): WebSocket เสียง `/v1/voice`** Next.js (server) ออก token ที่เซ็นด้วย secret อายุ 5 นาที ผูกกับ `elder_id` + `call_id` แล้วเบราว์เซอร์ต่อ WebSocket ไป backend `/v1/voice` ตรงด้วย token นี้ backend ตรวจ token (ลายเซ็น อายุ elder/call) ทุกครั้งก่อนรับเสียง load balancer ของ ECS ต้องรองรับ WebSocket
+  - **เสียงในสาย (ผู้ใช้ตัดสินใจ 2026-11-28) ไม่ต้องมีข้อยกเว้น:** STT = เบราว์เซอร์ส่งเสียงเข้า Amazon Transcribe ตรงด้วย URL ที่ backend presign (อายุ 5 นาที ออกให้ผ่าน Server Action เฉพาะคนที่ล็อกอิน) · คำตอบ = Route Handler ของ Next.js → backend → AgentCore (`stream: true`) → TTS ทีละประโยค → ส่งเสียงกลับทาง HTTP · พูดแทรก = VAD ในเบราว์เซอร์
+  - **สงวนไว้สำหรับเฟส 7 เท่านั้น: WebSocket `/v1/voice`** (เสียงจากระบบโทรศัพท์) Next.js (server) ออก token ที่เซ็นด้วย secret อายุ 5 นาที ผูกกับ `elder_id` + `call_id` backend ตรวจ token ทุกครั้ง และ load balancer ต้องรองรับ WebSocket
 - Next.js เรียก backend ด้วย `BACKEND_URL` (network ภายใน) และแนบ header `X-Internal-Token: <INTERNAL_API_TOKEN>`
 - backend ต้องปฏิเสธ endpoint กลุ่ม `/v1/public/*` และ `/v1/osm/*` ถ้าไม่มี internal token ที่ถูกต้อง
 - **Session ของ อสม.:** backend ออก session token (HMAC-SHA256, อายุ 12 ชม.) ส่งให้ Next.js แล้ว Next.js เก็บเป็น cookie `ltr_session` (`httpOnly`, `secure` เมื่อเป็น production, `sameSite=lax`) ทุก request ไป `/v1/osm/*` ให้ Next.js แนบ `Authorization: Bearer <session>` ส่วน backend ตรวจ session และหา `osm_id` เอง **ห้ามเชื่อ `osm_id` ที่ frontend ส่งมา**
@@ -832,6 +833,16 @@ BEDROCK_GUARDRAIL_ID=
 BEDROCK_GUARDRAIL_VERSION=
 BEDROCK_TIMEOUT_SEC=20
 RETAIN_TRANSCRIPT_DAYS=0
+AGENTCORE_RUNTIME_ARN=          # น้องหลานบน AgentCore Runtime (ว่าง = Converse ใน backend)
+
+# เสียงน้องหลาน (TTS) §00.1
+TTS_PROVIDER=fake|elevenlabs    # fake = เสียงเงียบ ไม่เรียกเครือข่าย ไม่เสียเครดิต
+ELEVENLABS_API_KEY=             # Secrets Manager บน ECS เท่านั้น
+ELEVENLABS_VOICE_ID=            # เสียงสำเร็จรูปจาก library (ห้ามโคลน)
+ELEVENLABS_MODEL_ID=eleven_v4_turbo
+TTS_TIMEOUT_SEC=8
+TTS_CACHE_BUCKET=               # S3 เก็บประโยคที่พูดแล้ว (ว่าง = cache ในหน่วยความจำ)
+TTS_MAX_CHARS_PER_CALL=1500
 ```
 
 ถ้าเป็น production ต้องตั้ง `AI_PROVIDER=bedrock` และค่าของ Bedrock ต้องครบ ถ้าไม่ครบ ระบบต้องไม่ยอมเริ่ม

@@ -10,7 +10,7 @@ from typing import Any, Literal
 import boto3
 from botocore.exceptions import BotoCoreError
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field, model_validator
 
 from app.ai.agentcore import build_profile
@@ -156,6 +156,29 @@ def live_turn(body: LiveTurnIn, deps: DepsDep) -> dict[str, Any]:
         deps.live_client, live_settings, body.role, call_context(deps, elder), body.history, brief
     )
     return turn.as_dict()
+
+
+class TtsIn(BaseModel):
+    # Made up by the /call page per call; used only to count billed characters per call.
+    call_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    text: str = Field(min_length=1, max_length=600)
+
+
+@router.post("/tts", response_model=None)
+def tts(body: TtsIn, deps: DepsDep) -> Response:
+    """One sentence of น้องหลาน as audio. 204 = say it as text (the call never waits on TTS)."""
+    speech = deps.tts.speak(body.call_id, body.text)
+    if speech.audio is None:
+        return Response(status_code=204, headers={"X-TTS-Reason": speech.reason})
+    return Response(
+        content=speech.audio,
+        media_type=speech.mime,
+        headers={
+            "Cache-Control": "no-store",
+            "X-TTS-Cached": "1" if speech.cached else "0",
+            "X-TTS-Reason": speech.reason,
+        },
+    )
 
 
 @router.post("/reset")

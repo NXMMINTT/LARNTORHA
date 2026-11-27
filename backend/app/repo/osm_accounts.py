@@ -68,9 +68,7 @@ def create_account(path: Path, name: str, phone: str, tambon: str, password: str
     accounts = read_accounts(path)
     phones = {o.phone for o in accounts}
     codes = {o.referral_code for o in accounts}
-    osm = _new_account(
-        name, phone, tambon, password, lambda p: p in phones, lambda c: c in codes
-    )
+    osm = _new_account(name, phone, tambon, password, lambda p: p in phones, lambda c: c in codes)
     path.parent.mkdir(parents=True, exist_ok=True)
     data = [o.model_dump(mode="json") for o in [*accounts, osm]]
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
