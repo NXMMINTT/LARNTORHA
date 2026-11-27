@@ -29,11 +29,17 @@ const nextConfig: NextConfig = {
   },
   // One public HTTPS origin (e.g. a single ngrok tunnel) can serve both the LIFF page (/family)
   // and the LINE webhook: forward the webhook to the backend untouched (it checks the signature).
+  // LINE card images and icons live in the backend (app/static/cards); on ECS the backend is only
+  // reachable inside the task, so the public site forwards them:
+  // CARD_IMAGE_BASE_URL=https://<public site>/static/cards
+  // Rewrites are fixed at `next build` (the Docker build has no BACKEND_URL), so default to the
+  // backend container of the ECS task (infra/deploy/app.yaml).
   async rewrites() {
-    const backend = process.env.BACKEND_URL;
-    return backend
-      ? [{ source: "/v1/line/webhook", destination: `${backend}/v1/line/webhook` }]
-      : [];
+    const backend = process.env.BACKEND_URL || "http://127.0.0.1:8000";
+    return [
+      { source: "/v1/line/webhook", destination: `${backend}/v1/line/webhook` },
+      { source: "/static/cards/:path*", destination: `${backend}/static/cards/:path*` },
+    ];
   },
 };
 

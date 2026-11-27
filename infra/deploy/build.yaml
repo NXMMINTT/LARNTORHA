@@ -3,6 +3,9 @@ Description: >-
   LarnTorHa build pipeline: a private bucket for the source zip, two ECR repositories and a
   CodeBuild project that builds the backend and frontend images (no local Docker needed).
 
+Parameters:
+  LineOaUrl: { Type: String, Default: "https://line.me/R/ti/p/@231vdspj", Description: "Add-friend link of the LINE OA" }
+
 Resources:
   SourceBucket:
     Type: AWS::S3::Bucket
@@ -110,6 +113,8 @@ Resources:
         EnvironmentVariables:
           - { Name: REGISTRY, Value: !Sub "${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com" }
           - { Name: TAG, Value: latest }
+          # NEXT_PUBLIC_* is inlined into the frontend at build time ("add friend" links)
+          - { Name: LINE_OA_URL, Value: !Ref LineOaUrl }
       Source:
         Type: S3
         Location: !Sub "${SourceBucket}/source/larntorha.zip"
@@ -128,7 +133,7 @@ Resources:
                   export DOCKER_BUILDKIT=1
                   docker build -t "$REGISTRY/larntorha-backend:$TAG" backend > /tmp/backend.log 2>&1 &
                   B=$!
-                  docker build -t "$REGISTRY/larntorha-frontend:$TAG" frontend > /tmp/frontend.log 2>&1 &
+                  docker build --build-arg NEXT_PUBLIC_LINE_OA_URL="$LINE_OA_URL" -t "$REGISTRY/larntorha-frontend:$TAG" frontend > /tmp/frontend.log 2>&1 &
                   F=$!
                   wait $B || { tail -n 80 /tmp/backend.log; exit 1; }
                   wait $F || { tail -n 120 /tmp/frontend.log; exit 1; }
