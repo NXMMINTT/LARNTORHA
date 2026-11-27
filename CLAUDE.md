@@ -184,6 +184,17 @@
 - **ความปลอดภัย:** ตั้ง retention ของ events ให้สั้น (เช่น 30 วัน) · IAM ให้ ECS task เข้าถึงเฉพาะ memory นี้ · ป้องกัน memory poisoning โดยไม่เก็บคำสั่งที่ผู้ใช้พูดให้ AI ทำ
 - ต่อกับ Strands (`agent.py`) ผ่าน session manager ของ AgentCore Memory ได้ ให้ตรวจเอกสารเวอร์ชันล่าสุดก่อนใช้
 
+### 00.11 ลิงก์ของโปรเจกต์
+
+| อะไร | ลิงก์ |
+|---|---|
+| Microsite นำเสนอ (CloudFront) | https://d19qx3motyr2j4.cloudfront.net |
+| ระบบจริง (ECS) | https://la-9f0c86215a594b23b4c8d9bb2ea44061.ecs.ap-southeast-1.on.aws/ |
+| Repo บน AWS CodeCommit | https://git-codecommit.ap-southeast-1.amazonaws.com/v1/repos/larntorha |
+| Repo บน GitHub (public) | https://github.com/NXMMINTT/LARNTORHA |
+| LINE OA | @231vdspj |
+| LIFF `/family` | https://liff.line.me/2012737129-NzOCphou |
+
 ---
 
 ## 0. สรุปโปรเจกต์
