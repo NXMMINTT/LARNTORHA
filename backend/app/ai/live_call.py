@@ -141,6 +141,29 @@ def _messages(history: Sequence[TranscriptTurn], me: Role) -> list[dict[str, Any
 _PREFIX = re.compile(r"^\s*(น้องหลาน|หลาน|AI|ผู้สูงอายุ|ยาย|ตา)\s*[:：]\s*", re.IGNORECASE)
 
 
+URGENT_1669 = "อาการแบบนี้ แนะนำให้โทร 1669 ทันทีนะครับ"
+AI_INTRO = "สวัสดีครับ ผมน้องหลาน ผู้ช่วย AI ที่ลูกหลานสมัครไว้ครับ"
+_GREETING = re.compile(r"^\s*สวัสดี(ครับ|ค่ะ|คะ)?\s*")
+
+
+def _opening(text: str) -> str:
+    """The opening of a line: the greeting plus the next sentence (Thai has no full stop, so a
+    polite ending marks a sentence), at most 100 characters."""
+    ends = [m.end() for m in re.finditer(r"ครับ|ค่ะ|คะ|[?.!]", text)]
+    cut = ends[1] if len(ends) > 1 else (ends[0] if ends else len(text))
+    return text[: min(cut, 100)]
+
+
+def ensure_ai_intro(text: str, history: Sequence[TranscriptTurn]) -> str:
+    """§00.2: น้องหลาน says it is an AI in the first sentence of every call. A rule, not a hope:
+    if the model's opening line does not, the intro goes in front of it."""
+    if any(t.speaker == "ai" for t in history):
+        return text
+    if "AI" in _opening(text).upper():
+        return text
+    return f"{AI_INTRO} {_GREETING.sub('', text)}".strip()
+
+
 def _clean(text: str) -> tuple[str, bool]:
     end = END_MARK in text
     text = text.replace(END_MARK, "").strip().strip('"“”')
@@ -245,8 +268,8 @@ def agent_turn(
         return None
     if urgent and "1669" not in text:
         # The rule wins over the model: always say 1669 after an urgent word.
-        text = f"{text} อาการแบบนี้ แนะนำให้โทร 1669 ทันทีนะคะ"
-    return LiveTurn("ai", text, end or reply.end, "bedrock", urgent)
+        text = f"{text} {URGENT_1669}"
+    return LiveTurn("ai", ensure_ai_intro(text, history), end or reply.end, "bedrock", urgent)
 
 
 def next_turn(
@@ -282,5 +305,7 @@ def next_turn(
         return _script_ai(ctx, history, urgent) if role == "ai" else _script_elder(history, brief)
     if role == "ai" and urgent and "1669" not in text:
         # The rule wins over the model: always say 1669 after an urgent word.
-        text = f"{text} อาการแบบนี้ แนะนำให้โทร 1669 ทันทีนะครับ"
+        text = f"{text} {URGENT_1669}"
+    if role == "ai":
+        text = ensure_ai_intro(text, history)
     return LiveTurn(role, text, end and role == "ai", "bedrock", urgent)

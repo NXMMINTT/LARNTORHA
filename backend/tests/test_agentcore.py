@@ -76,7 +76,8 @@ def test_ai_turn_comes_from_the_runtime_with_a_profile_but_no_personal_data(make
     client, repo = make(rt)
     eid = a_seed_elder(repo)
     out = turn(client, eid, [])
-    assert out["speaker"] == "ai" and out["text"] == "สวัสดีค่ะคุณยาย หนูน้องหลานค่ะ"
+    assert out["speaker"] == "ai"
+    assert out["text"].startswith("สวัสดีครับ ผมน้องหลาน ผู้ช่วย AI")  # §00.2 intro rule
     sent = rt.calls[0]
     assert sent["runtimeSessionId"] == session_id(eid) and len(sent["runtimeSessionId"]) >= 33
     payload = json.loads(sent["payload"])
@@ -128,3 +129,16 @@ def test_profile_has_times_topics_and_first_call() -> None:
     assert p["first_call"] is True
     assert p["medicines"] == [{"name": "ยาความดัน", "when": "08:00, 20:00"}]
     assert p["last_story"] == "เรื่องที่เคยคุย: ผักบุ้ง" and "phone" not in p and "id" not in p
+
+
+def test_first_line_always_says_ai_and_1669_line_is_male() -> None:
+    from app.ai.live_call import URGENT_1669, ensure_ai_intro
+    from app.domain.models import TranscriptTurn
+
+    opened = ensure_ai_intro("สวัสดีครับ ผมโทรมาหายายสมศรีนะครับ", [])
+    assert opened.startswith("สวัสดีครับ ผมน้องหลาน ผู้ช่วย AI") and opened.count("สวัสดี") == 1
+    already = "สวัสดีครับยาย ผมน้องหลาน ผู้ช่วย AI ครับ วันนี้เป็นไงบ้างครับ"
+    assert ensure_ai_intro(already, []) == already
+    later = [TranscriptTurn(speaker="ai", text=already), TranscriptTurn(speaker="elder", text="จ้ะ")]
+    assert ensure_ai_intro("กินข้าวหรือยังครับ", later) == "กินข้าวหรือยังครับ"
+    assert URGENT_1669.endswith("นะครับ") and "ค่ะ" not in URGENT_1669 and "คะ" not in URGENT_1669

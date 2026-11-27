@@ -155,6 +155,32 @@ export const runLiveTurn = (body: {
 
 export const resetDemo = () => call<{ ok: boolean }>("POST", "/v1/demo/reset", { body: {} });
 
+/**
+ * น้องหลาน's voice: one sentence → audio (ElevenLabs behind the backend, cached there).
+ * null = say it as text (the backend answered 204: TTS down, too long or over the call's cap).
+ */
+export async function synthesizeSpeech(
+  callId: string,
+  text: string,
+): Promise<{ audio: ArrayBuffer; mime: string; cached: boolean } | null> {
+  const base = process.env.BACKEND_URL;
+  const token = process.env.INTERNAL_API_TOKEN;
+  if (!base || !token) throw new Error("BACKEND_URL and INTERNAL_API_TOKEN must be set");
+  const res = await fetch(`${base}/v1/demo/tts`, {
+    method: "POST",
+    headers: { "X-Internal-Token": token, "Content-Type": "application/json" },
+    body: JSON.stringify({ call_id: callId, text }),
+    cache: "no-store",
+  });
+  if (res.status === 204) return null;
+  if (!res.ok) throw new ApiError(res.status, "tts_failed");
+  return {
+    audio: await res.arrayBuffer(),
+    mime: res.headers.get("content-type") ?? "audio/mpeg",
+    cached: res.headers.get("x-tts-cached") === "1",
+  };
+}
+
 /** Voice demo: raw 16 kHz mono 16-bit PCM → Thai text (Amazon Transcribe on the backend). */
 export async function transcribeDemo(pcm: ArrayBuffer): Promise<string> {
   const base = process.env.BACKEND_URL;

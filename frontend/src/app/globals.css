@@ -34,6 +34,21 @@
   --animate-bob: bob 4s ease-in-out infinite;
   --animate-pop: pop 0.35s ease-out both;
   --animate-ring: ring 1.4s ease-in-out infinite;
+  --animate-talk: talk 0.9s ease-in-out infinite;
+
+  /* /call: the mascot "talks" (a small bounce + stretch) while its sentence plays */
+  @keyframes talk {
+    0%,
+    100% {
+      transform: translateY(0) scale(1, 1);
+    }
+    30% {
+      transform: translateY(-6px) scale(1.02, 0.98);
+    }
+    60% {
+      transform: translateY(0) scale(0.99, 1.02);
+    }
+  }
 
   /* phone handset shaking like a ringing phone, then a short rest */
   @keyframes ring {

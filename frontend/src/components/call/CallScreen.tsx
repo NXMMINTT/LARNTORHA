@@ -1,0 +1,478 @@
+"use client";
+// The incoming call of น้องหลาน (CLAUDE.md §00.7 phase 1): ring → answer → speak / listen / think.
+// Speech in: Amazon Transcribe through the presigned URL (useSpeech, Web Speech as fallback).
+// Speech out: one sentence at a time from /call/tts (ElevenLabs behind the backend, cached);
+// no audio (TTS down, cap reached) means the sentence stays on screen and the call goes on.
+// Hang up: the chat goes into the same pipeline as every call (Bedrock summary → LINE card).
+import { Bot, Mic, Phone, PhoneOff, RotateCcw } from "lucide-react";
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { liveTurnAction, runDemoAction, type DemoState } from "@/app/demo/actions";
+import { Mascot, type Pose } from "@/components/Brand";
+import { useSpeech } from "@/components/demo/useSpeech";
+import type { LiveTurn } from "@/lib/types";
+
+type Phase = "ready" | "ringing" | "speaking" | "listening" | "thinking" | "ending" | "ended";
+type Turn = { speaker: "ai" | "elder"; text: string };
+
+const MAX_AI_TURNS = 24; // same limit as /demo
+const SLOW_MS = 3000; // §00.7: if the reply takes longer, น้องหลาน says a short filler
+const FILLER = "อืม ขอผมคิดแป๊บหนึ่งนะครับ";
+const RETRY_LINE = "ขอโทษครับ สัญญาณไม่ค่อยดี พูดอีกครั้งได้ไหมครับ";
+const NOT_HEARD = "ผมยังไม่ได้ยินเลยครับ ลองพูดอีกครั้งนะครับ";
+
+const MASCOT: Record<Phase, { pose: Pose; label: string }> = {
+  ready: { pose: "phone", label: "พร้อมโทร" },
+  ringing: { pose: "phone", label: "น้องหลานกำลังโทรมา…" },
+  speaking: { pose: "call", label: "น้องหลานกำลังพูด" },
+  listening: { pose: "headset", label: "น้องหลานกำลังฟัง" },
+  thinking: { pose: "laptop", label: "น้องหลานกำลังคิด" },
+  ending: { pose: "report", label: "กำลังส่งสรุปให้ลูกหลาน…" },
+  ended: { pose: "wink", label: "วางสายแล้ว" },
+};
+
+function newCallId(): string {
+  return "call_" + crypto.randomUUID().replace(/-/g, "");
+}
+
+/** Two-tone ring like a phone, from WebAudio (no file to load). Returns stop(). */
+function startRingtone(): () => void {
+  const ctx = new AudioContext();
+  let stopped = false;
+  const ring = () => {
+    if (stopped) return;
+    const t = ctx.currentTime;
+    for (const [i, f] of [440, 480].entries()) {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.08, t + 0.05);
+      g.gain.setValueAtTime(0.08, t + 1.2);
+      g.gain.linearRampToValueAtTime(0, t + 1.3);
+      o.connect(g).connect(ctx.destination);
+      o.start(t + i * 0.001);
+      o.stop(t + 1.35);
+    }
+  };
+  ring();
+  const id = window.setInterval(ring, 3000);
+  return () => {
+    stopped = true;
+    window.clearInterval(id);
+    void ctx.close().catch(() => {});
+  };
+}
+
+export function CallScreen({
+  elders,
+  initialElderId,
+}: {
+  elders: { id: string; name: string }[];
+  initialElderId: string;
+}) {
+  const [elderId, setElderId] = useState(initialElderId);
+  const [phase, setPhase] = useState<Phase>("ready");
+  const [caption, setCaption] = useState("");
+  const [textOnly, setTextOnly] = useState(false); // the last sentence had no audio
+  const [latency, setLatency] = useState<number | null>(null);
+  const [result, setResult] = useState<DemoState | null>(null);
+
+  const turnsRef = useRef<Turn[]>([]);
+  const callIdRef = useRef<string>("");
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const stopRingRef = useRef<(() => void) | null>(null);
+  const greetingRef = useRef<Promise<LiveTurn | null> | null>(null);
+  const audioCache = useRef(new Map<string, Promise<string | null>>());
+  const liveRef = useRef(false); // false once hung up: late replies are dropped
+  const speakDone = useRef<(() => void) | null>(null);
+  const notHeard = useRef(0);
+
+  const elderName = elders.find((e) => e.id === elderId)?.name ?? "";
+
+  /** Audio for one sentence (object URL), or null to show it as text. Cached per call. */
+  const audioFor = useCallback((text: string): Promise<string | null> => {
+    const hit = audioCache.current.get(text);
+    if (hit) return hit;
+    const p = fetch("/call/tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ call_id: callIdRef.current, text }),
+    })
+      .then(async (r) => (r.status === 200 ? URL.createObjectURL(await r.blob()) : null))
+      .catch(() => null);
+    audioCache.current.set(text, p);
+    return p;
+  }, []);
+
+  /** Say one line: play its audio, or keep it on screen for about as long as it would take. */
+  const say = useCallback(
+    async (text: string) => {
+      setCaption(text);
+      setPhase("speaking");
+      const url = await audioFor(text);
+      if (!liveRef.current) return;
+      setTextOnly(url === null);
+      await new Promise<void>((resolve) => {
+        speakDone.current = resolve;
+        const audio = audioRef.current;
+        if (url && audio) {
+          audio.src = url;
+          audio.onended = () => resolve();
+          audio.onerror = () => resolve();
+          audio.play().catch(() => window.setTimeout(resolve, 1500 + text.length * 60));
+        } else {
+          window.setTimeout(resolve, 1500 + text.length * 60);
+        }
+      });
+      speakDone.current = null;
+    },
+    [audioFor],
+  );
+
+  const hangUp = useCallback(async () => {
+    if (!liveRef.current) return;
+    liveRef.current = false;
+    stopRingRef.current?.();
+    audioRef.current?.pause();
+    speakDone.current?.();
+    setPhase("ending");
+    const turns = turnsRef.current;
+    if (!turns.some((t) => t.speaker === "elder")) {
+      setPhase("ended");
+      setResult({ kind: "error", message: "วางสายก่อนผู้สูงอายุพูด จึงไม่มีสรุปส่งไป" });
+      return;
+    }
+    const fd = new FormData();
+    fd.set("elder_id", elderId);
+    fd.set("mode", "turns");
+    fd.set("turns", JSON.stringify(turns));
+    setResult(await runDemoAction({ kind: "idle" }, fd));
+    setPhase("ended");
+  }, [elderId]);
+
+  // useSpeech keeps its callback; the latest handler is read through this ref (set in an effect).
+  const onHeardRef = useRef<(heard: string) => Promise<void>>(async () => {});
+  const speech = useSpeech(
+    useCallback((heard: string) => {
+      void onHeardRef.current(heard);
+    }, []),
+  );
+
+  const listen = useCallback(() => {
+    if (!liveRef.current) return;
+    setPhase("listening");
+    setCaption("");
+    speech.listen();
+  }, [speech]);
+
+  /** น้องหลาน's next line for the chat so far, with a filler if it is slow. */
+  const reply = useCallback(async () => {
+    setPhase("thinking");
+    const aiTurns = turnsRef.current.filter((t) => t.speaker === "ai").length;
+    const started = performance.now();
+    let filler: Promise<void> | null = null;
+    const timer = window.setTimeout(() => {
+      filler = say(FILLER).then(() => setPhase("thinking"));
+    }, SLOW_MS);
+    const res = await liveTurnAction(elderId, "ai", null, turnsRef.current);
+    window.clearTimeout(timer);
+    if (filler) await filler;
+    if (!liveRef.current) return;
+    setLatency(Math.round(performance.now() - started));
+    if (!res.ok) {
+      await say(RETRY_LINE);
+      listen();
+      return;
+    }
+    turnsRef.current = [...turnsRef.current, { speaker: "ai", text: res.turn.text }];
+    await say(res.turn.text);
+    if (!liveRef.current) return;
+    if (res.turn.end || aiTurns + 1 >= MAX_AI_TURNS) void hangUp();
+    else listen();
+  }, [elderId, hangUp, listen, say]);
+
+  const onHeard = useCallback(
+    async (heard: string) => {
+      if (!liveRef.current) return;
+      const text = heard.trim();
+      if (!text) {
+        notHeard.current += 1;
+        if (notHeard.current > 2) return void hangUp();
+        await say(NOT_HEARD);
+        listen();
+        return;
+      }
+      notHeard.current = 0;
+      setCaption(text);
+      turnsRef.current = [...turnsRef.current, { speaker: "elder", text }];
+      await reply();
+    },
+    [hangUp, listen, reply, say],
+  );
+  useEffect(() => {
+    onHeardRef.current = onHeard;
+  }, [onHeard]);
+
+  /** Start ringing; meanwhile fetch the greeting and its audio so answering has no wait. */
+  const ring = () => {
+    callIdRef.current = newCallId();
+    turnsRef.current = [];
+    audioCache.current = new Map();
+    notHeard.current = 0;
+    setResult(null);
+    setLatency(null);
+    setCaption("");
+    liveRef.current = true;
+    setPhase("ringing");
+    stopRingRef.current = startRingtone();
+    greetingRef.current = liveTurnAction(elderId, "ai", null, []).then((r) => {
+      if (!r.ok) return null;
+      void audioFor(r.turn.text);
+      void audioFor(FILLER);
+      return r.turn;
+    });
+  };
+
+  const answer = async () => {
+    stopRingRef.current?.();
+    stopRingRef.current = null;
+    // Unlock audio playback inside the tap (mobile browsers need a user gesture).
+    audioRef.current?.play().catch(() => {});
+    setPhase("thinking");
+    const started = performance.now();
+    const greeting = await greetingRef.current;
+    if (!liveRef.current) return;
+    setLatency(Math.round(performance.now() - started));
+    const text = greeting?.text ?? RETRY_LINE;
+    if (greeting) turnsRef.current = [{ speaker: "ai", text }];
+    await say(text);
+    listen();
+  };
+
+  /** Barge-in: stop น้องหลาน and listen now. */
+  const interrupt = () => {
+    audioRef.current?.pause();
+    speakDone.current?.();
+  };
+
+  useEffect(
+    () => () => {
+      liveRef.current = false;
+      stopRingRef.current?.();
+    },
+    [],
+  );
+
+  const m = MASCOT[phase];
+  const inCall = phase === "speaking" || phase === "listening" || phase === "thinking";
+
+  return (
+    <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center gap-5 px-5 py-6 text-center">
+      {/* Hidden player; one element so the unlock in answer() carries over. */}
+      <audio ref={audioRef} preload="auto" className="hidden" />
+
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-900 px-4 py-1.5 text-[15px] font-bold text-white">
+        <Bot aria-hidden className="size-4" /> น้องหลานเป็น AI
+      </span>
+
+      <div className="relative mt-2 flex size-64 items-center justify-center">
+        {phase === "listening" && (
+          <>
+            <span className="absolute inset-6 rounded-full bg-brand-600/20 motion-safe:animate-ping" />
+            <span className="absolute inset-12 rounded-full bg-brand-600/15" />
+          </>
+        )}
+        {phase === "ringing" && (
+          <span className="absolute inset-4 rounded-full border-4 border-brand-600/40 motion-safe:animate-ping" />
+        )}
+        <div
+          className={
+            phase === "speaking"
+              ? "motion-safe:animate-talk"
+              : phase === "ringing"
+                ? "motion-safe:animate-ring"
+                : phase === "thinking"
+                  ? "motion-safe:animate-bob"
+                  : ""
+          }
+        >
+          <Mascot pose={m.pose} className="relative h-56 w-auto" priority />
+        </div>
+        {phase === "thinking" && (
+          <span
+            aria-hidden
+            className="absolute -top-1 right-6 flex gap-1.5 rounded-full bg-white px-3 py-2 shadow"
+          >
+            {[0, 150, 300].map((d) => (
+              <span
+                key={d}
+                className="size-2.5 rounded-full bg-brand-600 motion-safe:animate-bounce"
+                style={{ animationDelay: `${d}ms` }}
+              />
+            ))}
+          </span>
+        )}
+      </div>
+
+      <p className="m-0 text-[22px] font-bold text-ink" aria-live="polite">
+        {m.label}
+      </p>
+      {elderName && phase !== "ready" && (
+        <p className="m-0 -mt-3 text-[17px] text-ink-muted">โทรหา {elderName}</p>
+      )}
+
+      {/* What is being said, large for older eyes. */}
+      <div aria-live="polite" className="min-h-24 w-full">
+        {phase === "listening" && speech.interim && (
+          <p className="m-0 text-[22px] leading-relaxed text-ink-muted">{speech.interim}</p>
+        )}
+        {phase !== "listening" && caption && (
+          <p className="m-0 rounded-2xl bg-white px-4 py-3 text-[22px] leading-relaxed text-ink shadow-sm">
+            {caption}
+          </p>
+        )}
+        {textOnly && phase === "speaking" && (
+          <p className="m-0 mt-2 text-[15px] text-ink-muted">ตอนนี้เสียงไม่พร้อม น้องหลานตอบเป็นข้อความ</p>
+        )}
+        {speech.error && phase === "listening" && (
+          <p className="m-0 mt-2 text-[15px] text-danger">{speech.error}</p>
+        )}
+      </div>
+
+      {phase === "ready" && (
+        <div className="flex w-full flex-col gap-3">
+          <label className="flex flex-col gap-1 text-left text-[16px] font-semibold text-ink">
+            ผู้สูงอายุ (ข้อมูลสมมติ)
+            <select
+              value={elderId}
+              onChange={(e) => setElderId(e.target.value)}
+              className="min-h-12 rounded-xl border border-line bg-white px-3 text-[17px]"
+            >
+              {elders.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            onClick={ring}
+            disabled={!elderId}
+            className="min-h-14 rounded-full bg-brand-600 text-[19px] font-bold text-white disabled:opacity-50"
+          >
+            ให้น้องหลานโทรมา (ทดสอบ)
+          </button>
+          {!speech.supported && (
+            <p className="m-0 text-[15px] text-danger">เบราว์เซอร์นี้ใช้ไมค์ไม่ได้ ลอง Chrome หรือ Safari</p>
+          )}
+        </div>
+      )}
+
+      {phase === "ringing" && (
+        <div className="mt-2 flex w-full items-start justify-around">
+          <CallButton
+            label="วางสาย"
+            tone="red"
+            onClick={() => void hangUp()}
+            icon={<PhoneOff className="size-9" />}
+          />
+          <CallButton
+            label="รับสาย"
+            tone="green"
+            onClick={() => void answer()}
+            icon={<Phone className="size-9" />}
+          />
+        </div>
+      )}
+
+      {inCall && (
+        <div className="mt-2 flex w-full items-start justify-around">
+          <CallButton
+            label="วางสาย"
+            tone="red"
+            onClick={() => void hangUp()}
+            icon={<PhoneOff className="size-9" />}
+          />
+          {phase === "speaking" && (
+            <CallButton
+              label="พูดแทรก"
+              tone="blue"
+              onClick={interrupt}
+              icon={<Mic className="size-9" />}
+            />
+          )}
+          {phase === "listening" && (
+            <CallButton
+              label="พูดจบแล้ว"
+              tone="blue"
+              onClick={speech.stop}
+              icon={<Mic className="size-9" />}
+            />
+          )}
+        </div>
+      )}
+
+      {phase === "ended" && (
+        <div className="flex w-full flex-col gap-3">
+          {result?.kind === "done" && (
+            <p className="m-0 rounded-2xl bg-white px-4 py-3 text-[17px] text-ink shadow-sm">
+              ส่งสรุปแล้ว · สถานะ {result.result.status} · การ์ด {result.result.card ?? "—"} · ส่ง LINE{" "}
+              {result.result.notified} ข้อความ
+            </p>
+          )}
+          {result?.kind === "error" && (
+            <p className="m-0 rounded-2xl bg-white px-4 py-3 text-[17px] text-danger shadow-sm">
+              {result.message}
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => setPhase("ready")}
+            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-line bg-white text-[17px] font-semibold"
+          >
+            <RotateCcw aria-hidden className="size-5" /> โทรใหม่
+          </button>
+          <Link href="/dashboard" className="text-[16px] font-semibold text-brand-600 underline">
+            ไปหน้า Dashboard
+          </Link>
+        </div>
+      )}
+
+      {latency !== null && (
+        <p className="m-0 mt-auto text-[13px] text-ink-muted">
+          เวลาตอบล่าสุด {(latency / 1000).toFixed(1)} วินาที
+        </p>
+      )}
+      <p className="m-0 text-[13px] text-ink-muted">
+        ไม่ใช่สายด่วน · เหตุฉุกเฉินโทร <strong>1669</strong> · ข้อมูลสมมติเท่านั้น
+      </p>
+    </main>
+  );
+}
+
+function CallButton({
+  label,
+  tone,
+  onClick,
+  icon,
+}: {
+  label: string;
+  tone: "red" | "green" | "blue";
+  onClick: () => void;
+  icon: React.ReactNode;
+}) {
+  const bg = tone === "red" ? "bg-danger" : tone === "green" ? "bg-ok" : "bg-brand-600";
+  return (
+    <button type="button" onClick={onClick} className="flex flex-col items-center gap-2">
+      <span
+        className={`flex size-20 items-center justify-center rounded-full text-white shadow-lg ${bg}`}
+      >
+        {icon}
+      </span>
+      <span className="text-[17px] font-bold text-ink">{label}</span>
+    </button>
+  );
+}
