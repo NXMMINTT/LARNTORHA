@@ -332,6 +332,7 @@ transcript → red_flags (กฎ) ─┐
 
 **กฎการเชื่อมต่อ:**
 - เบราว์เซอร์ **ไม่เรียก backend ตรง** ทุก request ไป backend ต้องผ่าน Server Component / Server Action / Route Handler ของ Next.js
+  - **ข้อยกเว้นเดียว (ผู้ใช้ตัดสินใจ 2026-11-28): WebSocket เสียง `/v1/voice`** Next.js (server) ออก token ที่เซ็นด้วย secret อายุ 5 นาที ผูกกับ `elder_id` + `call_id` แล้วเบราว์เซอร์ต่อ WebSocket ไป backend `/v1/voice` ตรงด้วย token นี้ backend ตรวจ token (ลายเซ็น อายุ elder/call) ทุกครั้งก่อนรับเสียง load balancer ของ ECS ต้องรองรับ WebSocket
 - Next.js เรียก backend ด้วย `BACKEND_URL` (network ภายใน) และแนบ header `X-Internal-Token: <INTERNAL_API_TOKEN>`
 - backend ต้องปฏิเสธ endpoint กลุ่ม `/v1/public/*` และ `/v1/osm/*` ถ้าไม่มี internal token ที่ถูกต้อง
 - **Session ของ อสม.:** backend ออก session token (HMAC-SHA256, อายุ 12 ชม.) ส่งให้ Next.js แล้ว Next.js เก็บเป็น cookie `ltr_session` (`httpOnly`, `secure` เมื่อเป็น production, `sameSite=lax`) ทุก request ไป `/v1/osm/*` ให้ Next.js แนบ `Authorization: Bearer <session>` ส่วน backend ตรวจ session และหา `osm_id` เอง **ห้ามเชื่อ `osm_id` ที่ frontend ส่งมา**
@@ -632,7 +633,7 @@ class NotificationLog:
 | POST | `/v1/demo/live/turn` | (ทีมเพิ่ม 21 พ.ย. ดู `.kiro/steering/tech.md`) body `{elder_id, role: "ai"\|"elder", scenario_id?, history}` → ประโยคถัดไปของน้องหลานหรือผู้สูงอายุจำลอง `{speaker, text, end, source, urgent}` |
 | POST | `/v1/demo/reset` | ล้างข้อมูลและ seed ใหม่ (เฉพาะ `REPO_DRIVER=memory`) |
 
-production ห้ามเปิด `DEMO_MODE` ถ้าตั้งไว้ ให้ระบบไม่ยอมเริ่ม
+production เปิด `DEMO_MODE` ได้ ถ้าข้อมูลเดโมแยกจากข้อมูลจริง (prefix หรือ table แยก), ต้องล็อกอินก่อนใช้, มี rate limit และมีปุ่มรีเซ็ตเฉพาะข้อมูลเดโม (ผู้ใช้ตัดสินใจ 2026-11-28 เพราะผู้จัดต้องให้ mentor ลองเดโมเองได้ที่ลิงก์จริง) ถ้าเงื่อนไขไม่ครบ ให้ระบบไม่ยอมเริ่ม
 
 `GET /health` → `{"ok": true, "bedrock": "configured|fake"}`
 
