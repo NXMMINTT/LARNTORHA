@@ -1,9 +1,11 @@
 """Deterministic safety rules (CLAUDE.md §5A.4). Works on its own (team option A) or as a
 safety net under Bedrock (option B). Only turns spoken by the elder are checked."""
 
+import json
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from app.domain.models import RiskLevel, TranscriptTurn
 
@@ -126,6 +128,35 @@ YELLOW_TERMS: dict[str, list[str]] = {
     ],
     "มีคนขอเงิน/OTP": ["otp", "โอทีพี", "รหัสโอทีพี", "เลขบัญชี", "โอนเงิน"],
 }
+
+DIALECTS_DIR = Path(__file__).resolve().parent.parent / "data" / "dialects"
+
+
+def load_dialects(directory: Path = DIALECTS_DIR) -> dict[str, int]:
+    """Add the regional lexicons (app/data/dialects/*.json, §00.3 phase 6) to the term lists.
+    A term needs an existing label and level red|yellow; anything else is skipped (and counted)
+    so a typo in a file can never remove a rule. Returns words added per region."""
+    added: dict[str, int] = {}
+    tables: dict[str, dict[str, list[str]]] = {"red": RED_TERMS, "yellow": YELLOW_TERMS}
+    for f in sorted(directory.glob("*.json")):
+        try:
+            doc = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        n = 0
+        for t in doc.get("terms", []):
+            table = tables.get(str(t.get("level")))
+            word, label = str(t.get("word", "")).strip(), t.get("label")
+            if not table or not word or label not in table:
+                continue
+            if word not in table[label]:
+                table[label].append(word)
+                n += 1
+        added[str(doc.get("region", f.stem))] = n
+    return added
+
+
+DIALECTS_ADDED = load_dialects()
 
 NEGATIONS = ("ไม่", "ไม่ได้", "ไม่มี", "ไม่เคย", "บ่", "บ่ได้", "บ่มี", "บ่เคย")
 

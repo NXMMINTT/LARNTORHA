@@ -10,6 +10,7 @@
 | 28 พ.ย. | `b10-e748075` | `larntorha:11` | Request limit (ข้อ 1) |
 | 28 พ.ย. | `b10-e748075` (เดิม) | `larntorha:12` | เปิด Guardrail v2 (ข้อ 3) — เปลี่ยนแค่ `GuardrailId`/`GuardrailVersion` |
 | 28 พ.ย. | `b11-307c27d` | `larntorha:14` | ข้อ 4: prompt ห้ามชื่อยา/ห้ามเดา + `/call` แบบ stream (รอบแรก rollback เอง ดู "ติดปัญหา") |
+| 29 พ.ย. | `b14-d63a426` | `larntorha:17` | รอบ 1/5 ของวัน: B1 ความจำ (`ElderMemoryId` + IAM), B2 ไอเดีย 8 ข้อ · agent deploy ก่อน · rollback = `ImageTag=b13-5a194e6` + `ElderMemoryId` ว่าง |
 | 28 พ.ย. ค่ำ | `b13-5a194e6` | `larntorha:16` | รอบ 5/5 ของวัน: `ENV=production` (template เปลี่ยน), A8 หน้าผลทดสอบ + CSV, รีเซ็ตเฉพาะเดโม, การ์ดหน้าแรกไม่ใช้ GitHub · rollback = `ImageTag=b12-cd9cf02` + template ก่อนหน้า (`ENV: development`) |
 | 28 พ.ย. ค่ำ | `b12-cd9cf02` | `larntorha:15` | A6 รวม: error handling, แก้อ่าน stream, A1 เพื่อนคุย/ยา, A2 ตัวนับต้นทุน, A3 TTS cache (`TtsCacheBucket`), A5 log ราย request · agent บน AgentCore deploy ก่อน (caching + guide + usage) · rollback = `ImageTag=b11-307c27d` + `TtsCacheBucket` ว่าง |
 
@@ -33,11 +34,12 @@
 | A6 | Deploy รวม + วัด latency | ✅ `b12-cd9cf02` / `larntorha:15` · ประโยคแรก 0.8 วิ ครบรอบ 1.4–2.0 วิ (runtime ที่ deploy) · **วัดผ่านหน้าเว็บจริงต้องล็อกอิน → รอมายมิ้น** |
 | A7 | `docs/M2-CHECKLIST.md` | ✅ 10 ข้อ: ✅ 7 · ⏳ 3 (ลองบนเว็บจริง, mentor, ทดสอบผู้ใช้ 3 คน) · หน้าแรกเลิกดึงรูปจาก GitHub |
 | A8 | เครื่องมือวันทดสอบผู้ใช้จริง (บัญชีผู้ทดสอบ, หน้าสรุปผลทดสอบ, CSV) | ✅ deploy `larntorha:16` · บัญชีผู้ทดสอบ 5 บัญชีสร้างแล้ว (รหัสใน Secrets Manager `larntorha/testers`) |
-| B1 | ความจำรายคน (AgentCore Memory long-term §00.10) | ⏳ strategy เปิดแล้ว (deploy agent stack) · backend/หน้า `/family/memories` เสร็จ + เทส · **รอ deploy (พรุ่งนี้, วันนี้ครบ 5 รอบ)** |
-| B2 | ไอเดียต่างประเทศ 8 ข้อ (§00.7 เฟส 3) | ✅ 8/8 โค้ด + เทส · รอ deploy (รวมรอบเดียวกับ B1) |
+| B1 | ความจำรายคน (AgentCore Memory long-term §00.10) | ✅ deploy `larntorha:17` · ต้องลองสาย 1 → สาย 2 บนเว็บจริง (เกณฑ์ §00.7) |
+| B2 | ไอเดียต่างประเทศ 8 ข้อ (§00.7 เฟส 3) | ✅ 8/8 deploy `larntorha:17` |
 | B3 | mascot + เพื่อนคุย + ตอบสุขภาพจากแหล่งทางการ | ⏳ ความรู้ 20 เรื่อง (ทางเลือก §00.7 เมื่อ KB ไม่ทัน) + เครื่องมือ `health_tips` · eval สุขภาพ 9/10 ยา 5/5 · **ข้อความต้องให้ทีมตรวจกับเอกสารกรมอนามัย/กรมการแพทย์** · รอ deploy agent |
 | B4 | พูดแทรกอัตโนมัติด้วย VAD | ⏳ โค้ด + เทส · รอ deploy · ต้องลองบนมือถือจริง (เสียงสะท้อนจากลำโพง) |
-| B5–B6 | ภาษาถิ่น 4 ภาค → โทรมือถือจริง | รอ |
+| B5 | ภาษาถิ่น 4 ภาค: โครงคลังคำ + ตัวโหลด + eval + ภาคละ 10 คำ | ✅ โค้ด + eval 44/44 · รอไฟล์คลังคำจากกาย (2 ธ.ค.) · รอ deploy |
+| B6 | โทรเข้ามือถือจริง | ⏸ ต้องถามก่อนซื้อเบอร์/เปิดบริการ (ดู "รอมายมิ้น") · ระหว่างรอทำ C ก่อน |
 | C | README + Mermaid, MVP-PACK, DEMO-SCRIPT, ตรวจความปลอดภัยรอบสุดท้าย | รอ |
 
 ## งานที่อนุมัติแล้ว (สร้าง/แก้ resource AWS ได้โดยไม่ต้องถามซ้ำ)
@@ -92,6 +94,12 @@
   rollback = update stack ให้ `ImageTag=b10-e748075` (task def เก่าถูก CloudFormation ลบตอนเปลี่ยน) ·
   **agent บน AgentCore ยังไม่ deploy** — `agentcore deploy` ต้อง `npm ci` ใน `agentcore/cdk` แต่ดิสก์ C: เต็ม
   ระหว่างนี้ backend เห็นว่า runtime ยังไม่ stream แล้วใช้คำตอบแบบเดิมทั้งก้อน → `/call` ทำงานเหมือนเดิม ไม่พัง
+
+### B5 ภาษาถิ่น 4 ภาค (29 พ.ย., Claude Code)
+- คลังคำ `backend/app/data/dialects/{central,isan,northern,southern}.json`: คำ · ความหมายภาษากลาง · ป้ายกฎ · ระดับ (red/yellow) · ประโยคตัวอย่าง · (บางคำ) ประโยคปฏิเสธ · `reviewed: false`
+- ตัวโหลดใน `red_flags.py` (`load_dialects`) รวมเข้า `RED_TERMS`/`YELLOW_TERMS` ตอนเริ่มระบบ · ไฟล์เสีย/ป้ายที่ไม่มี/คำว่าง = ข้าม (ไม่มีทางลบกฎเดิม) · คำใหม่ 9 คำ เช่น อีสาน "เว้าบ่ชัด", เหนือ "อู้บ่จัด", ใต้ "แหลงไม่ชัด" (= พูดไม่ชัด)
+- eval `scripts/eval_dialects.py --write` → `docs/dialect-eval.md`: **44/44 ผ่าน** (ทุกประโยคตัวอย่างถูกจับที่ระดับของคำ, รูปปฏิเสธไม่เป็นแดง) + pytest
+- **รอ:** ไฟล์คลังคำ 50–100 คำจากกาย (2 ธ.ค.) → วางในรูปแบบเดียวกัน แล้วรัน eval · agent บน AgentCore มีรายการคำเร่งด่วนของตัวเอง (`tools.detect_urgent`) ยังไม่ได้ใช้ไฟล์นี้ → ไอเดีย: ส่งไฟล์เดียวกันไปกับ agent ตอน deploy
 
 ### B4 พูดแทรกอัตโนมัติ (29 พ.ย., Claude Code)
 - `frontend/src/components/call/bargeIn.ts`: ตอนน้องหลานพูด ไมค์ฟังด้วย echo cancellation ของเบราว์เซอร์ (เปิดตอนกดรับสาย) ·
@@ -258,6 +266,8 @@
 - `~/.aws/config` มี profile ชื่อภาษาไทยที่ encoding เพี้ยน ทำให้ boto3 อ่านไฟล์ไม่ได้ (ConfigParseError) · ตอนนี้ Kiro ใช้สำเนาที่มีแค่ `[default]` ผ่าน `AWS_CONFIG_FILE` ชั่วคราว ยังไม่ได้แก้ไฟล์จริง
 
 ## รอมายมิ้น
+- **B6 โทรเข้ามือถือจริง (เฟสสุดท้าย, มีค่าใช้จ่าย):** เลือกทาง (ก) Amazon Connect + เบอร์ (ต้องขอ/ซื้อเบอร์, เบอร์ไทยอาจไม่ทัน) หรือ (ข) Twilio + เบอร์สหรัฐฯ (สมัครบัญชี + ซื้อเบอร์ ~$1–2/เดือน + ค่าโทรออกไปไทยต่อนาที) — ผมยังไม่ได้ซื้อหรือสมัครอะไร
+- **คลังคำภาษาถิ่น:** ไฟล์จากกาย (2 ธ.ค.) ให้วางตามรูปแบบใน `backend/app/data/dialects/` หรือส่งมาให้ผมแปลง
 - **ตรวจความรู้สุขภาพ 20 เรื่อง** ใน `LarnTorHaCloud/app/LarnTorHa/data/health_tips.json` กับเอกสารกรมอนามัย/กรมการแพทย์ (หรือส่งเอกสาร PDF มาเพื่อทำ Knowledge Base) แล้วเปลี่ยน `verified` เป็น true
 - **เก็บบทสนทนาให้ อสม. อ่านย้อนหลังไหม** (`RETAIN_TRANSCRIPT_DAYS`, เช่น 7 วันช่วงทดสอบ) — §5A.6 ค่าเริ่มต้นไม่เก็บ ผมจึงยังไม่เปิด
 - **เสียง preset เพิ่ม:** เลือกเสียงผู้ชายภาษาไทยจาก ElevenLabs Voice Library 1–2 เสียง (เพิ่มเข้าบัญชี) แล้วส่ง voice id มา → ใส่ `TTS_VOICE_PRESETS` (ตอนนี้มีแค่ Fee)
