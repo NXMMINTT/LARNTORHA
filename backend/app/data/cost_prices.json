@@ -62,8 +62,8 @@
     "source": "streaming has a 15 s minimum per request; the browser opens one per utterance"
   },
   "elevenlabs_per_char": {
-    "value": 0.00018,
-    "source": "assumption from a paid plan's per-character rate; depends on plan and model",
+    "value": 4e-05,
+    "source": "eleven_v4_turbo: $0.04 per 1,000 characters (README Decisions, 28 Nov); paid plan overage may differ",
     "verify": true
   },
   "dynamodb_per_call": {
