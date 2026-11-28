@@ -183,3 +183,15 @@ def test_make_tts_requires_key_and_voice_for_elevenlabs() -> None:
     with pytest.raises(RuntimeError):
         make_tts("elevenlabs", api_key="k", voice_id="", model_id="m")
     assert make_tts("fake").provider.name == "fake"
+
+
+def test_call_longer_than_cap_stops_speaking() -> None:
+    now = [0.0]
+    svc = TtsService(CountingTts(), MemoryCache(), max_call_sec=600, clock=lambda: now[0])
+    assert svc.speak("call_long_0001", "สวัสดีครับ").reason == "ok"
+    now[0] = 599
+    assert svc.speak("call_long_0001", "ยังคุยได้ครับ").reason == "ok"
+    now[0] = 601
+    late = svc.speak("call_long_0001", "เกินเวลาแล้วครับ")
+    assert late.audio is None and late.reason == "call_too_long"
+    assert svc.speak("call_new_00001", "สายใหม่ครับ").reason == "ok"  # per call

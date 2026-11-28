@@ -9,10 +9,11 @@ from typing import Any, Literal
 
 import boto3
 from botocore.exceptions import BotoCoreError
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field, model_validator
 
+from app import metrics
 from app.ai.agentcore import build_profile
 from app.ai.live_call import LiveCallSettings, ScenarioBrief, agent_turn, next_turn
 from app.ai.transcribe import presign_transcribe_url
@@ -21,12 +22,22 @@ from app.repo.dynamo import DynamoRepo
 from app.repo.memory import MemoryRepo
 from app.repo.osm_accounts import load_into
 from app.repo.seed import link_demo_line, seed
-from app.routers.common import DepsDep, require_internal
+from app.routers.common import DepsDep, client_key, require_internal
 from app.services.calls import CallError, CallIn, process_call
 from app.services.calls import _context as call_context
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "transcripts"
-router = APIRouter(prefix="/v1/demo", dependencies=[Depends(require_internal)])
+
+
+def limit_demo(request: Request, deps: DepsDep) -> None:
+    """30 requests a minute per user across /v1/demo/* (each may call Bedrock, AgentCore,
+    ElevenLabs or Transcribe). In memory per task: AWS WAF is the shared limit (README)."""
+    if not deps.demo_limiter.allow(client_key(request)):
+        metrics.count("rate_limited", route="demo")
+        raise HTTPException(429, "rate_limited")
+
+
+router = APIRouter(prefix="/v1/demo", dependencies=[Depends(require_internal), Depends(limit_demo)])
 
 
 @router.post("/stt/session", response_model=None)
@@ -191,4 +202,5 @@ def reset(deps: DepsDep) -> dict[str, bool]:
     load_into(deps.repo, Path(deps.settings.osm_accounts_file))
     deps.login_limiter.reset()
     deps.register_limiter.reset()
+    deps.demo_limiter.reset()
     return {"ok": True}

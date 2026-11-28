@@ -54,6 +54,11 @@ class Settings(BaseSettings):
     tts_timeout_sec: float = 8.0
     tts_cache_bucket: str = ""  # S3 bucket for spoken sentences; empty = in-memory cache
     tts_max_chars_per_call: int = 1500
+    # Request limits (CLAUDE.md §00.4 M2): per user (hashed session from Next.js) or per IP.
+    demo_requests_per_min: int = (
+        30  # every /v1/demo/* call: live turns (Bedrock/AgentCore), TTS, STT
+    )
+    max_call_sec: int = 600  # one call at most 10 minutes (TTS stops speaking after that)
 
     @property
     def is_production(self) -> bool:

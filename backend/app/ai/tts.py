@@ -25,6 +25,7 @@ import struct
 import time
 import wave
 from collections import OrderedDict
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -179,15 +180,30 @@ class Speech:
     mime: str
     cached: bool
     billed_chars: int
-    reason: str  # "ok" | "cached" | "empty" | "too_long" | "call_cap" | "provider_error"
+    # "ok" | "cached" | "empty" | "too_long" | "call_cap" | "call_too_long" | "provider_error"
+    reason: str
 
 
 class TtsService:
     def __init__(
-        self, provider: TtsProvider, cache: AudioCache, max_chars_per_call: int = 1500
+        self,
+        provider: TtsProvider,
+        cache: AudioCache,
+        max_chars_per_call: int = 1500,
+        max_call_sec: int = 600,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.provider, self.cache, self.max_chars_per_call = provider, cache, max_chars_per_call
+        self.max_call_sec, self.clock = max_call_sec, clock
         self._billed: OrderedDict[str, int] = OrderedDict()
+        self._started: OrderedDict[str, float] = OrderedDict()
+
+    def _call_age(self, call_id: str) -> float:
+        now = self.clock()
+        started = self._started.setdefault(call_id, now)
+        while len(self._started) > MAX_TRACKED_CALLS:
+            self._started.popitem(last=False)
+        return now - started
 
     def cache_key(self, text: str) -> str:
         p = self.provider
@@ -212,6 +228,8 @@ class TtsService:
             return Speech(None, mime, False, 0, "empty")
         if len(text) > MAX_SENTENCE:
             return Speech(None, mime, False, 0, "too_long")
+        if self._call_age(call_id) > self.max_call_sec:
+            return Speech(None, mime, False, 0, "call_too_long")
         key = self.cache_key(text)
         audio = self.cache.get(key)
         if audio is not None:
@@ -257,6 +275,7 @@ def make_tts(
     cache_bucket: str = "",
     region: str = "ap-southeast-1",
     max_chars_per_call: int = 1500,
+    max_call_sec: int = 600,
 ) -> TtsService:
     p: TtsProvider
     if provider == "elevenlabs":
@@ -277,4 +296,4 @@ def make_tts(
         cache = S3Cache(cache_bucket, boto3.client("s3", region_name=region))
     else:
         cache = MemoryCache()
-    return TtsService(p, cache, max_chars_per_call)
+    return TtsService(p, cache, max_chars_per_call, max_call_sec)

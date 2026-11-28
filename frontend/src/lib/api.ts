@@ -2,6 +2,8 @@
 // The browser never calls the backend directly; everything goes through Server Components/Actions.
 import "server-only";
 
+import { createHash } from "node:crypto";
+
 import { cookies, headers as requestHeaders } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
@@ -37,6 +39,25 @@ async function session(kind: "osm" | "family" = "osm"): Promise<string | null> {
 }
 
 /** Browser IP for the backend's rate limits (login per IP + phone, register per IP). */
+/**
+ * Who the backend rate-limits (30 requests/min on /v1/demo/*): a hash of the login session, so
+ * the limit is per user without sending the session itself. null = not logged in (IP is used).
+ */
+async function clientKey(): Promise<string | null> {
+  const s = (await session("osm")) ?? (await session("family"));
+  return s ? createHash("sha256").update(s).digest("hex").slice(0, 32) : null;
+}
+
+/** Headers every backend call carries: internal token, rate-limit key and browser IP. */
+async function baseHeaders(token: string): Promise<Record<string, string>> {
+  const h: Record<string, string> = { "X-Internal-Token": token };
+  const key = await clientKey();
+  if (key) h["X-Client-Key"] = key;
+  const ip = await clientIp();
+  if (ip) h["X-Client-IP"] = ip;
+  return h;
+}
+
 async function clientIp(): Promise<string | null> {
   const h = await requestHeaders();
   return h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip");
@@ -53,10 +74,11 @@ async function call<T>(
   const base = process.env.BACKEND_URL;
   const token = process.env.INTERNAL_API_TOKEN;
   if (!base || !token) throw new Error("BACKEND_URL and INTERNAL_API_TOKEN must be set");
-  const headers: Record<string, string> = { "X-Internal-Token": token, Accept: "application/json" };
+  const headers: Record<string, string> = {
+    ...(await baseHeaders(token)),
+    Accept: "application/json",
+  };
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
-  const ip = await clientIp();
-  if (ip) headers["X-Client-IP"] = ip;
   if (opts.auth) {
     const s = await session(opts.auth === "family" ? "family" : "osm");
     if (s) headers.Authorization = `Bearer ${s}`;
@@ -168,7 +190,7 @@ export async function synthesizeSpeech(
   if (!base || !token) throw new Error("BACKEND_URL and INTERNAL_API_TOKEN must be set");
   const res = await fetch(`${base}/v1/demo/tts`, {
     method: "POST",
-    headers: { "X-Internal-Token": token, "Content-Type": "application/json" },
+    headers: { ...(await baseHeaders(token)), "Content-Type": "application/json" },
     body: JSON.stringify({ call_id: callId, text }),
     cache: "no-store",
   });
@@ -188,7 +210,7 @@ export async function transcribeDemo(pcm: ArrayBuffer): Promise<string> {
   if (!base || !token) throw new Error("BACKEND_URL and INTERNAL_API_TOKEN must be set");
   const res = await fetch(`${base}/v1/demo/transcribe`, {
     method: "POST",
-    headers: { "X-Internal-Token": token, "Content-Type": "application/octet-stream" },
+    headers: { ...(await baseHeaders(token)), "Content-Type": "application/octet-stream" },
     body: pcm,
     cache: "no-store",
   });

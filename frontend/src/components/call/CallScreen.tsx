@@ -19,6 +19,7 @@ type Phase = "ready" | "ringing" | "speaking" | "listening" | "thinking" | "endi
 type Turn = { speaker: "ai" | "elder"; text: string };
 
 const MAX_AI_TURNS = 24; // same limit as /demo
+const MAX_CALL_MS = 10 * 60 * 1000;
 const RETRY_LINE = "ขอโทษครับ สัญญาณไม่ค่อยดี พูดอีกครั้งได้ไหมครับ";
 const NOT_HEARD = "ผมยังไม่ได้ยินเลยครับ ลองพูดอีกครั้งนะครับ";
 
@@ -55,6 +56,7 @@ export function CallScreen({
   const liveRef = useRef(false); // false once hung up: late replies are dropped
   const speakDone = useRef<(() => void) | null>(null);
   const notHeard = useRef(0);
+  const callTimerRef = useRef<number | undefined>(undefined);
 
   const elderName = elders.find((e) => e.id === elderId)?.name ?? "";
 
@@ -102,6 +104,7 @@ export function CallScreen({
     if (!liveRef.current) return;
     liveRef.current = false;
     stopRingRef.current?.();
+    window.clearTimeout(callTimerRef.current);
     audioRef.current?.pause();
     speakDone.current?.();
     setPhase("ending");
@@ -205,6 +208,8 @@ export function CallScreen({
   const answer = async () => {
     stopRingRef.current?.();
     stopRingRef.current = null;
+    // One call at most 10 minutes (request limits, CLAUDE.md §00.4).
+    callTimerRef.current = window.setTimeout(() => void hangUp(), MAX_CALL_MS);
     // Unlock audio playback inside the tap (mobile browsers need a user gesture).
     audioRef.current?.play().catch(() => {});
     setPhase("thinking");
@@ -228,6 +233,7 @@ export function CallScreen({
     () => () => {
       liveRef.current = false;
       stopRingRef.current?.();
+      window.clearTimeout(callTimerRef.current);
     },
     [],
   );

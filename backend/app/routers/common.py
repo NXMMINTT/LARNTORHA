@@ -36,6 +36,15 @@ def current_osm(deps: DepsDep, authorization: Annotated[str | None, Header()] = 
 OsmDep = Annotated[Osm, Depends(current_osm)]
 
 
+def client_key(request: Request) -> str:
+    """Who to rate-limit: the user (Next.js sends a hash of the session, never the session),
+    else the browser IP."""
+    key = request.headers.get("x-client-key", "").strip()
+    if key:
+        return "u:" + key[:64]
+    return "ip:" + client_ip(request)
+
+
 def client_ip(request: Request) -> str:
     # Next.js forwards the browser IP (trusted: only it holds the internal token).
     forwarded = request.headers.get("x-client-ip")

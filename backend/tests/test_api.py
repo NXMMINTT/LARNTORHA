@@ -685,3 +685,14 @@ def test_demo_tts_returns_audio_then_text_only_on_failure(env: dict[str, Any]) -
     assert down.status_code == 204 and down.headers["x-tts-reason"] == "provider_error"
     bad = c.post("/v1/demo/tts", headers=H, json={"call_id": "../x", "text": "ก"})
     assert bad.status_code == 422
+
+
+def test_demo_is_rate_limited_per_user(env: dict[str, Any]) -> None:
+    c = env["client"]
+    alice = {**H, "X-Client-Key": "alice-hash"}
+    for _ in range(30):
+        assert c.get("/v1/demo/scenarios", headers=alice).status_code == 200
+    over = c.post("/v1/demo/tts", headers=alice, json={"call_id": "call_rate_0001", "text": "ก"})
+    assert over.status_code == 429 and over.json()["error"] == "rate_limited"
+    # another user (or the same IP without a key) still has its own budget
+    assert c.get("/v1/demo/scenarios", headers={**H, "X-Client-Key": "bob-hash"}).status_code == 200

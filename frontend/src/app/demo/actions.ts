@@ -16,6 +16,15 @@ import {
 } from "@/lib/api";
 import type { DemoCallResult, LiveTurn } from "@/lib/types";
 
+const RATE_LIMITED = "ใช้งานถี่เกินไป กรุณารอประมาณ 1 นาทีแล้วลองใหม่";
+
+/** Thai message for a failed backend call: the rate limit gets its own plain sentence. */
+function failMessage(e: unknown, what: string): string {
+  if (e instanceof ApiError && e.status === 429) return RATE_LIMITED;
+  const code = e instanceof ApiError ? ` (${e.status} ${e.code})` : "";
+  return `${what}${code}`;
+}
+
 export type DemoState =
   | { kind: "idle" }
   | { kind: "error"; message: string }
@@ -97,8 +106,7 @@ export async function runDemoAction(_prev: DemoState, fd: FormData): Promise<Dem
     revalidatePath("/dashboard", "layout");
     return { kind: "done", result, elderName: elder.name };
   } catch (e) {
-    const code = e instanceof ApiError ? ` (${e.status} ${e.code})` : "";
-    return { kind: "error", message: `จำลองสายไม่สำเร็จ${code}` };
+    return { kind: "error", message: failMessage(e, "จำลองสายไม่สำเร็จ") };
   }
 }
 
@@ -144,8 +152,7 @@ export async function liveTurnAction(
     });
     return { ok: true, turn };
   } catch (e) {
-    const code = e instanceof ApiError ? ` (${e.status} ${e.code})` : "";
-    return { ok: false, message: `AI ตอบไม่สำเร็จ${code}` };
+    return { ok: false, message: failMessage(e, "AI ตอบไม่สำเร็จ") };
   }
 }
 

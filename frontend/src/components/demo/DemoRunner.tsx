@@ -36,6 +36,7 @@ import { FlexPreview } from "./FlexPreview";
 import { useSpeech } from "./useSpeech";
 
 type Turn = { speaker: "ai" | "elder"; text: string; urgent?: string | null };
+const MAX_CALL_SEC = 600; // backend TTS stops speaking after this too
 const MAX_AUTO_TURNS = 24; // safety cap on Bedrock calls per demo call
 type Phase = "idle" | "live" | "ended";
 /** Voice mode only: what น้องหลาน is doing, shown by the mascot in the phone. */
@@ -430,6 +431,17 @@ export function DemoRunner({
     return () => window.clearInterval(id);
   }, [phase]);
 
+  // one call at most 10 minutes (request limits, CLAUDE.md §00.4): hang up and summarise
+  const hangUpRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (phase !== "live") return;
+    const id = window.setTimeout(() => {
+      setNotice("ครบ 10 นาทีแล้ว ระบบวางสายให้อัตโนมัติ");
+      hangUpRef.current();
+    }, MAX_CALL_SEC * 1000);
+    return () => window.clearTimeout(id);
+  }, [phase]);
+
   // keep the newest line in view
   useEffect(() => {
     chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight, behavior: "smooth" });
@@ -659,6 +671,10 @@ export function DemoRunner({
     fd.set("turns", JSON.stringify(history.map(({ speaker, text }) => ({ speaker, text }))));
     startTransition(() => action(fd));
   }
+
+  useEffect(() => {
+    hangUpRef.current = hangUp;
+  });
 
   function hangUp() {
     // Drop any line still being generated, then summarise what was said so far.

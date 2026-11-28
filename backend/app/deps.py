@@ -32,6 +32,7 @@ class Deps:
     tts: TtsService = field(default_factory=lambda: make_tts("fake"))
     login_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(5, 15 * 60))
     register_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(10, 60 * 60))
+    demo_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(30, 60))
 
 
 def build_analyzer(s: Settings) -> Analyzer:
@@ -83,5 +84,7 @@ def build_deps(s: Settings) -> Deps:
             cache_bucket=s.tts_cache_bucket,
             region=s.aws_region,
             max_chars_per_call=s.tts_max_chars_per_call,
+            max_call_sec=s.max_call_sec,
         ),
+        demo_limiter=RateLimiter(s.demo_requests_per_min, 60),
     )
