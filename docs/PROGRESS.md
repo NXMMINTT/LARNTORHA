@@ -30,7 +30,7 @@
 | A4 | Rich menu "ข้อมูลผู้สูงอายุ" → LIFF + auto-link `gdn_samlee` | ✅ มีอยู่แล้ว ตรวจบนของจริง (ไม่ต้องแก้) |
 | A5 | CloudWatch log ราย request ของ Next.js | ✅ `frontend/request-log.cjs` · รอ deploy (A6) |
 | A6 | Deploy รวม + วัด latency | ✅ `b12-cd9cf02` / `larntorha:15` · ประโยคแรก 0.8 วิ ครบรอบ 1.4–2.0 วิ (runtime ที่ deploy) · **วัดผ่านหน้าเว็บจริงต้องล็อกอิน → รอมายมิ้น** |
-| A7 | `docs/M2-CHECKLIST.md` | รอ |
+| A7 | `docs/M2-CHECKLIST.md` | ✅ 10 ข้อ: ✅ 7 · ⏳ 3 (ลองบนเว็บจริง, mentor, ทดสอบผู้ใช้ 3 คน) · หน้าแรกเลิกดึงรูปจาก GitHub |
 | A8 | เครื่องมือวันทดสอบผู้ใช้จริง (บัญชีผู้ทดสอบ, หน้าสรุปผลทดสอบ, CSV) | ⏳ โค้ดเสร็จ (`scripts/create_testers.py`, `/dashboard/test-report` + CSV, รีเซ็ตเฉพาะเดโม) · รอ deploy แล้วจึงสร้างบัญชี |
 | B | เฟสตาม §00.3/§00.7: ความจำ → ไอเดียต่างประเทศ 8 ข้อ → mascot + ตอบสุขภาพ (KB) → barge-in VAD → ภาษาถิ่น 4 ภาค → โทรมือถือจริง | รอ |
 | C | README + Mermaid, MVP-PACK, DEMO-SCRIPT, ตรวจความปลอดภัยรอบสุดท้าย | รอ |
@@ -87,6 +87,12 @@
   rollback = update stack ให้ `ImageTag=b10-e748075` (task def เก่าถูก CloudFormation ลบตอนเปลี่ยน) ·
   **agent บน AgentCore ยังไม่ deploy** — `agentcore deploy` ต้อง `npm ci` ใน `agentcore/cdk` แต่ดิสก์ C: เต็ม
   ระหว่างนี้ backend เห็นว่า runtime ยังไม่ stream แล้วใช้คำตอบแบบเดิมทั้งก้อน → `/call` ทำงานเหมือนเดิม ไม่พัง
+
+### A7 M2-CHECKLIST (28 พ.ย. ค่ำ, Claude Code)
+- `docs/M2-CHECKLIST.md`: M2 5 ข้อ + M3 5 ข้อ พร้อมหลักฐาน (task revision, env ของ ECS, ผลสแกน, เทส, commit, ไฟล์)
+- สแกน key ซ้ำ: JS ที่เว็บจริงส่ง (12 ไฟล์) + bundle ในเครื่อง (65 ไฟล์) ไม่พบ key/token
+- เจอระหว่างตรวจ: การ์ดตัวอย่างบนหน้าแรก (`frontend/src/components/home/line-cards.json`) ยังดึงรูปจาก GitHub raw → เปลี่ยนเป็น `/static/cards/` (รอ deploy)
+- CLAUDE.md §00.12 อัปเดตตามสถานะจริง
 
 ### A6 Deploy รวม (28 พ.ย. ค่ำ, Claude Code)
 - agent: `agentcore deploy` (diff = โค้ด runtime อย่างเดียว) · เว็บ: git archive → S3 → CodeBuild `b12-cd9cf02` SUCCEEDED → update stack (`ImageTag`, `TtsCacheBucket`; ที่เหลือ UsePreviousValue) → `larntorha:15` UPDATE_COMPLETE

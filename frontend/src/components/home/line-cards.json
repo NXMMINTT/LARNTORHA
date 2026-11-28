@@ -7,7 +7,7 @@
       "size": "mega",
       "hero": {
         "type": "image",
-        "url": "https://raw.githubusercontent.com/NXMMINTT/LARNTORHA/main/backend/app/static/cards/green.jpg?v=4",
+        "url": "/static/cards/green.jpg?v=4",
         "size": "full",
         "aspectRatio": "16:5",
         "aspectMode": "cover"
@@ -65,7 +65,7 @@
                     "contents": [
                       {
                         "type": "icon",
-                        "url": "https://raw.githubusercontent.com/NXMMINTT/LARNTORHA/main/backend/app/static/cards/icons/user-64748b.png?v=4",
+                        "url": "/static/cards/icons/user-64748b.png?v=4",
                         "size": "sm"
                       },
                       {
@@ -97,7 +97,7 @@
                 "contents": [
                   {
                     "type": "icon",
-                    "url": "https://raw.githubusercontent.com/NXMMINTT/LARNTORHA/main/backend/app/static/cards/icons/calendar-64748b.png?v=4",
+                    "url": "/static/cards/icons/calendar-64748b.png?v=4",
                     "size": "sm"
                   },
                   {
@@ -133,7 +133,7 @@
                 "contents": [
                   {
                     "type": "icon",
-                    "url": "https://raw.githubusercontent.com/NXMMINTT/LARNTORHA/main/backend/app/static/cards/icons/clock-64748b.png?v=4",
+                    "url": "/static/cards/icons/clock-64748b.png?v=4",
                     "size": "sm"
                   },
                   {
@@ -169,7 +169,7 @@
                 "contents": [
                   {
                     "type": "icon",
-                    "url": "https://raw.githubusercontent.com/NXMMINTT/LARNTORHA/main/backend/app/static/cards/icons/phone-64748b.png?v=4",
+                    "url": "/static/cards/icons/phone-64748b.png?v=4",
                     "size": "sm"
                   },
                   {
@@ -205,7 +205,7 @@
                 "contents": [
                   {
                     "type": "icon",
-                    "url": "https://raw.githubusercontent.com/NXMMINTT/LARNTORHA/main/backend/app/static/cards/icons/pill-64748b.png?v=4",
+                    "url": "/static/cards/icons/pill-64748b.png?v=4",
                     "size": "sm"
                   },
                   {
@@ -244,7 +244,7 @@
                 "contents": [
                   {
                     "type": "icon",
-                    "url": "https://raw.githubusercontent.com/NXMMINTT/LARNTORHA/main/backend/app/static/cards/icons/message-circle-16a34a.png?v=4",
+                    "url": "/static/cards/icons/message-circle-16a34a.png?v=4",
                     "size": "sm"
                   },
                   {
@@ -271,7 +271,7 @@
                 "contents": [
                   {
                     "type": "icon",
-                    "url": "https://raw.githubusercontent.com/NXMMINTT/LARNTORHA/main/backend/app/static/cards/icons/bot-94a3b8.png?v=4",
+                    "url": "/static/cards/icons/bot-94a3b8.png?v=4",
                     "size": "sm"
                   },
                   {
@@ -333,7 +333,7 @@
                     "contents": [
                       {
                         "type": "image",
-                        "url": "https://raw.githubusercontent.com/NXMMINTT/LARNTORHA/main/backend/app/static/cards/icons/check-ffffff.png?v=4",
+                        "url": "/static/cards/icons/check-ffffff.png?v=4",
                         "size": "18px",
                         "flex": 0,
                         "aspectMode": "fit"
@@ -366,7 +366,7 @@
       "size": "mega",
       "hero": {
         "type": "image",
-        "url": "https://raw.githubusercontent.com/NXMMINTT/LARNTORHA/main/backend/app/static/cards/followup.jpg?v=4",
+        "url": "/static/cards/followup.jpg?v=4",
         "size": "full",
         "aspectRatio": "16:5",
         "aspectMode": "cover"
@@ -424,7 +424,7 @@
                     "contents": [
                       {
                         "type": "icon",
-                        "url": "https://raw.githubusercontent.com/NXMMINTT/LARNTORHA/main/backend/app/static/cards/icons/user-64748b.png?v=4",
+                        "url": "/static/cards/icons/user-64748b.png?v=4",
                         "size": "sm"
                       },
                       {
@@ -456,7 +456,7 @@
                 "contents": [
                   {
                     "type": "icon",
-                    "url": "https://raw.githubusercontent.com/NXMMINTT/LARNTORHA/main/backend/app/static/cards/icons/calendar-64748b.png?v=4",
+                    "url": "/static/cards/icons/calendar-64748b.png?v=4",
                     "size": "sm"
                   },
                   {
@@ -492,7 +492,7 @@
                 "contents": [
                   {
                     "type": "icon",
-                    "url": "https://raw.githubusercontent.com/NXMMINTT/LARNTORHA/main/backend/app/static/cards/icons/clock-64748b.png?v=4",
+                    "url": "/static/cards/icons/clock-64748b.png?v=4",
                     "size": "sm"
                   },
                   {
@@ -528,7 +528,7 @@
                 "contents": [
                   {
                     "type": "icon",
-                    "url": "https://raw.githubusercontent.com/NXMMINTT/LARNTORHA/main/backend/app/static/cards/icons/pill-64748b.png?v=4",
+                    "url": "/static/cards/icons/pill-64748b.png?v=4",
                     "size": "sm"
                   },
                   {
@@ -567,7 +567,7 @@
                 "contents": [
                   {
                     "type": "icon",
-                    "url": "https://raw.githubusercontent.com/NXMMINTT/LARNTORHA/main/backend/app/static/cards/icons/search-ea7a0c.png?v=4",
+                    "url": "/static/cards/icons/search-ea7a0c.png?v=4",
                     "size": "sm"
                   },
                   {
@@ -594,7 +594,7 @@
                 "contents": [
                   {
                     "type": "icon",
-                    "url": "https://raw.githubusercontent.com/NXMMINTT/LARNTORHA/main/backend/app/static/cards/icons/bot-94a3b8.png?v=4",
+                    "url": "/static/cards/icons/bot-94a3b8.png?v=4",
                     "size": "sm"
                   },
                   {
@@ -655,7 +655,7 @@
                     "contents": [
                       {
                         "type": "image",
-                        "url": "https://raw.githubusercontent.com/NXMMINTT/LARNTORHA/main/backend/app/static/cards/icons/phone-d71920.png?v=4",
+                        "url": "/static/cards/icons/phone-d71920.png?v=4",
                         "size": "18px",
                         "flex": 0,
                         "aspectMode": "fit"
@@ -706,7 +706,7 @@
                     "contents": [
                       {
                         "type": "image",
-                        "url": "https://raw.githubusercontent.com/NXMMINTT/LARNTORHA/main/backend/app/static/cards/icons/check-ffffff.png?v=4",
+                        "url": "/static/cards/icons/check-ffffff.png?v=4",
                         "size": "18px",
                         "flex": 0,
                         "aspectMode": "fit"
@@ -739,7 +739,7 @@
       "size": "mega",
       "hero": {
         "type": "image",
-        "url": "https://raw.githubusercontent.com/NXMMINTT/LARNTORHA/main/backend/app/static/cards/red.jpg?v=4",
+        "url": "/static/cards/red.jpg?v=4",
         "size": "full",
         "aspectRatio": "16:5",
         "aspectMode": "cover"
@@ -797,7 +797,7 @@
                     "contents": [
                       {
                         "type": "icon",
-                        "url": "https://raw.githubusercontent.com/NXMMINTT/LARNTORHA/main/backend/app/static/cards/icons/user-64748b.png?v=4",
+                        "url": "/static/cards/icons/user-64748b.png?v=4",
                         "size": "sm"
                       },
                       {
@@ -829,7 +829,7 @@
                 "contents": [
                   {
                     "type": "icon",
-                    "url": "https://raw.githubusercontent.com/NXMMINTT/LARNTORHA/main/backend/app/static/cards/icons/calendar-64748b.png?v=4",
+                    "url": "/static/cards/icons/calendar-64748b.png?v=4",
                     "size": "sm"
                   },
                   {
@@ -865,7 +865,7 @@
                 "contents": [
                   {
                     "type": "icon",
-                    "url": "https://raw.githubusercontent.com/NXMMINTT/LARNTORHA/main/backend/app/static/cards/icons/clock-64748b.png?v=4",
+                    "url": "/static/cards/icons/clock-64748b.png?v=4",
                     "size": "sm"
                   },
                   {
@@ -904,7 +904,7 @@
                 "contents": [
                   {
                     "type": "icon",
-                    "url": "https://raw.githubusercontent.com/NXMMINTT/LARNTORHA/main/backend/app/static/cards/icons/siren-dc2626.png?v=4",
+                    "url": "/static/cards/icons/siren-dc2626.png?v=4",
                     "size": "sm"
                   },
                   {
@@ -931,7 +931,7 @@
                 "contents": [
                   {
                     "type": "icon",
-                    "url": "https://raw.githubusercontent.com/NXMMINTT/LARNTORHA/main/backend/app/static/cards/icons/bot-94a3b8.png?v=4",
+                    "url": "/static/cards/icons/bot-94a3b8.png?v=4",
                     "size": "sm"
                   },
                   {
@@ -1000,7 +1000,7 @@
                     "contents": [
                       {
                         "type": "image",
-                        "url": "https://raw.githubusercontent.com/NXMMINTT/LARNTORHA/main/backend/app/static/cards/icons/phone-ffffff.png?v=4",
+                        "url": "/static/cards/icons/phone-ffffff.png?v=4",
                         "size": "18px",
                         "flex": 0,
                         "aspectMode": "fit"
@@ -1044,7 +1044,7 @@
                     "contents": [
                       {
                         "type": "image",
-                        "url": "https://raw.githubusercontent.com/NXMMINTT/LARNTORHA/main/backend/app/static/cards/icons/users-d71920.png?v=4",
+                        "url": "/static/cards/icons/users-d71920.png?v=4",
                         "size": "18px",
                         "flex": 0,
                         "aspectMode": "fit"
@@ -1094,7 +1094,7 @@
                     "contents": [
                       {
                         "type": "image",
-                        "url": "https://raw.githubusercontent.com/NXMMINTT/LARNTORHA/main/backend/app/static/cards/icons/smartphone-d71920.png?v=4",
+                        "url": "/static/cards/icons/smartphone-d71920.png?v=4",
                         "size": "18px",
                         "flex": 0,
                         "aspectMode": "fit"

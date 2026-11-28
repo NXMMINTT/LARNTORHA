@@ -191,17 +191,17 @@
 - ไม่เก็บบทสนทนา ผลคัดกรอง ชื่อยา และไม่บันทึกถ้าไม่มี consent ข้อ (1)
 - งานที่เหลือของเฟส 3: เพิ่ม semantic / user preference (หรือ custom) strategy, ย้าย event รายรอบคุยไป `sessionId = call_id`, หน้าให้ลูกหลานดู/ลบความจำ
 
-### 00.12 สถานะจริงเทียบกับ §00.3 (ตรวจ 2026-11-28, image `b6-d6b140c` บน ECS)
+### 00.12 สถานะจริงเทียบกับ §00.3 (ตรวจ 2026-11-28 ค่ำ, task `larntorha:15` image `b12-cd9cf02`)
 
 | เฟส | มีแล้ว | ยังขาด |
 |---|---|---|
-| 0 | ECS Express Mode (Next.js + backend ใน task เดียว, HTTPS, canary + rollback) · Secrets Manager 3 ตัว (`SESSION_SECRET`, `CALLS_API_TOKEN`, `INTERNAL_API_TOKEN`) · route webhook `frontend/src/app/v1/line/webhook` · alarm rollback ของ ECS | LINE token/secret บน ECS (`LineSecretArn` ว่าง) · `BEDROCK_GUARDRAIL_ID` ว่าง · รูปการ์ดยังอยู่ GitHub raw · alarm อื่น + budget · `ENV=development` |
-| 1 | `/demo` พูดด้วยเสียง (Transcribe) → น้องหลานบน AgentCore ตอบเป็นข้อความ | หน้า `/call` ใน LIFF + มาสคอต 3 สถานะ · TTS · พูดแทรก · latency ~2 วินาที |
-| 2 | transcript → pipeline เดิม (`/v1/demo/calls`) · การ์ด LINE ทุกสาย · กฎ red_flags ทุกประโยคระหว่างสาย บังคับให้แนะนำ 1669 | การ์ดแดงส่งระหว่างสาย · รอรับทราบ 5 นาที (EventBridge) · Knowledge Base |
+| 0 | ECS Express Mode (Next.js + backend ใน task เดียว, HTTPS, canary + rollback) · Secrets Manager ครบ (รวม LINE, ElevenLabs) · webhook บน ECS · Guardrail v2 · รูปการ์ดเสิร์ฟจาก ECS (`/static/cards`) · alarm 4 ตัว (`larntorha-alarms`) · log ราย request ของ Next.js (EMF) · TTS cache S3 (`larntorha-tts-cache`, 30 วัน) | `ENV=production` (ต้องแก้ config ให้เปิดเดโมใน production ได้) · อีเมล alarm + budget 50/80% (รอยอดเครดิต) |
+| 1 | หน้า `/call` + มาสคอต 3 สถานะ + ElevenLabs TTS ทีละประโยค (stream) + พูดแทรกด้วยปุ่ม · ประโยคแรก ~0.8 วิ ครบรอบ 1.4–2.0 วิ · error handling ครบ (M3) · prompt caching | `/call` ใน LIFF สำหรับผู้สูงอายุ (ตอนนี้ต้องล็อกอิน อสม.) · barge-in อัตโนมัติด้วย VAD · ทดสอบ 5 นาทีบนมือถือจริง |
+| 2 | transcript → pipeline เดิม · การ์ด LINE ทุกสาย · red_flags ทุกประโยคระหว่างสาย + บังคับแนะนำ 1669 · เพื่อนคุย: ถามยา 1+1 ครั้ง (นับในโค้ด) | การ์ดแดงส่งระหว่างสาย · รอรับทราบ 5 นาที (EventBridge) · Knowledge Base |
 | 3 | ความจำข้ามวันแบบ short-term (00.10.1) · หน้า `/family` (ดูอย่างเดียว) | strategy ความจำ · ตั้งค่าน้องหลาน · ฝากเรื่อง · สังเกตสิ่งที่หายไป · เครื่องมือ อสม. ใหม่ |
-| 4 | `/demo` + ปุ่มรีเซ็ต (memory repo เท่านั้น) · microsite บน CloudFront | รีเซ็ตเฉพาะข้อมูลเดโมบน DynamoDB · ภาษาอังกฤษ |
-| 5 | — | ทั้งหมด |
-| 6 | คำถิ่นบางส่วนใน `red_flags.py` และ fixture เหนือ/อีสาน/ใต้ | คลังคำอีสาน 50–100 คำ |
+| 4 | `/demo` + ปุ่มรีเซ็ต · microsite บน CloudFront · (โค้ด รอ deploy) รีเซ็ตเฉพาะข้อมูลเดโมบน DynamoDB | ภาษาอังกฤษ |
+| 5 | ต้นทุนต่อผู้ใช้ (`docs/COST.md`, ตัวนับต่อสาย) · (โค้ด รอ deploy) บัญชีผู้ทดสอบ + หน้าผลการทดสอบ + CSV | หน้า consent ผู้ทดสอบ · ลบข้อมูลผู้ทดสอบคำสั่งเดียว · ทดสอบจริง 3 คน |
+| 6 | คำถิ่นบางส่วนใน `red_flags.py` และ fixture เหนือ/อีสาน/ใต้ | คลังคำ 4 ภาค |
 | 7 | — | ทั้งหมด |
 
 ### 00.11 ลิงก์ของโปรเจกต์
