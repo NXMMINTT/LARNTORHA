@@ -175,6 +175,34 @@ export const runLiveTurn = (body: {
   history: { speaker: "ai" | "elder"; text: string }[];
 }) => call<LiveTurn>("POST", "/v1/demo/live/turn", { body });
 
+/**
+ * น้องหลาน's next line for /call as NDJSON (one sentence per line, then {"type":"done"}).
+ * Returns the backend's body stream so the page can speak the first sentence early.
+ */
+export async function streamLiveTurn(body: {
+  elder_id: string;
+  history: { speaker: "ai" | "elder"; text: string }[];
+}): Promise<ReadableStream<Uint8Array>> {
+  const base = process.env.BACKEND_URL;
+  const token = process.env.INTERNAL_API_TOKEN;
+  if (!base || !token) throw new Error("BACKEND_URL and INTERNAL_API_TOKEN must be set");
+  const res = await fetch(`${base}/v1/demo/live/turn/stream`, {
+    method: "POST",
+    headers: {
+      ...(await baseHeaders(token)),
+      "Content-Type": "application/json",
+      Accept: "application/x-ndjson",
+    },
+    body: JSON.stringify(body),
+    cache: "no-store",
+  });
+  if (!res.ok || !res.body) {
+    const err = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new ApiError(res.status, err.error ?? "http_error");
+  }
+  return res.body;
+}
+
 export const resetDemo = () => call<{ ok: boolean }>("POST", "/v1/demo/reset", { body: {} });
 
 /**

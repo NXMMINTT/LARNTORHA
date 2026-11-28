@@ -12,7 +12,7 @@ fails, a short scripted call is used instead (source="script") so the demo still
 
 import logging
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -272,6 +272,100 @@ def agent_turn(
         # The rule wins over the model: always say 1669 after an urgent word.
         text = f"{text} {URGENT_1669}"
     return LiveTurn("ai", ensure_ai_intro(text, history), end or reply.end, "bedrock", urgent)
+
+
+# ------------------------------------------------------------------ streaming (the /call page)
+
+# A Thai sentence ends at a polite ending or punctuation followed by a space (the next one began).
+_SENTENCE_END = re.compile(r"(ครับ|ค่ะ|คะ|[?!.。\n])\s+")
+MIN_SENTENCE = 12  # shorter pieces wait for the next one (fewer TTS requests)
+
+
+def split_ready(buffer: str) -> tuple[list[str], str]:
+    """Whole sentences ready to speak, and what is left in the buffer."""
+    out: list[str] = []
+    start = 0
+    for m in _SENTENCE_END.finditer(buffer):
+        piece = buffer[start : m.end()].strip()
+        if len(piece) >= MIN_SENTENCE:
+            out.append(piece)
+            start = m.end()
+    return out, buffer[start:]
+
+
+def sentences(text: str) -> list[str]:
+    """A whole line split the same way (for non-streamed replies)."""
+    ready, rest = split_ready(text + " ")
+    return [*ready, rest.strip()] if rest.strip() else ready
+
+
+def _speakable(piece: str, first: bool) -> str:
+    piece = piece.replace(END_MARK, "")
+    if first:
+        piece = _PREFIX.sub("", piece).lstrip('"“')
+    return re.sub(r"\s+", " ", piece).strip()
+
+
+def agent_turn_stream(
+    runtime: AgentRuntime,
+    elder_id: str,
+    profile: dict[str, Any],
+    history: Sequence[TranscriptTurn],
+    fallback: Callable[[], LiveTurn],
+) -> Iterator[dict[str, Any]]:
+    """น้องหลาน's reply as {"type": "sentence", "text"} events, then {"type": "done", "turn"}.
+
+    The same rules as agent_turn: the opening line must say AI (so the first line is not
+    streamed), and after an urgent word the reply always says 1669. If the runtime fails before
+    any sentence, fallback() answers (Converse here, then the script); if it fails half way,
+    the call keeps what was said.
+    """
+    urgent, _ = _fresh_urgent(history)
+    if not any(t.speaker == "ai" for t in history):
+        turn = agent_turn(runtime, elder_id, profile, history) or fallback()
+        yield from _whole(turn)
+        return
+    said: list[str] = []
+    buffer = ""
+    end = False
+    try:
+        for event in runtime.turn_stream(elder_id, profile, list(history)):
+            if event.get("type") == "delta" and isinstance(event.get("text"), str):
+                buffer += event["text"]
+                ready, buffer = split_ready(buffer)
+                for piece in ready:
+                    text = _speakable(piece, not said)
+                    if text:
+                        said.append(text)
+                        yield {"type": "sentence", "text": text}
+            elif event.get("type") == "done":
+                end = bool(event.get("end")) or END_MARK in str(event.get("text", ""))
+    except Exception as e:  # runtime failure: fall back only if nothing was said yet
+        log.warning("live_call_agentcore_stream_failed error=%s", type(e).__name__)
+        if not said:
+            yield from _whole(fallback())
+            return
+    end = end or END_MARK in buffer
+    last = _speakable(buffer, not said)
+    if last:
+        said.append(last)
+        yield {"type": "sentence", "text": last}
+    if not said:
+        yield from _whole(fallback())
+        return
+    text = " ".join(said)
+    if urgent and "1669" not in text:
+        # The rule wins over the model: always say 1669 after an urgent word.
+        yield {"type": "sentence", "text": URGENT_1669}
+        text = f"{text} {URGENT_1669}"
+    turn = LiveTurn("ai", text[:MAX_TEXT], end, "bedrock", urgent)
+    yield {"type": "done", "turn": turn.as_dict()}
+
+
+def _whole(turn: LiveTurn) -> Iterator[dict[str, Any]]:
+    for piece in sentences(turn.text):
+        yield {"type": "sentence", "text": piece}
+    yield {"type": "done", "turn": turn.as_dict()}
 
 
 def next_turn(

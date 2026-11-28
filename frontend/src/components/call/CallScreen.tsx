@@ -12,6 +12,7 @@ import { liveTurnAction, runDemoAction, type DemoState } from "@/app/demo/action
 import { Mascot, type Pose } from "@/components/Brand";
 import { useSpeech } from "@/components/demo/useSpeech";
 
+import { streamTurn } from "./turnStream";
 import { FILLER, newCallId, SLOW_MS, startRingtone } from "./voice";
 import type { LiveTurn } from "@/lib/types";
 
@@ -56,6 +57,7 @@ export function CallScreen({
   const liveRef = useRef(false); // false once hung up: late replies are dropped
   const speakDone = useRef<(() => void) | null>(null);
   const notHeard = useRef(0);
+  const bargeRef = useRef(false); // the elder cut in: queued sentences are not spoken
   const callTimerRef = useRef<number | undefined>(undefined);
 
   const elderName = elders.find((e) => e.id === elderId)?.name ?? "";
@@ -137,31 +139,67 @@ export function CallScreen({
     speech.listen();
   }, [speech]);
 
-  /** น้องหลาน's next line for the chat so far, with a filler if it is slow. */
+  /**
+   * น้องหลาน's next line for the chat so far, spoken sentence by sentence as it streams in
+   * (/call/turn), with a filler if the first sentence is slow. If the stream fails before any
+   * sentence, the one-piece server action answers instead.
+   */
   const reply = useCallback(async () => {
     setPhase("thinking");
+    bargeRef.current = false;
     const aiTurns = turnsRef.current.filter((t) => t.speaker === "ai").length;
     const started = performance.now();
     let filler: Promise<void> | null = null;
     const timer = window.setTimeout(() => {
       filler = say(FILLER).then(() => setPhase("thinking"));
     }, SLOW_MS);
-    const res = await liveTurnAction(elderId, "ai", null, turnsRef.current);
+    let queue: Promise<void> = Promise.resolve();
+    let first = true;
+    const speak = (text: string) => {
+      void audioFor(text); // fetch audio now, while the sentence before is still playing
+      queue = queue.then(async () => {
+        if (filler) await filler;
+        if (liveRef.current && !bargeRef.current) await say(text);
+      });
+    };
+    const streamed = await streamTurn(elderId, turnsRef.current, (text) => {
+      if (first) {
+        first = false;
+        window.clearTimeout(timer);
+        setLatency(Math.round(performance.now() - started));
+      }
+      speak(text);
+    });
     window.clearTimeout(timer);
+
+    let text: string | null = null;
+    let end = false;
+    if (streamed.ok) {
+      text = streamed.turn.text;
+      end = streamed.turn.end;
+    } else if (streamed.said.length) {
+      text = streamed.said.join(" "); // cut half way: keep what was said
+    } else {
+      const res = await liveTurnAction(elderId, "ai", null, turnsRef.current);
+      if (res.ok) {
+        text = res.turn.text;
+        end = res.turn.end;
+        setLatency(Math.round(performance.now() - started));
+        speak(text);
+      }
+    }
+    await queue;
     if (filler) await filler;
     if (!liveRef.current) return;
-    setLatency(Math.round(performance.now() - started));
-    if (!res.ok) {
+    if (text === null) {
       await say(RETRY_LINE);
       listen();
       return;
     }
-    turnsRef.current = [...turnsRef.current, { speaker: "ai", text: res.turn.text }];
-    await say(res.turn.text);
-    if (!liveRef.current) return;
-    if (res.turn.end || aiTurns + 1 >= MAX_AI_TURNS) void hangUp();
+    turnsRef.current = [...turnsRef.current, { speaker: "ai", text }];
+    if (end || aiTurns + 1 >= MAX_AI_TURNS) void hangUp();
     else listen();
-  }, [elderId, hangUp, listen, say]);
+  }, [audioFor, elderId, hangUp, listen, say]);
 
   const onHeard = useCallback(
     async (heard: string) => {
@@ -225,6 +263,7 @@ export function CallScreen({
 
   /** Barge-in: stop น้องหลาน and listen now. */
   const interrupt = () => {
+    bargeRef.current = true; // skip the sentences still queued
     audioRef.current?.pause();
     speakDone.current?.();
   };

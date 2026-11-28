@@ -112,6 +112,107 @@ def test_a_runtime_failure_falls_back_to_the_in_process_call(make: Any) -> None:
     assert rt.calls and out["speaker"] == "ai" and out["source"] == "script" and out["text"]
 
 
+class FakeStreamBody:
+    def __init__(self, events: list[dict[str, Any]], cut: bool = False) -> None:
+        self.events = events
+        self.cut = cut
+
+    def iter_lines(self) -> Any:
+        for e in self.events:
+            yield b"data: " + json.dumps(e, ensure_ascii=False).encode()
+            yield b""
+        if self.cut:
+            raise ConnectionError("stream cut")
+
+
+class FakeStreamRuntime:
+    """invoke_agent_runtime with {"stream": true}: server-sent events like AgentCore."""
+
+    def __init__(self, pieces: list[str], end: bool = False, cut: bool = False) -> None:
+        self.pieces, self.end, self.cut = pieces, end, cut
+        self.calls: list[dict[str, Any]] = []
+
+    def invoke_agent_runtime(self, **kw: Any) -> dict[str, Any]:
+        self.calls.append(kw)
+        events: list[dict[str, Any]] = [{"type": "delta", "text": p} for p in self.pieces]
+        if not self.cut:
+            events.append({"type": "done", "text": "".join(self.pieces), "end": self.end})
+        return {
+            "contentType": "text/event-stream",
+            "response": FakeStreamBody(events, cut=self.cut),
+        }
+
+
+def stream(client: TestClient, elder_id: str, history: list[dict[str, str]]) -> list[Any]:
+    r = client.post(
+        "/v1/demo/live/turn/stream", headers=H, json={"elder_id": elder_id, "history": history}
+    )
+    assert r.status_code == 200, r.text
+    assert r.headers["content-type"].startswith("application/x-ndjson")
+    return [json.loads(line) for line in r.text.splitlines() if line.strip()]
+
+
+HELLO = [{"speaker": "ai", "text": "สวัสดีครับ"}, {"speaker": "elder", "text": "สบายดีจ้ะ"}]
+
+
+def test_stream_sends_whole_sentences_as_they_come(make: Any) -> None:
+    rt = FakeStreamRuntime(["ดีใจที่ได้ยินว่าสบาย", "ดีครับ วันนี้กิน", "ยาตามเวลาแล้วหรือยังครับ"])
+    client, repo = make(rt)
+    events = stream(client, a_seed_elder(repo), HELLO)
+    said = [e["text"] for e in events if e["type"] == "sentence"]
+    assert said == ["ดีใจที่ได้ยินว่าสบายดีครับ", "วันนี้กินยาตามเวลาแล้วหรือยังครับ"]
+    done = events[-1]
+    assert done["type"] == "done" and done["turn"]["text"] == " ".join(said)
+    assert json.loads(rt.calls[0]["payload"])["stream"] is True
+
+
+def test_stream_still_says_1669_after_an_urgent_word(make: Any) -> None:
+    client, repo = make(FakeStreamRuntime(["ผมจะแจ้งลูกหลานให้ทราบนะครับ"]))
+    history = [{"speaker": "ai", "text": "สวัสดีครับ"}, {"speaker": "elder", "text": "เจ็บหน้าอกมาก"}]
+    events = stream(client, a_seed_elder(repo), history)
+    said = [e["text"] for e in events if e["type"] == "sentence"]
+    assert any("1669" in s for s in said)
+    assert events[-1]["turn"]["urgent"] and "1669" in events[-1]["turn"]["text"]
+
+
+def test_stream_first_line_is_not_streamed_and_says_ai(make: Any) -> None:
+    client, repo = make(FakeRuntime())  # the opening line uses the one-piece call
+    events = stream(client, a_seed_elder(repo), [])
+    assert events[0]["text"].startswith("สวัสดีครับ ผมน้องหลาน ผู้ช่วย AI")
+
+
+def test_stream_failure_before_speaking_falls_back(make: Any) -> None:
+    client, repo = make(FakeStreamRuntime([], cut=True))
+    events = stream(client, a_seed_elder(repo), HELLO)
+    assert events[-1]["type"] == "done" and events[-1]["turn"]["source"] == "script"
+    assert any(e["type"] == "sentence" for e in events)
+
+
+def test_stream_on_an_old_runtime_uses_its_one_piece_reply(make: Any) -> None:
+    rt = FakeRuntime({"text": "ดีใจด้วยครับ วันนี้กินยาตามเวลาแล้วหรือยังครับ", "end": False})
+    client, repo = make(rt)  # no contentType: the runtime does not stream yet
+    events = stream(client, a_seed_elder(repo), HELLO)
+    assert events[-1]["turn"]["source"] == "bedrock" and len(rt.calls) == 2
+    assert [e["text"] for e in events if e["type"] == "sentence"] == [
+        "ดีใจด้วยครับ",
+        "วันนี้กินยาตามเวลาแล้วหรือยังครับ",
+    ]
+
+
+def test_stream_cut_half_way_keeps_what_was_said(make: Any) -> None:
+    client, repo = make(FakeStreamRuntime(["ขอบคุณที่เล่าให้ผมฟังครับ ", "แล้ววันนี้"], cut=True))
+    events = stream(client, a_seed_elder(repo), HELLO)
+    said = [e["text"] for e in events if e["type"] == "sentence"]
+    assert said[0] == "ขอบคุณที่เล่าให้ผมฟังครับ"
+    assert events[-1]["turn"]["source"] == "bedrock"
+
+
+def test_stream_goodbye_ends_the_call(make: Any) -> None:
+    rt = FakeStreamRuntime(["พรุ่งนี้เวลาเดิมผมโทรมาใหม่นะครับ"], end=True)
+    client, repo = make(rt)
+    assert stream(client, a_seed_elder(repo), HELLO)[-1]["turn"]["end"] is True
+
+
 def test_two_q_is_due_weekly_with_consent_and_no_open_task() -> None:
     e = f.elder()
     assert two_q_due(e, [], [], f.NOW)

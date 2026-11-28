@@ -10,12 +10,20 @@ from typing import Any, Literal
 import boto3
 from botocore.exceptions import BotoCoreError
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field, model_validator
 
 from app import metrics
 from app.ai.agentcore import build_profile
-from app.ai.live_call import LiveCallSettings, ScenarioBrief, agent_turn, next_turn
+from app.ai.live_call import (
+    LiveCallSettings,
+    LiveTurn,
+    ScenarioBrief,
+    agent_turn,
+    agent_turn_stream,
+    next_turn,
+    sentences,
+)
 from app.ai.transcribe import presign_transcribe_url
 from app.domain.models import TranscriptTurn
 from app.repo.dynamo import DynamoRepo
@@ -167,6 +175,62 @@ def live_turn(body: LiveTurnIn, deps: DepsDep) -> dict[str, Any]:
         deps.live_client, live_settings, body.role, call_context(deps, elder), body.history, brief
     )
     return turn.as_dict()
+
+
+class LiveStreamIn(BaseModel):
+    elder_id: str = Field(min_length=1, max_length=64)
+    history: list[TranscriptTurn] = Field(default_factory=list, max_length=60)
+
+
+@router.post("/live/turn/stream", response_model=None)
+def live_turn_stream(body: LiveStreamIn, deps: DepsDep) -> StreamingResponse:
+    """น้องหลาน's next line for the /call page as NDJSON, one sentence per line as it is written:
+    {"type": "sentence", "text"} … then {"type": "done", "turn": LiveTurn}. The page speaks each
+    sentence while the rest is still coming (§00.7: answer within ~2 s)."""
+    elder = deps.repo.get_elder(body.elder_id)
+    if elder is None:
+        raise HTTPException(404, "elder_not_found")
+    ctx = call_context(deps, elder)
+    s = deps.settings
+    live_settings = (
+        LiveCallSettings(s.bedrock_model_id, s.bedrock_guardrail_id, s.bedrock_guardrail_version)
+        if deps.live_client is not None
+        else None
+    )
+
+    def fallback() -> LiveTurn:
+        return next_turn(deps.live_client, live_settings, "ai", ctx, body.history, None)
+
+    runtime = deps.agent_runtime
+    if runtime is not None:
+        profile = build_profile(
+            elder,
+            ctx.recent_topics,
+            deps.repo.list_calls(elder.id, 14),
+            deps.repo.list_open_tasks(elder.id),
+            datetime.now(UTC),
+        )
+
+        def hosted_then_fallback() -> LiveTurn:
+            # The one-piece AgentCore call first (e.g. a runtime without streaming), then Converse.
+            return agent_turn(runtime, elder.id, profile, body.history) or fallback()
+
+        events = agent_turn_stream(runtime, elder.id, profile, body.history, hosted_then_fallback)
+    else:
+        turn = fallback()
+        events = iter(
+            [*({"type": "sentence", "text": p} for p in sentences(turn.text)), done_event(turn)]
+        )
+    lines = (json.dumps(e, ensure_ascii=False) + "\n" for e in events)
+    return StreamingResponse(
+        lines,
+        media_type="application/x-ndjson",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
+
+
+def done_event(turn: LiveTurn) -> dict[str, Any]:
+    return {"type": "done", "turn": turn.as_dict()}
 
 
 class TtsIn(BaseModel):

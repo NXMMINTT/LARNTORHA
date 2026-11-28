@@ -9,7 +9,7 @@ import asyncio
 
 from bedrock_agentcore.runtime import BedrockAgentCoreApp
 
-from agent.call_api import handle, handle_stream, live_turn
+from agent.call_api import handle, handle_stream, live_turn, live_turn_stream
 
 app = BedrockAgentCoreApp()
 
@@ -18,6 +18,8 @@ app = BedrockAgentCoreApp()
 async def invoke(payload, context=None):
     session_id = getattr(context, "session_id", None) or "local-dev-session-000000000000000000"
     if isinstance(payload, dict) and payload.get("action") == "live_turn":
+        if payload.get("stream"):
+            return live_turn_stream(payload)  # the website's /call page: sentences are spoken as they come
         return await asyncio.to_thread(live_turn, payload)  # the LarnTorHa website's /demo live call
     if isinstance(payload, dict) and payload.get("stream"):
         return handle_stream(payload, session_id)  # the runtime streams an async generator as server-sent events

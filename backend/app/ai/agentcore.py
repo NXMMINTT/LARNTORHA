@@ -14,6 +14,7 @@ forces 1669.
 import hashlib
 import json
 import logging
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
@@ -99,6 +100,42 @@ class AgentRuntime:
         if not text:
             raise AgentError("empty reply")
         return AgentReply(text=text, end=bool(data.get("end")))
+
+    def turn_stream(
+        self, elder_id: str, profile: dict[str, Any], history: list[TranscriptTurn]
+    ) -> Iterator[dict[str, Any]]:
+        """The same turn as server-sent events from the runtime ({"stream": true}):
+        {"type": "delta", "text"} pieces, then {"type": "done", "text", "end", ...}.
+        Raises AgentError on an error event, a missing done or a non-stream reply."""
+        chat = [
+            {"speaker": t.speaker, "text": t.text}
+            for t in history[-MAX_HISTORY:]
+            if t.speaker in ("ai", "elder") and t.text.strip()
+        ]
+        payload = {"action": "live_turn", "stream": True, "profile": profile, "history": chat}
+        res = self.client.invoke_agent_runtime(
+            agentRuntimeArn=self.runtime_arn,
+            runtimeSessionId=session_id(elder_id),
+            payload=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        )
+        if "text/event-stream" not in str(res.get("contentType", "")):
+            raise AgentError("not a stream")
+        done = False
+        for raw in res["response"].iter_lines():
+            line = raw.decode("utf-8") if isinstance(raw, bytes) else str(raw)
+            if not line.startswith("data:"):
+                continue
+            event = json.loads(line[5:].strip())
+            if isinstance(event, str):  # the runtime may JSON-encode the event twice
+                event = json.loads(event)
+            if not isinstance(event, dict) or event.get("type") == "error":
+                raise AgentError(
+                    str(event.get("error") if isinstance(event, dict) else "bad event")
+                )
+            done = done or event.get("type") == "done"
+            yield event
+        if not done:
+            raise AgentError("stream ended without done")
 
 
 def make_runtime(runtime_arn: str, region: str) -> AgentRuntime:

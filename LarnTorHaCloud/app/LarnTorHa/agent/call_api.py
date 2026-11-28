@@ -185,6 +185,40 @@ def live_turn(payload: dict, agent_factory=build_agent) -> dict:
     return {"text": reply, "end": call_over(), "urgent": urgent, "agent_ms": _ms(started)}
 
 
+async def live_turn_stream(payload: dict, agent_factory=build_agent):
+    """live_turn() as events while the model writes, so the website can speak the first sentence early:
+
+    {"type": "delta", "text": "..."}   the next piece of the reply
+    {"type": "done", "text", "end", "urgent", "agent_ms", "first_ms"}   text = every piece joined (what was said)
+    {"type": "error", "error": "..."}
+    """
+    started = time.perf_counter()
+    elder = _profile(payload.get("profile"))
+    history = payload.get("history") if isinstance(payload.get("history"), list) else []
+    if elder is None:
+        yield {"type": "error", **_error("Send a profile with a nickname.")}
+        return
+    tools.ECHO = False
+    tools.start_call_with_profile(elder)
+    messages, prompt = _replay(history)
+    agent = agent_factory(elder["voice"], quiet=True, messages=messages)
+    parts: list[str] = []
+    first_ms = None
+    result = None
+    async for event in agent.stream_async(prompt):
+        if isinstance(event, dict) and isinstance(event.get("data"), str) and event["data"]:
+            if first_ms is None:
+                first_ms = _ms(started)
+            parts.append(event["data"])
+            yield {"type": "delta", "text": event["data"]}
+        elif isinstance(event, dict) and "result" in event:
+            result = event["result"]
+    text = "".join(parts).strip() or (str(result).strip() if result is not None else "")
+    urgent = tools.CALL["urgent"][0] if tools.CALL["urgent"] else None
+    yield {"type": "done", "text": text, "end": call_over(), "urgent": urgent, "agent_ms": _ms(started),
+           "first_ms": first_ms}
+
+
 async def handle_stream(payload: object, session_id: str, agent_factory=build_agent):
     """The same request as handle(), as events while the model writes:
 
