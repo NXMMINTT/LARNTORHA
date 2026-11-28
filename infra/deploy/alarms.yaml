@@ -1,0 +1,105 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  LarnTorHa alarms (CLAUDE.md 00.3 phase 0, 5A.5) on the app's EMF metrics in namespace LarnTorHa,
+  plus an optional monthly AWS Budget with alerts at 50% and 80%. AlarmEmail empty = alarms only
+  show in the console (no notification). BudgetUsd 0 = no budget.
+
+Parameters:
+  AlarmEmail: { Type: String, Default: "", Description: "Email for alarms and budget alerts (empty = none)" }
+  BudgetUsd: { Type: Number, Default: 0, Description: "Monthly budget in USD, e.g. the hackathon credit (0 = no budget)" }
+
+Conditions:
+  HasEmail: !Not [!Equals [!Ref AlarmEmail, ""]]
+  HasBudget: !Not [!Equals [!Ref BudgetUsd, 0]]
+  HasBudgetEmail: !And [!Condition HasBudget, !Condition HasEmail]
+
+Resources:
+  Topic:
+    Type: AWS::SNS::Topic
+    Condition: HasEmail
+    Properties:
+      TopicName: larntorha-alarms
+      KmsMasterKeyId: alias/aws/sns
+      Subscription:
+        - { Protocol: email, Endpoint: !Ref AlarmEmail }
+
+  BedrockFallback:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: larntorha-bedrock-fallback
+      AlarmDescription: Post-call analysis fell back to rules only (Bedrock failed or timed out). A person must check those calls.
+      Namespace: LarnTorHa
+      MetricName: bedrock_fallback
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasEmail, [!Ref Topic], !Ref AWS::NoValue]
+
+  Web5xx:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: larntorha-web-5xx
+      AlarmDescription: The website answered 5 or more server errors in 5 minutes.
+      Namespace: LarnTorHa
+      MetricName: web_5xx
+      Dimensions: [{ Name: service, Value: web }]
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasEmail, [!Ref Topic], !Ref AWS::NoValue]
+
+  WebSlow:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: larntorha-web-slow
+      AlarmDescription: p90 request time over 8 s for 15 minutes (live turns stream, so this means something is stuck).
+      Namespace: LarnTorHa
+      MetricName: web_request_ms
+      Dimensions: [{ Name: service, Value: web }]
+      ExtendedStatistic: p90
+      Period: 300
+      EvaluationPeriods: 3
+      Threshold: 8000
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasEmail, [!Ref Topic], !Ref AWS::NoValue]
+
+  TtsFallback:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: larntorha-tts-fallback
+      AlarmDescription: TTS failed 3 or more times in 5 minutes (calls continue as text).
+      Namespace: LarnTorHa
+      MetricName: tts_fallback
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 3
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasEmail, [!Ref Topic], !Ref AWS::NoValue]
+
+  Budget:
+    Type: AWS::Budgets::Budget
+    Condition: HasBudget
+    Properties:
+      Budget:
+        BudgetName: larntorha-monthly
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: !Ref BudgetUsd, Unit: USD }
+      NotificationsWithSubscribers: !If
+        - HasBudgetEmail
+        - - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 50, ThresholdType: PERCENTAGE }
+            Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlarmEmail }]
+          - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 80, ThresholdType: PERCENTAGE }
+            Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlarmEmail }]
+          - Notification: { NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100, ThresholdType: PERCENTAGE }
+            Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlarmEmail }]
+        - !Ref AWS::NoValue

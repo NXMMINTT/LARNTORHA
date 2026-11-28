@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from app.auth import DUMMY_HASH, issue_session, verify_password
 from app.routers.common import DepsDep, OsmDep, client_ip, require_internal
 from app.services import dashboard as dash
+from app.services import test_report as report
 
 router = APIRouter(prefix="/v1/osm", dependencies=[Depends(require_internal)])
 
@@ -52,6 +53,14 @@ def daily_digest(
     date: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
 ) -> dict[str, Any]:
     return dash.daily_digest(deps.repo, osm.id, date)
+
+
+@router.get("/test-report")
+def test_report(
+    osm: OsmDep, deps: DepsDep, days: int = Query(default=7, ge=1, le=30)
+) -> dict[str, Any]:
+    """Test-day report: calls, length, response time, errors and cost (numbers only)."""
+    return report.build(deps.repo, osm, days, datetime.now(UTC))
 
 
 @router.get("/elders/{elder_id}/daily")

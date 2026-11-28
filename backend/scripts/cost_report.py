@@ -1,7 +1,7 @@
 """Cost per call / per user per month (M3, CLAUDE.md §00.8) from measured usage.
 
 Usage counters come from services/usage.py (saved on each demo/test call as `metrics`, u_* keys).
-Prices are in scripts/cost_prices.json (marked "verify" where the AWS bill must confirm them).
+Prices are in app/data/cost_prices.json (marked "verify" where the AWS bill must confirm them).
 
     uv run python scripts/cost_report.py --measured ../docs/cost-measured.json
     uv run python scripts/cost_report.py --dynamo            # calls with metrics in DynamoDB
@@ -11,8 +11,8 @@ Assumption from the brief: 1 call a day, 3 minutes each (30 calls a month per us
 """
 
 import argparse
-import os
 import json
+import os
 import statistics
 import sys
 from datetime import UTC, date, datetime, timedelta
@@ -20,53 +20,13 @@ from pathlib import Path
 from typing import Any
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+
+from app.services.cost import PRICES, call_cost, load_prices  # noqa: E402
+
 CALL_SEC = 180
 CALLS_PER_MONTH = 30
 SCALES = (1, 100, 1_000, 10_000)
-
-
-def load_prices(path: Path) -> dict[str, Any]:
-    raw = json.loads(path.read_text(encoding="utf-8"))
-    return {k: v["value"] for k, v in raw.items() if isinstance(v, dict) and "value" in v}
-
-
-def call_cost(u: dict[str, float], p: dict[str, Any]) -> dict[str, float]:
-    """USD per component for one call's counters (u_* prefix optional)."""
-    g = {k.removeprefix("u_"): float(v) for k, v in u.items()}
-    inp, out = p["bedrock_sonnet5_input_per_mtok"] / 1e6, p["bedrock_sonnet5_output_per_mtok"] / 1e6
-    llm_agent = (
-        g.get("agent_in", 0) * inp
-        + g.get("agent_cache_read", 0) * inp * p["bedrock_cache_read_multiplier"]
-        + g.get("agent_cache_write", 0) * inp * p["bedrock_cache_write_multiplier"]
-        + g.get("agent_out", 0) * out
-    )
-    llm_other = (g.get("analysis_in", 0) + g.get("live_in", 0)) * inp + (
-        g.get("analysis_out", 0) + g.get("live_out", 0)
-    ) * out
-    turns = g.get("agent_calls", 0) or g.get("live_calls", 0)
-    wall_h = g.get("agent_ms", 0) / 3_600_000
-    session_h = wall_h + p["agentcore_idle_minutes_after_call"] / 60 if g.get("agent_calls") else 0
-    agentcore = (
-        wall_h * p["agentcore_cpu_active_share"] * p["agentcore_vcpu_hour"]
-        + session_h * p["agentcore_memory_gb"] * p["agentcore_gb_hour"]
-    )
-    units = max(g.get("guardrail_calls", 0), -(-g.get("guardrail_chars", 0) // 1000))
-    guardrail = units * p["guardrail_policies_billed"] * p["guardrail_per_1k_text_units"] / 1000
-    utterances = max(0.0, turns - 1)  # the greeting has no elder line before it
-    stt_billed_sec = max(
-        g.get("stt_seconds", 0), utterances * p["transcribe_min_seconds_per_request"]
-    )
-    stt = stt_billed_sec / 60 * p["transcribe_streaming_per_min"]
-    tts = g.get("tts_chars", 0) * p["elevenlabs_per_char"]
-    return {
-        "Bedrock (น้องหลานคุยสด)": llm_agent,
-        "Bedrock (สรุปหลังวางสาย + สำรอง)": llm_other,
-        "AgentCore Runtime": agentcore,
-        "Bedrock Guardrails": guardrail,
-        "Amazon Transcribe": stt,
-        "ElevenLabs TTS": tts,
-        "DynamoDB": p["dynamodb_per_call"],
-    }
 
 
 def normalize(row: dict[str, float]) -> dict[str, float]:
@@ -169,7 +129,7 @@ def main() -> int:
     src.add_argument("--dynamo", action="store_true", help="calls with metrics in DynamoDB")
     ap.add_argument("--table", default=os.environ.get("DYNAMODB_TABLE", "larntorha"))
     ap.add_argument("--region", default="ap-southeast-1")
-    ap.add_argument("--prices", type=Path, default=HERE / "cost_prices.json")
+    ap.add_argument("--prices", type=Path, default=PRICES)
     ap.add_argument(
         "--bill", action="store_true", help="also list the last 30 days from Cost Explorer"
     )

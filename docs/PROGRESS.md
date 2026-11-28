@@ -10,6 +10,7 @@
 | 28 พ.ย. | `b10-e748075` | `larntorha:11` | Request limit (ข้อ 1) |
 | 28 พ.ย. | `b10-e748075` (เดิม) | `larntorha:12` | เปิด Guardrail v2 (ข้อ 3) — เปลี่ยนแค่ `GuardrailId`/`GuardrailVersion` |
 | 28 พ.ย. | `b11-307c27d` | `larntorha:14` | ข้อ 4: prompt ห้ามชื่อยา/ห้ามเดา + `/call` แบบ stream (รอบแรก rollback เอง ดู "ติดปัญหา") |
+| 28 พ.ย. ค่ำ | `b12-cd9cf02` | `larntorha:15` | A6 รวม: error handling, แก้อ่าน stream, A1 เพื่อนคุย/ยา, A2 ตัวนับต้นทุน, A3 TTS cache (`TtsCacheBucket`), A5 log ราย request · agent บน AgentCore deploy ก่อน (caching + guide + usage) · rollback = `ImageTag=b11-307c27d` + `TtsCacheBucket` ว่าง |
 
 ## งานรอบ M2–M3 รอบแรก (สั่งโดยมายมิ้น 28 พ.ย.)
 | ข้อ | งาน | สถานะ |
@@ -28,9 +29,9 @@
 | A3 | S3 TTS cache (`tts/`, 30 วัน) | ✅ bucket สร้างแล้ว (stack `larntorha-tts-cache`) · ผูกตอน deploy (A6) |
 | A4 | Rich menu "ข้อมูลผู้สูงอายุ" → LIFF + auto-link `gdn_samlee` | ✅ มีอยู่แล้ว ตรวจบนของจริง (ไม่ต้องแก้) |
 | A5 | CloudWatch log ราย request ของ Next.js | ✅ `frontend/request-log.cjs` · รอ deploy (A6) |
-| A6 | Deploy รวม + วัด latency บนเว็บจริง | รอ |
+| A6 | Deploy รวม + วัด latency | ✅ `b12-cd9cf02` / `larntorha:15` · ประโยคแรก 0.8 วิ ครบรอบ 1.4–2.0 วิ (runtime ที่ deploy) · **วัดผ่านหน้าเว็บจริงต้องล็อกอิน → รอมายมิ้น** |
 | A7 | `docs/M2-CHECKLIST.md` | รอ |
-| A8 | เครื่องมือวันทดสอบผู้ใช้จริง (บัญชีผู้ทดสอบ, หน้าสรุปผลทดสอบ, CSV) | รอ |
+| A8 | เครื่องมือวันทดสอบผู้ใช้จริง (บัญชีผู้ทดสอบ, หน้าสรุปผลทดสอบ, CSV) | ⏳ โค้ดเสร็จ (`scripts/create_testers.py`, `/dashboard/test-report` + CSV, รีเซ็ตเฉพาะเดโม) · รอ deploy แล้วจึงสร้างบัญชี |
 | B | เฟสตาม §00.3/§00.7: ความจำ → ไอเดียต่างประเทศ 8 ข้อ → mascot + ตอบสุขภาพ (KB) → barge-in VAD → ภาษาถิ่น 4 ภาค → โทรมือถือจริง | รอ |
 | C | README + Mermaid, MVP-PACK, DEMO-SCRIPT, ตรวจความปลอดภัยรอบสุดท้าย | รอ |
 
@@ -87,6 +88,27 @@
   **agent บน AgentCore ยังไม่ deploy** — `agentcore deploy` ต้อง `npm ci` ใน `agentcore/cdk` แต่ดิสก์ C: เต็ม
   ระหว่างนี้ backend เห็นว่า runtime ยังไม่ stream แล้วใช้คำตอบแบบเดิมทั้งก้อน → `/call` ทำงานเหมือนเดิม ไม่พัง
 
+### A6 Deploy รวม (28 พ.ย. ค่ำ, Claude Code)
+- agent: `agentcore deploy` (diff = โค้ด runtime อย่างเดียว) · เว็บ: git archive → S3 → CodeBuild `b12-cd9cf02` SUCCEEDED → update stack (`ImageTag`, `TtsCacheBucket`; ที่เหลือ UsePreviousValue) → `larntorha:15` UPDATE_COMPLETE
+- เช็กหลัง deploy: `/login` 200 · `/demo` `/call` `/call/turn` 307 → `/login` · `/family` 200 · CloudWatch มีบรรทัด `web_request_ms` · ไม่มี ERROR/Traceback 20 นาทีหลัง deploy
+- **latency** (เรียก runtime ที่ deploy ผ่านโค้ด `AgentRuntime.turn_stream` ของ backend จากเครื่องในไทย, 4 รอบคุย):
+  | | ประโยคแรก | ครบรอบ |
+  |---|---|---|
+  | ก่อน (28 พ.ย. เย็น, ไม่มี cache, อ่าน stream ทีละ 1 KB) | 1.9–5.4 วิ (= ครบรอบ) | 1.9–5.4 วิ |
+  | หลัง (`larntorha:15`) รอบแรกหลัง deploy (cold start) | 7.1 วิ | 7.7 วิ |
+  | หลัง รอบที่ 2–4 | **0.77–0.86 วิ** | **1.4–2.0 วิ** |
+  ผ่านเป้า §00.3 (~2 วิ) · prompt caching ทำให้เร็วขึ้นด้วย · ค่าจริงผ่านหน้าเว็บจะถูกบันทึกในทุกสาย (`first_ms`/`full_ms`) และดูได้ที่ `/dashboard/test-report` หลัง deploy รอบถัดไป
+- **alarm:** stack `larntorha-alarms` (`infra/deploy/alarms.yaml`): bedrock-fallback, web-5xx, web-slow (p90 > 8 วิ), tts-fallback · ยังไม่มีอีเมลแจ้ง/budget (รอมายมิ้น)
+
+### A8 เครื่องมือวันทดสอบผู้ใช้จริง (28 พ.ย. ค่ำ, Claude Code) — โค้ดเสร็จ รอ deploy
+- **รีเซ็ตเดโมเฉพาะข้อมูลเดโม (§00.6, ช่องว่างเฟส 4):** `/v1/demo/reset` เดิมลบทั้งตาราง DynamoDB → จะลบบัญชีผู้ทดสอบด้วย ·
+  ตอนนี้ `clear_demo(OSM_ID)` ลบเฉพาะ อสม. ตัวอย่าง + ผู้สูงอายุของเขา + lookup ที่ชี้ไป · เก็บบัญชีอื่นและตัวนับต้นทุนไว้ (เทสทั้ง memory และ DynamoDB/moto)
+- **บัญชีผู้ทดสอบ:** `backend/scripts/create_testers.py --table <ตาราง> --count 5` → อสม. `ผู้ทดสอบ N` (ชื่อผู้ใช้ `09900000NN`, เบอร์สมมติ) คนละ 2 ผู้สูงอายุสมมติ ·
+  รหัสผ่านสุ่ม เก็บใน Secrets Manager `larntorha/testers` เท่านั้น (ไม่พิมพ์ ไม่ commit) · รันซ้ำได้ (ข้ามคนที่มีแล้ว)
+- **หน้า `/dashboard/test-report`** (เมนู "ผลการทดสอบ"): 1/7/30 วัน · จำนวนสาย, ระยะเวลาเฉลี่ย, ประโยคแรก avg/p90, ครบรอบ, สายที่มีปัญหา + ชนิด, AI fallback, ต้นทุนเฉลี่ย/สาย · ตารางรายสาย (จอเล็กเป็นการ์ด) ·
+  **ดาวน์โหลด CSV** (`/dashboard/test-report/csv`, มี BOM ให้ Excel อ่านไทย, กัน CSV injection) · ตัวเลขอย่างเดียว ไม่มีบทสนทนา สรุป หรือ 2Q · backend `GET /v1/osm/test-report`
+- สูตรต้นทุนย้ายเป็น `app/services/cost.py` (สคริปต์และหน้าเว็บใช้สูตรเดียวกัน) ราคาอยู่ที่ `app/data/cost_prices.json`
+
 ### A4 Rich menu + auto-link (28 พ.ย. ค่ำ, Claude Code) — ตรวจแล้ว มีอยู่แล้ว
 - LINE OA (อ่านผ่าน Messaging API ด้วย token จาก Secrets Manager ไม่ได้แก้อะไร): rich menu ค่าเริ่มต้น `larntorha-main` 6 ปุ่ม ·
   ปุ่ม "ข้อมูลผู้สูงอายุ" = URI `https://liff.line.me/2012737129-NzOCphou` · `/family` บน ECS ตอบ 200
@@ -115,7 +137,7 @@
   เก็บ DynamoDB `USAGE#<call_id>` (ADD, TTL 180 วัน) + metric `LarnTorHa/usage_*` · ตอนวางสายติดไปกับสายเป็น `CallResult.metrics` (u_* + ค่าที่หน้า `/call` วัด: ระยะเวลา, latency ชิ้นแรก/เต็ม avg/p90/max, error แยกชนิด)
 - **หน้า `/call`** ส่ง `call_id` กับทุกรอบคุยและ TTS แล้ว และส่งค่าที่วัดได้ตอนวางสาย · agent คืน `usage` (token) ทุกรอบ
 - **ลดต้นทุน:** เปิด prompt caching ของ agent (`CacheConfig(strategy="auto")`) → Bedrock คุยสดลด 70%, รวมลดจาก 354 → 223 บาท/ผู้ใช้/เดือน
-- **ราคา Bedrock จากบิลจริง:** ap-southeast-1 $2.20/$11.00 ต่อ 1M token (Cost Explorer) · ราคาอื่นใน `backend/scripts/cost_prices.json` (ช่อง verify = ต้องยืนยัน)
+- **ราคา Bedrock จากบิลจริง:** ap-southeast-1 $2.20/$11.00 ต่อ 1M token (Cost Explorer) · ราคาอื่นใน `backend/app/data/cost_prices.json` (ช่อง verify = ต้องยืนยัน)
 - **ผล:** `docs/COST.md` — 7.44 บาท/สาย · 223 บาท/ผู้ใช้/เดือน (ค่าผันแปร) · รวมค่าคงที่ 250 / 226 / 224 บาท ที่ 100 / 1,000 / 10,000 ผู้ใช้ · ก้อนใหญ่สุด ElevenLabs (~47%, ราคาต่อตัวอักษรต้องยืนยันจากแพ็กเกจ)
 - **เทส:** `tests/test_usage.py` + เทส API (memory + DynamoDB/moto) ว่าตัวนับรวมข้ามหลาย request แล้วไปอยู่บนสาย · ทั้งชุดผ่าน
 
@@ -169,6 +191,10 @@
 - `~/.aws/config` มี profile ชื่อภาษาไทยที่ encoding เพี้ยน ทำให้ boto3 อ่านไฟล์ไม่ได้ (ConfigParseError) · ตอนนี้ Kiro ใช้สำเนาที่มีแค่ `[default]` ผ่าน `AWS_CONFIG_FILE` ชั่วคราว ยังไม่ได้แก้ไฟล์จริง
 
 ## รอมายมิ้น
+- **ล็อกอินเว็บจริงเพื่อวัด latency ผ่านหน้าเว็บ** (กฎ: ต้องถามก่อนล็อกอินเว็บจริง) — หรือมายมิ้นลองโทร `/call` เอง 2–3 สาย แล้วดูที่ `/dashboard/test-report` (หลัง deploy รอบถัดไป)
+- **อีเมลรับ alarm และยอดเครดิต (USD) สำหรับ AWS Budget** แจ้ง 50% / 80% → ใส่ใน stack `larntorha-alarms` (`AlarmEmail`, `BudgetUsd`)
+- **ราคา ElevenLabs ต่อตัวอักษรตามแพ็กเกจที่ใช้จริง** (ตอนนี้สมมติ $0.00018) — เป็นก้อนใหญ่สุดของต้นทุน
+- ตาราง DynamoDB `larntorha` (ว่าง สร้าง 21 พ.ย.) ไม่ได้ใช้ ตารางจริงคือของ stack `larntorha-app` — ลบได้ไหม
 - ข้อ 3: ผลลองเดโมเคส "เจ็บหน้าอก" บนเว็บจริงหลังเปิด Guardrail (ได้ 1669 ไหม การ์ดแดงเข้าไหม) — ยังไม่ได้รับผล
 - ECS `ModifyRule`: เลือก (ก) ไม่แก้ หรือ (ข) เพิ่ม inline policy
 

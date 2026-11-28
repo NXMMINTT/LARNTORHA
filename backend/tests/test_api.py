@@ -751,3 +751,64 @@ def test_call_usage_adds_up_across_requests_and_lands_on_the_call(env: dict[str,
     assert m["duration_sec"] == 185 and call.duration_sec == 185
     assert m["first_ms_avg"] == 1300 and m["full_ms_max"] == 2600 and m["turns"] == 3
     assert m["err_mic"] == 1 and not any("bad" in k for k in m)
+
+
+def test_demo_reset_keeps_other_accounts(env: dict[str, Any]) -> None:
+    """§00.6: the reset button clears only the demo อสม. and their elders (testers stay)."""
+    from app.repo.osm_accounts import create_in_repo
+
+    c, repo = env["client"], env["repo"]
+    tester = create_in_repo(repo, "ผู้ทดสอบ 1", "0990000001", "ต.ทดสอบ", "tester-password-1")
+    demo_elder = repo.get_elder("eld_somsri")
+    assert demo_elder is not None
+    mine = demo_elder.model_copy(update={"id": "eld_tester1a", "osm_id": tester.id})
+    g = Guardian(
+        id="gdn_tester1a",
+        elder_id=mine.id,
+        name="ลูกหลานทดสอบ",
+        phone="0800000099",
+        relation="ลูกสาว",
+        created_at=datetime.now(UTC),
+    )
+    repo.create_registration(mine, g)
+    c.post(
+        "/v1/demo/calls", json={"elder_id": "eld_somsri", "scenario_id": "green-garden"}, headers=H
+    )
+    assert c.post("/v1/demo/reset", headers=H).json() == {"ok": True}
+    assert repo.get_osm_by_phone("0990000001") is not None
+    assert repo.get_elder("eld_tester1a") is not None
+    assert [x.id for x in repo.list_guardians("eld_tester1a")] == ["gdn_tester1a"]
+    assert repo.get_osm(OSM_ID) is not None and repo.get_elder("eld_somsri") is not None
+    # the demo call made before the reset is gone; seed calls are back
+    assert all(not x.id.startswith("demo_") for x in repo.list_calls("eld_somsri", 50))
+
+
+def test_test_report_lists_measured_calls_for_this_osm_only(env: dict[str, Any]) -> None:
+    c = env["client"]
+    body = {
+        "elder_id": "eld_somsri",
+        "call_id": "call_report0123456789",
+        "transcript": [
+            {"speaker": "ai", "text": "สวัสดีครับ ผมน้องหลาน ผู้ช่วย AI ครับ"},
+            {"speaker": "elder", "text": "สบายดีจ้า"},
+        ],
+        "client": {
+            "duration_sec": 170,
+            "stt_seconds": 30,
+            "first_ms": [1500, 2500],
+            "full_ms": [2500, 3500],
+            "errors": {"mic": 2},
+        },
+    }
+    assert c.post("/v1/demo/calls", json=body, headers=H).status_code == 200
+    r = c.get("/v1/osm/test-report?days=7", headers=login(c))
+    assert r.status_code == 200
+    data = r.json()
+    test_rows = [x for x in data["rows"] if x["source"] == "test"]
+    assert len(test_rows) == 1 and test_rows[0]["first_ms_avg"] == 2000
+    assert test_rows[0]["errors"] == {"mic": 2} and test_rows[0]["cost_thb"] is not None
+    s = data["summary"]
+    assert s["test_calls"] == 1 and s["errors"]["mic"] == 2 and s["first_ms_avg"] == 2000
+    # numbers only: no summary/transcript/2Q text in the export
+    assert not any(k in test_rows[0] for k in ("summary", "transcript", "two_q", "risk_reasons"))
+    assert c.get("/v1/osm/test-report", headers=H).status_code == 401  # needs a session

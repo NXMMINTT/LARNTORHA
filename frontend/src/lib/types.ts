@@ -287,3 +287,43 @@ export interface LiveTurn {
   source: "bedrock" | "script";
   urgent: string | null;
 }
+
+// ---------------------------------------------------------------- test report (/v1/osm/test-report)
+// Numbers only (no transcript, summaries or 2Q): exported to CSV for the user-test days.
+
+export interface TestReportRow {
+  started_at: string;
+  elder_id: string;
+  elder_name: string;
+  call_id: string;
+  source: "test" | "call";
+  duration_sec: number;
+  turns: number | null;
+  first_ms_avg: number | null;
+  first_ms_p90: number | null;
+  full_ms_avg: number | null;
+  full_ms_max: number | null;
+  errors: Record<string, number>;
+  risk_level: RiskLevel | null;
+  ai_status: AiStatus | null;
+  cost_thb: number | null;
+}
+
+export interface TestReport {
+  summary: {
+    days: number;
+    calls: number;
+    test_calls: number;
+    elders: number;
+    avg_duration_sec: number | null;
+    first_ms_avg: number | null;
+    first_ms_p90: number | null;
+    full_ms_avg: number | null;
+    calls_with_errors: number;
+    errors: Record<string, number>;
+    ai_fallback: number;
+    cost_thb_total: number | null;
+    cost_thb_avg: number | null;
+  };
+  rows: TestReportRow[];
+}

@@ -22,6 +22,7 @@ import type {
   OsmMe,
   RegisterPayload,
   RegisterResult,
+  TestReport,
 } from "./types";
 
 export class ApiError extends Error {
@@ -125,6 +126,9 @@ export const getDailyDigest = cache((date?: string) =>
     }),
   ),
 );
+
+export const getTestReport = (days = 7) =>
+  osm(() => call<TestReport>("GET", `/v1/osm/test-report?days=${days}`, { auth: true }));
 
 export const getElderDaily = (elderId: string, days = 14) =>
   osm(() =>

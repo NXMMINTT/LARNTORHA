@@ -514,12 +514,14 @@ def test_fastapi_login_dashboard_and_demo_reset(repo: DynamoRepo) -> None:
             "eld_samlee",
             "eld_kham",
         }
-        repo.put_call(call())
+        repo.put_call(call(id="c_demo").model_copy(update={"elder_id": "eld_somsri"}))
+        repo.put_call(call())  # an elder of another อสม. (eld_x): must survive the reset
         assert client.post("/v1/demo/reset").status_code == 401
-        assert repo.call_exists("c0")
+        assert repo.call_exists("c_demo")
         reset = client.post("/v1/demo/reset", headers=H)
         assert reset.status_code == 200 and reset.json() == {"ok": True}
-        assert not repo.call_exists("c0")
+        assert not repo.call_exists("c_demo")
+        assert repo.call_exists("c0")
         assert len(repo.list_elders_by_osm(OSM_ID)) == 7
         assert repo.list_guardians(DEMO_LINE_ELDER)[0].line_user_id == "Ufamily"
         assert len(client.get("/v1/osm/dashboard", headers=login(client)).json()["rows"]) == 7

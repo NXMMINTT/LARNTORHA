@@ -30,6 +30,7 @@ from app.domain.models import Elder, TranscriptTurn
 from app.repo.dynamo import DynamoRepo
 from app.repo.memory import MemoryRepo
 from app.repo.osm_accounts import load_into
+from app.repo.seed import OSM_ID as DEMO_OSM_ID
 from app.repo.seed import link_demo_line, seed
 from app.routers.common import DepsDep, client_key, require_internal
 from app.services import usage
@@ -329,7 +330,8 @@ def tts(body: TtsIn, deps: DepsDep) -> Response:
 def reset(deps: DepsDep) -> dict[str, bool]:
     if not isinstance(deps.repo, (MemoryRepo, DynamoRepo)):
         raise HTTPException(409, "reset_only_for_memory_repo")
-    deps.repo.clear()
+    # Only the demo account's data (§00.6): testers' and real sign-ups' data stay.
+    deps.repo.clear_demo(DEMO_OSM_ID)
     seed(deps.repo)
     link_demo_line(deps.repo, deps.settings.line_to_user_ids)
     load_into(deps.repo, Path(deps.settings.osm_accounts_file))

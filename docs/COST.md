@@ -1,7 +1,7 @@
 # ต้นทุนต่อผู้ใช้ — หลานโทรหา (M3)
 
 > สมมติฐานตามโจทย์: โทรวันละ 1 สาย สายละ 3 นาที (30 สาย/ผู้ใช้/เดือน) · อัตรา 33 บาท/USD
-> อัปเดต 28 พ.ย. 2026 · ตัวเลขสร้างด้วย `backend/scripts/cost_report.py` (แก้ราคาได้ที่ `backend/scripts/cost_prices.json`)
+> อัปเดต 28 พ.ย. 2026 · ตัวเลขสร้างด้วย `backend/scripts/cost_report.py` (แก้ราคาได้ที่ `backend/app/data/cost_prices.json`)
 
 ## สรุป
 

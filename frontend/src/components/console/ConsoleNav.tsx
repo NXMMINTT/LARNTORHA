@@ -2,6 +2,7 @@
 // Navigation of the อสม. console (/dashboard/*, /demo), option B chosen by the team on
 // 2026-11-21: sidebar on desktop (lg+), top bar + drawer on mobile. Only real pages are listed.
 import {
+  Gauge,
   BookOpen,
   CalendarDays,
   ClipboardList,
@@ -46,6 +47,7 @@ const PAGES: [prefix: string, title: string][] = [
   ["/dashboard/elders/", "สรุปรายวันผู้สูงอายุ"],
   ["/dashboard/elders", "ผู้สูงอายุทั้งหมด"],
   ["/dashboard/digest", "สรุปรายวันย้อนหลัง"],
+  ["/dashboard/test-report", "ผลการทดสอบ"],
   ["/dashboard/guide", "คู่มือ อสม."],
   ["/dashboard/settings", "ตั้งค่า"],
   ["/demo", "โหมดเดโม"],
@@ -61,6 +63,7 @@ const NAV_PAGES = [
   "/dashboard/tasks",
   "/dashboard/elders", // list and /dashboard/elders/[id]
   "/dashboard/digest",
+  "/dashboard/test-report",
   "/dashboard/guide",
   "/dashboard/settings",
   "/demo",
@@ -114,7 +117,10 @@ export function ConsoleNav({
     },
     {
       title: "ย้อนหลัง",
-      items: [{ label: "สรุปรายวัน", href: "/dashboard/digest", icon: CalendarDays }],
+      items: [
+        { label: "สรุปรายวัน", href: "/dashboard/digest", icon: CalendarDays },
+        { label: "ผลการทดสอบ", href: "/dashboard/test-report", icon: Gauge },
+      ],
     },
     {
       title: "เครื่องมือ",

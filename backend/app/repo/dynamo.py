@@ -157,8 +157,27 @@ class DynamoRepo:
         # Guardian/task IDs are global in MemoryRepo; §9 has no ID index for either type.
         return next((item for item in self._scan(prefix) if item["data"]["id"] == model_id), None)
 
+    def clear_demo(self, osm_id: str) -> int:
+        """Demo reset: delete one อสม. (the demo account), their elders with everything under them,
+        and the lookups that point to them. Other accounts (testers, real sign-ups) and the usage
+        counters are kept. Returns the number of items deleted."""
+        elders = {e.id for e in self.list_elders_by_osm(osm_id)}
+        mine = {f"OSM#{osm_id}", *(f"ELDER#{e}" for e in elders)}
+        n = 0
+        for item in self._scan():
+            pk = str(item["PK"])
+            if pk in mine or (
+                pk.startswith("LOOKUP#")
+                and (item.get("osm_id") == osm_id or item.get("elder_id") in elders)
+            ):
+                self.client.delete_item(
+                    TableName=self.table_name, Key=_encode(_key(pk, item["SK"]))
+                )
+                n += 1
+        return n
+
     def clear(self) -> None:
-        """Delete the whole table's contents for the non-production demo reset."""
+        """Delete the whole table's contents (tests and local dev only)."""
         for item in self._scan():
             self.client.delete_item(
                 TableName=self.table_name, Key=_encode(_key(item["PK"], item["SK"]))

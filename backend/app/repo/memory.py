@@ -17,6 +17,21 @@ class MemoryRepo:
         self.notifications: list[NotificationLog] = []
         self.usage: dict[str, dict[str, float]] = {}  # by call_id
 
+    def clear_demo(self, osm_id: str) -> int:
+        """Same contract as DynamoRepo.clear_demo: only the demo อสม. and their elders go."""
+        with self._lock:
+            elders = {e for e, x in self.elders.items() if x.osm_id == osm_id}
+            before = len(self.elders) + len(self.guardians) + len(self.calls) + len(self.tasks)
+            self.osms.pop(osm_id, None)
+            for e in elders:
+                self.elders.pop(e, None)
+            self.guardians = {k: g for k, g in self.guardians.items() if g.elder_id not in elders}
+            self.calls = {k: c for k, c in self.calls.items() if c.elder_id not in elders}
+            self.tasks = {k: t for k, t in self.tasks.items() if t.elder_id not in elders}
+            self.notifications = [n for n in self.notifications if n.elder_id not in elders]
+            after = len(self.elders) + len(self.guardians) + len(self.calls) + len(self.tasks)
+            return before - after + 1
+
     def clear(self) -> None:
         with self._lock:
             self.__init__()  # type: ignore[misc]
