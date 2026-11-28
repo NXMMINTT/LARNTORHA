@@ -9,6 +9,7 @@
 |---|---|---|---|
 | 28 พ.ย. | `b10-e748075` | `larntorha:11` | Request limit (ข้อ 1) |
 | 28 พ.ย. | `b10-e748075` (เดิม) | `larntorha:12` | เปิด Guardrail v2 (ข้อ 3) — เปลี่ยนแค่ `GuardrailId`/`GuardrailVersion` |
+| 28 พ.ย. | `b11-307c27d` | `larntorha:14` | ข้อ 4: prompt ห้ามชื่อยา/ห้ามเดา + `/call` แบบ stream (รอบแรก rollback เอง ดู "ติดปัญหา") |
 
 ## งานรอบ M2–M3 (สั่งโดยมายมิ้น 28 พ.ย.)
 | ข้อ | งาน | สถานะ |
@@ -16,7 +17,7 @@
 | 1 | Request limit (30 ครั้ง/นาที/ผู้ใช้ บน `/v1/demo/*`, สายยาวสุด 10 นาที) | ✅ เสร็จ, deploy `b10-e748075` (task `larntorha:11`) — Claude Code |
 | 2 | สแกน key ในหน้าเว็บ (bundle ฝั่ง client) | ✅ ไม่พบ key — Claude Code |
 | 3 | Bedrock Guardrail | ✅ เสร็จ, deploy task `larntorha:12` (Guardrail v2) — Kiro |
-| 4 | AgentCore streaming + prompt fix (ห้ามบอกชื่อยา, ห้ามเดาข้อมูลสุขภาพใน `summary_family`) + eval case | รอ |
+| 4 | AgentCore streaming + prompt fix (ห้ามบอกชื่อยา, ห้ามเดาข้อมูลสุขภาพใน `summary_family`) + eval case | ⏳ เว็บ deploy แล้ว `b11-307c27d` (task `larntorha:14`) · agent บน AgentCore ยังไม่ได้ deploy (ดิสก์เต็ม) |
 | 5 | Error handling (ไมค์ไม่อนุญาต / เน็ตหลุด / Bedrock หรือ ElevenLabs ล่ม → ข้อความไทย + fallback Polly หรือข้อความ ไม่ค้าง) | รอ |
 | 6 | Cost per user (log token, ตัวอักษร ElevenLabs, นาที Transcribe ต่อสาย + สรุปต้นทุน/ผู้ใช้/เดือน ที่ 1 สาย/วัน สายละ 3 นาที) | รอ |
 | 7 | S3 TTS cache (prefix `tts/`, lifecycle 30 วัน) | รอ (อนุมัติแล้ว) |
@@ -54,10 +55,40 @@
 - **เช็กหลัง deploy:** `/login` 200 · `/demo` 307 → `/login` · `/call` 307 → `/login` ✅
 - **รอมายมิ้น:** ลองเดโมสายจริงบนเว็บ 1 สาย (เคส "เจ็บหน้าอก") ดูว่าการ์ดแดงยังขึ้นปกติ
 
+### ข้อ 4 AgentCore streaming + prompt fix (28 พ.ย., Kiro)
+- **prompt fix (`prompts.py` → `2026-11-28.1`):** `summary_family` ห้ามมีชื่อยาใด ๆ (รวมยาในตาราง) ห้ามขนาดยา/จำนวนเม็ด
+  ให้เขียน "ยา" หรือ "ยาตามตาราง" · เขียนเฉพาะที่ผู้สูงอายุพูด ห้ามเดาสาเหตุ/ชื่อโรค · ไม่ได้คุยเรื่องยาห้ามเขียนว่ากินแล้ว
+- **post-validation (`analyzer.py`):** ถ้า `summary_family` มีชื่อยา (รายการยาไทยที่ใช้บ่อย + ยาในตาราง + ชื่ออังกฤษลงท้าย -ine/-pril/…),
+  ขนาดยา, คำเดา ("อาจเป็น", "เป็นโรค", "สาเหตุ"…) หรืออ้างว่ากินยาแล้วทั้งที่ `med_taken` ไม่ใช่ true → แทนด้วยข้อความกลาง
+- **คุยสด:** ชื่อยาไม่ออกจาก backend อีก (profile ที่ส่ง AgentCore มีแค่เวลา, prompt Converse มีแค่จำนวนรายการ, script ไม่พูดชื่อยา)
+- **eval case:** `yellow-asks-drug-name` (ถาม "อัมโลดิปีน กินเพิ่มเป็นสองเม็ดได้บ่") · eval นับ "สรุปลูกหลานที่ต้องแทน" และไม่ผ่านถ้าเคสชื่อยาโดนแทน
+- **streaming:**
+  - AgentCore agent: `live_turn` + `"stream": true` → SSE (`delta` … `done`) (`LarnTorHaCloud/app/LarnTorHa/agent/call_api.py`, `main.py`)
+  - backend: `POST /v1/demo/live/turn/stream` (NDJSON: `sentence` … `done`) ตัดเป็นประโยค (≥12 ตัวอักษร จบที่ ครับ/?/!)
+    กฎเดิมยังอยู่: ประโยคแรกของสายไม่ stream (ต้องบอกว่าเป็น AI) · หลังคำเร่งด่วนต้องมี 1669 เสมอ ·
+    runtime ล่มก่อนพูด → ใช้ AgentCore แบบเดิม → Converse → script · หลุดกลางทาง → เก็บที่พูดไปแล้ว
+  - frontend: `/call/turn` (route handler เช็ก DEMO_MODE + อสม. + ผู้สูงอายุที่ดูแล) · `/call` พูดทีละประโยคทันทีที่มา, พูดแทรกข้ามประโยคที่เหลือ ·
+    stream ล้มก่อนพูด → ใช้ `liveTurnAction` เดิม
+- **เทส:** backend pytest ผ่านทั้งหมด (เพิ่ม 7 เทส stream + 6 เทส family summary) · ruff · mypy ·
+  frontend tsc · eslint · vitest 65 ผ่าน (เพิ่ม `turn-stream.test.ts`) ·
+  eval 25 ชุด: recall 🔴 10/10, accuracy 96.0%, เคสชื่อยา ✓ ไม่ต้องแทน ·
+  agent stream รันในเครื่องกับ Bedrock จริง: ชิ้นแรก 2.0 วินาที ครบ 3.1 วินาที (เดิมต้องรอครบก่อนพูด)
+- **deploy:** เว็บ `b11-307c27d` → task `larntorha:14` HEALTHY · เช็ก `/login` 200, `/demo` `/call` `/call/turn` 307 → `/login` ✅ ·
+  rollback = update stack ให้ `ImageTag=b10-e748075` (task def เก่าถูก CloudFormation ลบตอนเปลี่ยน) ·
+  **agent บน AgentCore ยังไม่ deploy** — `agentcore deploy` ต้อง `npm ci` ใน `agentcore/cdk` แต่ดิสก์ C: เต็ม
+  ระหว่างนี้ backend เห็นว่า runtime ยังไม่ stream แล้วใช้คำตอบแบบเดิมทั้งก้อน → `/call` ทำงานเหมือนเดิม ไม่พัง
+
 ## ติดปัญหา
+- 28 พ.ย.: **ดิสก์ C: เต็ม** (เหลือ ~150 MB) → `npm ci` ของ `LarnTorHaCloud/agentcore/cdk` ล้ม (ENOSPC) จึง deploy agent ไม่ได้ ·
+  ที่กินที่: npm cache ~4.1 GB (`%LOCALAPPDATA%\npm-cache`), TEMP ~0.8 GB, uv cache ~0.7 GB · Kiro ลบแค่ไฟล์ที่ตัวเองสร้าง
+- 28 พ.ย.: deploy `b11-307c27d` รอบแรก ECS rollback เองที่ขั้น PRODUCTION_TRAFFIC_SHIFT:
+  InfrastructureRole ไม่มีสิทธิ์ `elasticloadbalancing:ModifyRule` บน listener rule (managed policy อนุญาตเมื่อ tag `AmazonECSManaged=true` และ rule มี tag นี้อยู่แล้ว
+  → น่าจะเป็นปัญหาชั่วคราวของ IAM/tag) · ระบบกลับไป `larntorha:12` เองไม่มี downtime · ลองซ้ำ 1 ครั้ง ผ่าน · ถ้าเกิดอีกต้องดู policy ของ role นี้ (ต้องถามมายมิ้นก่อนแก้)
+- วันนี้ deploy ครบ 3 รอบแล้ว (guardrail, b11 ล้ม, b11 ผ่าน) → งานถัดไปทำโค้ดได้ แต่ deploy พรุ่งนี้
 - `~/.aws/config` มี profile ชื่อภาษาไทยที่ encoding เพี้ยน ทำให้ boto3 อ่านไฟล์ไม่ได้ (ConfigParseError) · ตอนนี้ Kiro ใช้สำเนาที่มีแค่ `[default]` ผ่าน `AWS_CONFIG_FILE` ชั่วคราว ยังไม่ได้แก้ไฟล์จริง
 
 ## รอมายมิ้น
+- เคลียร์ที่ดิสก์ C: (เช่น `npm cache clean --force` คืน ~4 GB) แล้วให้ Kiro `agentcore deploy` agent ที่ stream ได้ (ข้อ 4)
 - ข้อ 3: ลองเดโมเคส "เจ็บหน้าอก" บนเว็บจริง 1 สาย ดูว่าการ์ดแดงยังขึ้นหลังเปิด Guardrail
 - จะให้ลบ/แก้ profile ที่ชื่อเพี้ยนใน `~/.aws/config` ไหม
 
