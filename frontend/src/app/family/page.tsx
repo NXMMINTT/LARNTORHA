@@ -1,14 +1,24 @@
 // /family — dashboard for guardians (ลูกหลาน), opened from the LINE rich menu via LIFF.
 // Family-safe view only (CLAUDE.md §0, §8): status, summary_family, medication — never 2Q/9Q,
 // risk reasons, transcript evidence, the อสม. summary or mood.
-import { Bot, Brain, CalendarClock, Mic, Phone, Pill, UserRound, Users } from "lucide-react";
+import {
+  Bot,
+  Brain,
+  CalendarClock,
+  Settings,
+  Mic,
+  Phone,
+  Pill,
+  UserRound,
+  Users,
+} from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
 
 import { STATUS_META } from "@/components/Badge";
 import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
-import { ApiError, getFamilyDashboard } from "@/lib/api";
+import { ApiError, getFamilyDashboard, getFamilyQuestion } from "@/lib/api";
 import { FAMILY_COOKIE, PLANS } from "@/lib/constants";
 import { formatThaiDate, formatThaiTime, formatThaiWeekday } from "@/lib/format";
 import type {
@@ -19,6 +29,7 @@ import type {
   FamilyLevel,
 } from "@/lib/types";
 
+import { AskQuestion } from "./AskQuestion";
 import { FamilyLiffLogin } from "./FamilyLiffLogin";
 
 export const metadata: Metadata = { title: "ข้อมูลผู้สูงอายุของครอบครัว", robots: { index: false } };
@@ -55,9 +66,14 @@ function med(d: FamilyDay): string {
 export default async function FamilyPage() {
   const liffId = process.env.LIFF_ID ?? "";
   let data: FamilyDashboard | null = null;
+  const questions: Record<string, string | null> = {};
   if ((await cookies()).has(FAMILY_COOKIE)) {
     try {
       data = await getFamilyDashboard();
+      const got = await Promise.all(
+        data.elders.map((e) => getFamilyQuestion(e.elder.id).catch(() => ({ text: null }))),
+      );
+      data.elders.forEach((e, i) => (questions[e.elder.id] = got[i].text));
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 401)) throw e;
     }
@@ -76,9 +92,26 @@ export default async function FamilyPage() {
             <Brain aria-hidden className="size-4" /> น้องหลานจำอะไรได้บ้าง (ดู / ลบ)
           </Link>
         )}
+        {data && data.elders.length > 0 && (
+          <Link
+            href={`/family/settings?elder=${encodeURIComponent(data.elders[0].elder.id)}`}
+            className="inline-flex min-h-11 w-fit items-center gap-2 rounded-full border border-line bg-white px-4 text-[16px] font-semibold text-brand-900"
+          >
+            <Settings aria-hidden className="size-4" /> ตั้งค่าน้องหลาน (ชื่อ เสียง คำเรียก ภาษาถิ่น)
+          </Link>
+        )}
         {data ? (
           data.elders.length ? (
-            data.elders.map((e) => <ElderSection key={e.elder.id} data={e} />)
+            data.elders.map((e) => (
+              <div key={e.elder.id} className="flex flex-col gap-4">
+                <ElderSection data={e} />
+                <AskQuestion
+                  elderId={e.elder.id}
+                  elderName={e.elder.name}
+                  today={questions[e.elder.id] ?? null}
+                />
+              </div>
+            ))
           ) : (
             <p className={card}>ยังไม่มีผู้สูงอายุที่เชื่อมกับ LINE นี้</p>
           )

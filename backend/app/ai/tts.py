@@ -18,6 +18,7 @@ the sentence as text and keeps listening.
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import io
 import logging
@@ -206,8 +207,15 @@ class TtsService:
             self._started.popitem(last=False)
         return now - started
 
-    def cache_key(self, text: str) -> str:
+    def voice(self, voice_id: str | None) -> TtsProvider:
+        """The provider for a preset voice id (a copy with that voice), or the default."""
         p = self.provider
+        if not voice_id or voice_id == p.voice_id or not hasattr(p, "__dataclass_fields__"):
+            return p
+        return dataclasses.replace(p, voice_id=voice_id)  # type: ignore[type-var]
+
+    def cache_key(self, text: str, provider: TtsProvider | None = None) -> str:
+        p = provider or self.provider
         raw = f"{p.name}|{p.model_id}|{p.voice_id}|{text}"
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
@@ -222,16 +230,17 @@ class TtsService:
             self._billed.popitem(last=False)
         return total
 
-    def speak(self, call_id: str, text: str) -> Speech:
+    def speak(self, call_id: str, text: str, voice_id: str | None = None) -> Speech:
         text = normalize(text)
-        mime = self.provider.mime
+        provider = self.voice(voice_id)
+        mime = provider.mime
         if not text:
             return Speech(None, mime, False, 0, "empty")
         if len(text) > MAX_SENTENCE:
             return Speech(None, mime, False, 0, "too_long")
         if self._call_age(call_id) > self.max_call_sec:
             return Speech(None, mime, False, 0, "call_too_long")
-        key = self.cache_key(text)
+        key = self.cache_key(text, provider)
         audio = self.cache.get(key)
         if audio is not None:
             self._log(call_id, 0, cached=True)
@@ -242,7 +251,7 @@ class TtsService:
             return Speech(None, mime, False, 0, "call_cap")
         started = time.monotonic()
         try:
-            audio = self.provider.synthesize(text)
+            audio = provider.synthesize(text)
         except Exception as e:  # any failure: the call goes on as text
             metrics.count("tts_fallback", provider=self.provider.name, error=type(e).__name__)
             log.warning("tts call=%s failed: %s", call_ref(call_id), e)

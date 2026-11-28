@@ -347,3 +347,19 @@ export interface FamilyMemories {
     records: FamilyMemoryRecord[];
   }[];
 }
+
+// ---------------------------------------------------------------- assistant settings (/v1/family/settings)
+
+export interface AssistantSettings {
+  assistant_name: string;
+  voice: string;
+  address_as: string | null;
+  dialect: "central" | "isan" | "northern" | "southern";
+  avoid_topics: string[];
+}
+
+export interface AssistantSettingsData {
+  settings: AssistantSettings;
+  voices: { key: string; label: string }[];
+  dialects: { key: AssistantSettings["dialect"]; label: string }[];
+}

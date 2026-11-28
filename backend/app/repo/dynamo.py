@@ -9,6 +9,7 @@ from boto3.dynamodb.types import TypeDeserializer, TypeSerializer
 from botocore.exceptions import ClientError
 from pydantic import BaseModel
 
+from app.domain.assistant_settings import AssistantSettings
 from app.domain.models import CallResult, Elder, Guardian, NineQTask, NotificationLog, Osm
 
 if TYPE_CHECKING:
@@ -450,3 +451,35 @@ class DynamoRepo:
         if not item:
             return {}
         return {k[2:]: float(v) for k, v in item.items() if k.startswith("u_")}
+
+    # The family's question of the day (one per elder per Bangkok day, kept 30 days).
+    def put_family_question(self, elder_id: str, day: str, text: str, guardian_id: str) -> bool:
+        item: Item = {
+            **_key(f"ELDER#{elder_id}", f"FAMQ#{day}"),
+            "text": text,
+            "guardian_id": guardian_id,
+            "ttl": int((datetime.now(UTC) + timedelta(days=30)).timestamp()),
+        }
+        try:
+            self.client.put_item(
+                TableName=self.table_name,
+                Item=_encode(item),
+                ConditionExpression="attribute_not_exists(PK)",
+            )
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                return False
+            raise
+        return True
+
+    def get_family_question(self, elder_id: str, day: str) -> str | None:
+        item = self._get(f"ELDER#{elder_id}", f"FAMQ#{day}")
+        return str(item["text"]) if item else None
+
+    def get_assistant_settings(self, elder_id: str) -> AssistantSettings | None:
+        item = self._get(f"ELDER#{elder_id}", "SETTINGS")
+        return AssistantSettings.model_validate(item["data"]) if item else None
+
+    def put_assistant_settings(self, elder_id: str, settings: AssistantSettings) -> None:
+        item = _model_item(f"ELDER#{elder_id}", "SETTINGS", settings)
+        self.client.put_item(TableName=self.table_name, Item=_encode(item))

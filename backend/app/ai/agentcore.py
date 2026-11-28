@@ -23,6 +23,7 @@ from typing import Any, Protocol
 import boto3
 from botocore.config import Config
 
+from app.domain.assistant_settings import AssistantSettings, profile_note
 from app.domain.models import CallResult, Elder, NineQTask, TranscriptTurn
 from app.services import usage
 
@@ -60,12 +61,16 @@ def two_q_due(elder: Elder, calls: list[CallResult], tasks: list[NineQTask], now
     return not asked or now - max(asked) >= timedelta(days=TWO_Q_EVERY_DAYS)
 
 
-def last_story(topics: list[str], memories: list[str]) -> str | None:
+def last_story(
+    topics: list[str], memories: list[str], avoid: list[str] | None = None
+) -> str | None:
     """What น้องหลาน may pick up from earlier calls: ≤ 2 remembered stories (AgentCore Memory,
     already filtered) and the topics of recent calls. ≤ 300 characters (the agent's limit)."""
     parts = []
     if memories:
         parts.append("เรื่องที่จำได้ (ใช้ได้ไม่เกิน 2 เรื่อง เมื่อเข้ากับบทสนทนา): " + "; ".join(memories))
+    if avoid:
+        parts.append("เรื่องที่ผู้สูงอายุไม่อยากคุย ห้ามพูดถึง: " + "; ".join(avoid))
     if topics:
         parts.append("เรื่องที่เคยคุย: " + ", ".join(topics))
     return " · ".join(parts)[:300] or None
@@ -77,17 +82,24 @@ def build_profile(
     calls: list[CallResult],
     tasks: list[NineQTask],
     now: datetime,
-    memories: list[str] | None = None,
+    memories: dict[str, list[str]] | None = None,
+    family_question: str | None = None,
+    settings: AssistantSettings | None = None,
 ) -> dict[str, Any]:
+    s = settings or AssistantSettings()
     return {
-        "nickname": elder.name,
+        "nickname": s.address_as or elder.name,
         "first_call": not calls,
         "consent_2q": two_q_due(elder, calls, tasks, now),
         # §00.2: น้องหลาน never says a medicine name, so only the times leave the backend.
         "medicines": [
             {"name": "ยาตามตาราง", "when": ", ".join(m.times)} for m in elder.medications
         ],
-        "last_story": last_story(topics, memories or []),
+        "last_story": last_story(
+            topics, (memories or {}).get("stories", []), (memories or {}).get("avoid", [])
+        ),
+        "family_question": family_question,
+        "family_note": profile_note(s),
         "voice": "male",
     }
 

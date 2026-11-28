@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from typing import Protocol
 
+from app.domain.assistant_settings import AssistantSettings
 from app.domain.models import CallResult, Elder, Guardian, NineQTask, NotificationLog, Osm
 
 
@@ -42,3 +43,11 @@ class Repo(Protocol):
     # Usage per call (services/usage.py)
     def add_usage(self, call_id: str, counters: Mapping[str, float]) -> None: ...
     def get_usage(self, call_id: str) -> dict[str, float]: ...
+
+    # The family's question of the day (§00.7 ElderMate): one per elder per Bangkok day
+    def put_family_question(self, elder_id: str, day: str, text: str, guardian_id: str) -> bool: ...
+    def get_family_question(self, elder_id: str, day: str) -> str | None: ...
+
+    # What the family set for the assistant (§00.7 phase 3); None = defaults
+    def get_assistant_settings(self, elder_id: str) -> AssistantSettings | None: ...
+    def put_assistant_settings(self, elder_id: str, settings: AssistantSettings) -> None: ...

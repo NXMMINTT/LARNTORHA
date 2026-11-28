@@ -4,6 +4,7 @@ Login: the LIFF ID token is verified with LINE, its `sub` (LINE userId) must bel
 guardian. The session carries only that userId; the backend finds the elders itself.
 """
 
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
@@ -11,7 +12,10 @@ from pydantic import BaseModel, Field
 
 from app.ai.memory import CHRONIC, FAMILY_HIDDEN, usable
 from app.auth import issue_family_session, verify_family_session
+from app.domain.assistant_settings import DIALECT_TH, AssistantSettings, voice_presets
+from app.domain.family_question import check_question
 from app.routers.common import DepsDep, client_ip, require_internal
+from app.services.calls import bangkok_day
 from app.services.family import family_dashboard, linked_elders
 
 router = APIRouter(prefix="/v1/family", dependencies=[Depends(require_internal)])
@@ -98,3 +102,68 @@ def delete_all_memories(
     if deps.memory is None or elder_id not in {e.id for e in linked_elders(deps.repo, user)}:
         raise HTTPException(404, "not_found")
     return {"ok": True, "deleted": deps.memory.forget_all(elder_id)}
+
+
+class QuestionIn(BaseModel):
+    elder_id: str = Field(min_length=1, max_length=64)
+    text: str = Field(min_length=1, max_length=400)
+
+
+@router.post("/question")
+def ask_question(
+    body: QuestionIn, deps: DepsDep, user: Annotated[str, Depends(current_line_user)]
+) -> dict[str, Any]:
+    """The family's question of the day (one per elder per day), asked in the next call."""
+    elder = next((e for e in linked_elders(deps.repo, user) if e.id == body.elder_id), None)
+    if elder is None:
+        raise HTTPException(404, "not_found")
+    text, why = check_question(body.text)
+    if text is None:
+        raise HTTPException(422, why)
+    guardian = next(g for g in deps.repo.list_guardians(elder.id) if g.line_user_id == user)
+    day = bangkok_day(datetime.now(UTC))
+    if not deps.repo.put_family_question(elder.id, day, text, guardian.id):
+        raise HTTPException(409, "already_asked_today")
+    return {"ok": True, "day": day, "text": text}
+
+
+@router.get("/question/{elder_id}")
+def today_question(
+    elder_id: str, deps: DepsDep, user: Annotated[str, Depends(current_line_user)]
+) -> dict[str, Any]:
+    if elder_id not in {e.id for e in linked_elders(deps.repo, user)}:
+        raise HTTPException(404, "not_found")
+    day = bangkok_day(datetime.now(UTC))
+    return {"day": day, "text": deps.repo.get_family_question(elder_id, day)}
+
+
+@router.get("/settings/{elder_id}")
+def get_settings(
+    elder_id: str, deps: DepsDep, user: Annotated[str, Depends(current_line_user)]
+) -> dict[str, Any]:
+    """§00.7: what the family set for the assistant, and the choices they have."""
+    if elder_id not in {e.id for e in linked_elders(deps.repo, user)}:
+        raise HTTPException(404, "not_found")
+    current = deps.repo.get_assistant_settings(elder_id) or AssistantSettings()
+    voices = voice_presets(deps.settings.tts_voice_presets, deps.settings.elevenlabs_voice_id)
+    return {
+        "settings": current.model_dump(),
+        "voices": [{"key": k, "label": v["label"]} for k, v in voices.items()],
+        "dialects": [{"key": k, "label": v} for k, v in DIALECT_TH.items()],
+    }
+
+
+@router.put("/settings/{elder_id}")
+def put_settings(
+    elder_id: str,
+    body: AssistantSettings,
+    deps: DepsDep,
+    user: Annotated[str, Depends(current_line_user)],
+) -> dict[str, Any]:
+    if elder_id not in {e.id for e in linked_elders(deps.repo, user)}:
+        raise HTTPException(404, "not_found")
+    voices = voice_presets(deps.settings.tts_voice_presets, deps.settings.elevenlabs_voice_id)
+    if body.voice not in voices:
+        raise HTTPException(422, "unknown_voice")
+    deps.repo.put_assistant_settings(elder_id, body)
+    return {"ok": True, "settings": body.model_dump()}

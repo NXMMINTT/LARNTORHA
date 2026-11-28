@@ -26,6 +26,7 @@ from app.ai.live_call import (
 )
 from app.ai.transcribe import presign_transcribe_url
 from app.deps import Deps
+from app.domain.assistant_settings import voice_presets
 from app.domain.models import Elder, TranscriptTurn
 from app.repo.dynamo import DynamoRepo
 from app.repo.memory import MemoryRepo
@@ -230,6 +231,8 @@ def _live_turn(
             deps.repo.list_open_tasks(elder.id),
             datetime.now(UTC),
             recall(deps, elder, body.call_id),
+            ctx.family_question,
+            deps.repo.get_assistant_settings(elder.id),
         )
         hosted = agent_turn(deps.agent_runtime, elder.id, profile, body.history)
         if hosted is not None:
@@ -280,6 +283,8 @@ def live_turn_stream(body: LiveStreamIn, deps: DepsDep) -> StreamingResponse:
             deps.repo.list_open_tasks(elder.id),
             datetime.now(UTC),
             recall(deps, elder, body.call_id),
+            ctx.family_question,
+            deps.repo.get_assistant_settings(elder.id),
         )
 
         def hosted_then_fallback() -> LiveTurn:
@@ -300,11 +305,23 @@ def live_turn_stream(body: LiveStreamIn, deps: DepsDep) -> StreamingResponse:
     )
 
 
-def recall(deps: Deps, elder: Elder, call_id: str | None) -> list[str]:
+def recall(deps: Deps, elder: Elder, call_id: str | None) -> dict[str, list[str]]:
     """≤ 2 remembered stories for the profile (fetched once per call, see ElderMemoryStore)."""
     if deps.memory is None or not elder.consents.record_conversation:
-        return []
+        return {}
     return deps.memory.recall(elder.id, call_id)
+
+
+def voice_for(deps: Deps, elder_id: str | None) -> str | None:
+    """The preset voice the family picked for this elder (None = default voice)."""
+    if not elder_id:
+        return None
+    chosen = deps.repo.get_assistant_settings(elder_id)
+    if chosen is None or chosen.voice == "default":
+        return None
+    s = deps.settings
+    preset = voice_presets(s.tts_voice_presets, s.elevenlabs_voice_id).get(chosen.voice)
+    return preset["voice_id"] if preset else None
 
 
 def done_event(turn: LiveTurn) -> dict[str, Any]:
@@ -315,13 +332,14 @@ class TtsIn(BaseModel):
     # Made up by the /call page per call; used only to count billed characters per call.
     call_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
     text: str = Field(min_length=1, max_length=600)
+    elder_id: str | None = Field(default=None, max_length=64)  # picks the family's voice
 
 
 @router.post("/tts", response_model=None)
 def tts(body: TtsIn, deps: DepsDep) -> Response:
     """One sentence of น้องหลาน as audio. 204 = say it as text (the call never waits on TTS)."""
     with usage.recording(deps.repo, body.call_id):
-        speech = deps.tts.speak(body.call_id, body.text)
+        speech = deps.tts.speak(body.call_id, body.text, voice_for(deps, body.elder_id))
     if speech.audio is None:
         return Response(status_code=204, headers={"X-TTS-Reason": speech.reason})
     return Response(

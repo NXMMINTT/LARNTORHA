@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta, timezone
 from typing import Any, Literal
 
-from app.domain.models import CallResult, CardKind, Elder
+from app.domain.models import CallAnalysis, CallResult, CardKind, Elder
 
 BKK = timezone(timedelta(hours=7))  # Asia/Bangkok has no DST
 THAI_MONTHS = [
@@ -120,6 +120,16 @@ def _med_text(call: CallResult) -> str:
     return "ไม่ได้ยืนยัน"
 
 
+def _extras(a: CallAnalysis, good: bool = True) -> list[str]:
+    """§00.7 phase 3: "วันนี้เล่าว่า…" (green only) and the answer to the family's question."""
+    out = []
+    if good and a.good_moment:
+        out.append(f"วันนี้เล่าว่า {a.good_moment}")
+    if a.family_question and a.family_answer:
+        out.append(f'ที่ฝากถาม "{a.family_question}": {a.family_answer}')
+    return out
+
+
 def family_card_data(kind: CardKind, elder: Elder, call: CallResult) -> FamilyCardData:
     a = call.analysis
     name = elder.name
@@ -143,7 +153,7 @@ def family_card_data(kind: CardKind, elder: Elder, call: CallResult) -> FamilyCa
                 ("phone", "ระยะเวลาสนทนา", f"{minutes} นาที"),
                 ("pill", "ยา", _med_text(call)),
             ],
-            section=[a.summary_family] if a else ["วันนี้คุยกันเรียบร้อยดี"],
+            section=([a.summary_family, *_extras(a)] if a else ["วันนี้คุยกันเรียบร้อยดี"]),
             ai_note=a is not None,
             notes=[("ไม่พบสัญญาณผิดปกติในสายนี้ (ไม่ได้หมายความว่าปลอดภัยแน่นอน)", "small")],
             buttons=[CardButton("รับทราบ", "postback", "ack", filled=True, icon="check")],
@@ -172,7 +182,11 @@ def family_card_data(kind: CardKind, elder: Elder, call: CallResult) -> FamilyCa
         return FamilyCardData(
             **common,
             rows=[*date_rows, ("pill", "ยา", _med_text(call))],
-            section=["วันนี้ฟังไม่ชัดจนสรุปไม่ได้"] if unclear or a is None else [a.summary_family],
+            section=(
+                ["วันนี้ฟังไม่ชัดจนสรุปไม่ได้"]
+                if unclear or a is None
+                else [a.summary_family, *_extras(a, good=False)]
+            ),
             ai_note=not unclear and a is not None,
             notes=[("มีบางเรื่องที่ควรได้รับการติดตาม อสม. ในพื้นที่ได้รับแจ้งแล้ว", "normal")],
             buttons=[

@@ -2,7 +2,9 @@
 
 import { cookies } from "next/headers";
 
-import { ApiError, familyLogin } from "@/lib/api";
+import { revalidatePath } from "next/cache";
+
+import { ApiError, askFamilyQuestion, familyLogin } from "@/lib/api";
 import { FAMILY_COOKIE } from "@/lib/constants";
 
 export type FamilyLoginResult = { ok: true } | { ok: false; error: string };
@@ -37,4 +39,31 @@ export async function familyLoginAction(idToken: string): Promise<FamilyLoginRes
     expires: new Date(result.expires_at),
   });
   return { ok: true };
+}
+
+export type AskState = { ok: boolean; message: string; text?: string } | null;
+
+/** The family's question of the day (one per elder per day, checked again by the backend). */
+export async function askQuestionAction(_prev: AskState, fd: FormData): Promise<AskState> {
+  const elderId = String(fd.get("elder_id") ?? "");
+  const text = String(fd.get("text") ?? "").trim();
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(elderId)) return { ok: false, message: "ข้อมูลไม่ถูกต้อง" };
+  if (text.length < 4) return { ok: false, message: "พิมพ์เรื่องที่อยากให้ถามอย่างน้อย 4 ตัวอักษร", text };
+  try {
+    await askFamilyQuestion(elderId, text.slice(0, 120));
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 409) {
+      return { ok: false, message: "วันนี้ฝากไปแล้ว 1 เรื่อง พรุ่งนี้ฝากใหม่ได้", text };
+    }
+    if (e instanceof ApiError && e.status === 422) {
+      const why = typeof e.detail === "string" ? e.detail : e.code;
+      return { ok: false, message: why || "ฝากเรื่องนี้ไม่ได้", text };
+    }
+    if (e instanceof ApiError && e.status === 401) {
+      return { ok: false, message: "หมดเวลาเข้าใช้ กรุณาเปิดจากเมนูใน LINE อีกครั้ง", text };
+    }
+    return { ok: false, message: "ขออภัย ระบบขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้ง", text };
+  }
+  revalidatePath("/family");
+  return { ok: true, message: "ฝากแล้ว น้องหลานจะถามในสายถัดไป" };
 }

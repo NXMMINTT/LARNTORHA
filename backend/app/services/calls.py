@@ -57,18 +57,42 @@ class CallError(Exception):
         self.status, self.code, self.detail = status, code, detail
 
 
-def _context(deps: Deps, elder: Elder) -> AnalysisContext:
+MOOD_TH = {"good": "ดี", "neutral": "ปกติ", "low": "ซึม/เหงา", "unclear": "ไม่ชัด"}
+
+
+def history_lines(calls: list[CallResult]) -> list[str]:
+    """Last 7 answered calls, one short line each, for noticing what changed (§00.7)."""
+    out = []
+    for c in calls[:7]:
+        if c.outcome != "answered" or not c.analysis:
+            continue
+        med = {True: "กินยาแล้ว", False: "ยังไม่กินยา", None: "ยาไม่ได้ยืนยัน"}[c.med_taken]
+        topics = ", ".join(c.analysis.topics) or "-"
+        mood = MOOD_TH.get(c.analysis.mood, "-")
+        out.append(f"{c.started_at.date().isoformat()}: เรื่อง {topics} · อารมณ์ {mood} · {med}")
+    return out
+
+
+def _context(deps: Deps, elder: Elder, now: datetime | None = None) -> AnalysisContext:
+    calls = deps.repo.list_calls(elder.id, 8)
     topics: list[str] = []
-    for c in deps.repo.list_calls(elder.id, 3):
+    for c in calls[:3]:
         if c.analysis:
             topics.extend(t for t in c.analysis.topics if t not in topics)
+    question = deps.repo.get_family_question(elder.id, bangkok_day(now or datetime.now(UTC)))
     return AnalysisContext(
         name=elder.name,
         age=elder.age,
         medications=[m.name for m in elder.medications],
         recent_topics=topics[:5],
         consent_2q=elder.consents.screening_2q,
+        history=history_lines(calls),
+        family_question=question,
     )
+
+
+def bangkok_day(at: datetime) -> str:
+    return (at.astimezone(UTC) + timedelta(hours=7)).date().isoformat()
 
 
 def _legacy_analysis(req: CallIn, elder: Elder) -> tuple[CallAnalysis, list[str]]:

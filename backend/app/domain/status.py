@@ -47,6 +47,14 @@ def missed_med_streak(calls_newest_first: Sequence[CallResult]) -> int:
     return n
 
 
+CHANGE_MIN_HISTORY = 3
+
+
+def enough_history(calls_newest_first: Sequence[CallResult]) -> bool:
+    earlier = [c for c in calls_newest_first[1:8] if c.outcome == "answered" and c.analysis]
+    return len(earlier) >= CHANGE_MIN_HISTORY
+
+
 def compute_status(
     calls_newest_first: Sequence[CallResult], open_tasks: Sequence[NineQTask]
 ) -> StatusResult:
@@ -73,6 +81,16 @@ def compute_status(
         reasons.append(f"ลืมยาติดกัน {streak} วัน")
     if open_tasks:
         reasons.append(NINEQ_REASON)
+    if (
+        a is not None
+        and a.change_suggests_yellow
+        and a.change_note
+        and enough_history(calls_newest_first)
+    ):
+        # §00.7 (AloneAssist): the AI only suggests "สังเกตว่า…"; this rule decides (≥ 3 earlier
+        # answered calls in the last 7, so a first or second call can never trigger it).
+        note = a.change_note if a.change_note.startswith("สังเกต") else f"สังเกตว่า{a.change_note}"
+        reasons.append(note)
     unique = list(dict.fromkeys(reasons))
     if unique:
         return StatusResult("yellow", unique, latest, resolved)

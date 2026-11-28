@@ -1,0 +1,51 @@
+"use server";
+// Save what the family sets for น้องหลาน (§00.7 phase 3). The backend validates every field and
+// checks that this LINE account is the elder's guardian.
+import { revalidatePath } from "next/cache";
+
+import { ApiError, putAssistantSettings } from "@/lib/api";
+import type { AssistantSettings } from "@/lib/types";
+
+export type SettingsState = { ok: boolean; message: string; values?: AssistantSettings } | null;
+
+const DIALECTS = ["central", "isan", "northern", "southern"] as const;
+
+export async function saveSettingsAction(
+  _prev: SettingsState,
+  fd: FormData,
+): Promise<SettingsState> {
+  const elderId = String(fd.get("elder_id") ?? "");
+  const dialect = String(fd.get("dialect") ?? "central");
+  const values: AssistantSettings = {
+    assistant_name: String(fd.get("assistant_name") ?? "").trim() || "น้องหลาน",
+    voice: String(fd.get("voice") ?? "default"),
+    address_as: String(fd.get("address_as") ?? "").trim() || null,
+    dialect: (DIALECTS as readonly string[]).includes(dialect)
+      ? (dialect as AssistantSettings["dialect"])
+      : "central",
+    avoid_topics: String(fd.get("avoid_topics") ?? "")
+      .split(/[,\n]/)
+      .map((t) => t.trim())
+      .filter(Boolean)
+      .slice(0, 3),
+  };
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(elderId)) return { ok: false, message: "ข้อมูลไม่ถูกต้อง", values };
+  try {
+    await putAssistantSettings(elderId, values);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 422) {
+      return {
+        ok: false,
+        message:
+          "บางช่องไม่ถูกต้อง: ชื่อและคำเรียกใช้ได้เฉพาะตัวอักษร 2–20 ตัว และห้ามชื่อที่ทำให้เข้าใจผิด เช่น หมอ ธนาคาร",
+        values,
+      };
+    }
+    if (e instanceof ApiError && e.status === 401) {
+      return { ok: false, message: "หมดเวลาเข้าใช้ กรุณาเปิดจากเมนูใน LINE อีกครั้ง", values };
+    }
+    return { ok: false, message: "ขออภัย บันทึกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง", values };
+  }
+  revalidatePath("/family/settings");
+  return { ok: true, message: "บันทึกแล้ว ใช้ตั้งแต่สายถัดไป", values };
+}

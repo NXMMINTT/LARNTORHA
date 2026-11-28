@@ -100,6 +100,11 @@ def _grandchild_prompt(
         )
         if self_harm:
             p += " และบอกว่าโทรคุยกับสายด่วนสุขภาพจิต 1323 ได้ตลอด 24 ชั่วโมง พูดอย่างอ่อนโยน"
+    if ctx.family_question and not urgent:
+        p += (
+            f"\nลูกหลานฝากถามเรื่องนี้: {ctx.family_question} — ถามแบบเป็นธรรมชาติ 1 ครั้ง "
+            "ระหว่างคุย (บอกได้ว่าลูกหลานฝากถาม) ถ้าเป็นเรื่องยา เงิน หรือ OTP ห้ามถาม"
+        )
     note = None if urgent else guide_note(history)
     if note:
         p += f"\nตอนนี้: {note}"

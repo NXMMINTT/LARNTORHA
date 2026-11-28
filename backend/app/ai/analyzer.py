@@ -78,6 +78,10 @@ class AnalysisContext:
     medications: list[str]
     recent_topics: list[str]
     consent_2q: bool
+    # Last 7 calls, one short line each (date, topics, mood, medicine): to notice what changed.
+    history: list[str] = field(default_factory=list)
+    # The family's question for today (already checked: no medicine, money or OTP).
+    family_question: str | None = None
 
 
 @dataclass
@@ -105,6 +109,10 @@ class AiOutput(BaseModel):
     mood: Mood
     transcript_quality: str
     self_harm: bool = False
+    good_moment: str | None = Field(default=None, max_length=150)
+    change_note: str | None = Field(default=None, max_length=150)
+    change_suggests_yellow: bool = False
+    family_answer: str | None = Field(default=None, max_length=200)
 
 
 # ---------------------------------------------------------------- helpers shared with fake.py
@@ -121,11 +129,15 @@ def render_user_text(turns: Sequence[TranscriptTurn], ctx: AnalysisContext) -> s
     meds = ", ".join(ctx.medications) or "ไม่มี"
     topics = ", ".join(ctx.recent_topics) or "ไม่มี"
     consent = "ยินยอม" if ctx.consent_2q else "ไม่ยินยอม (ต้องตอบ two_q = not_asked)"
+    history = "\n".join(f"  - {h}" for h in ctx.history[:7]) or "  - ไม่มี"
+    question = ctx.family_question or "ไม่มี"
     return (
         "บริบทของผู้สูงอายุ:\n"
         f"- ชื่อเรียก: {ctx.name}\n- อายุ: {ctx.age} ปี\n"
         f"- ยาตามตาราง: {meds}\n- เรื่องที่คุยใน 3 สายล่าสุด: {topics}\n"
-        f"- การคัดกรอง 2Q: {consent}\n\n"
+        f"- การคัดกรอง 2Q: {consent}\n"
+        f"- 7 สายก่อนหน้า (ใหม่ไปเก่า):\n{history}\n"
+        f"- เรื่องที่ลูกหลานฝากถามวันนี้: {question}\n\n"
         "<transcript>\n" + "\n".join(lines) + "\n</transcript>\n\n"
         "บันทึกผลด้วยเครื่องมือ record_call_analysis"
     )
@@ -232,6 +244,16 @@ def merge(
         family = family_template(ctx, risk)
         warnings.append("family_summary_replaced")
 
+    good = out.good_moment.strip() if out.good_moment else None
+    if good and not family_text_is_safe(good, ctx, out.med_taken):
+        good = None
+        warnings.append("good_moment_dropped")
+    answer = out.family_answer.strip() if out.family_answer and ctx.family_question else None
+    if answer and not family_text_is_safe(answer, ctx, out.med_taken):
+        answer = None
+        warnings.append("family_answer_dropped")
+    note = out.change_note.strip() if out.change_note and ctx.history else None
+
     analysis = CallAnalysis(
         summary_family=family,
         summary_osm=out.summary_osm,
@@ -247,6 +269,11 @@ def merge(
         ai_status="ok",
         rule_flags=rules.flags,
         self_harm=out.self_harm or rules.self_harm,
+        good_moment=good if risk == "green" else None,
+        change_note=note,
+        change_suggests_yellow=bool(note) and out.change_suggests_yellow,
+        family_question=ctx.family_question,
+        family_answer=answer,
         model_id=model_id,
         prompt_version=PROMPT_VERSION,
         latency_ms=latency_ms,

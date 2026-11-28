@@ -127,6 +127,8 @@ def _profile(raw: object) -> dict | None:
         "first_call": bool(raw.get("first_call")),
         "medicines": medicines or [{"name": "", "when": "ตามตาราง"}],
         "last_story": (str(raw["last_story"])[:300] if raw.get("last_story") else None),
+        "family_question": (str(raw["family_question"])[:120] if raw.get("family_question") else None),
+        "family_note": (str(raw["family_note"])[:400] if raw.get("family_note") else None),
         # Team decision 21 Nov: น้องหลาน is a boy ("ผม"/"ครับ") everywhere, whatever the caller sends.
         "voice": "male",
         "consent": {"two_q": bool(raw.get("consent_2q")), "record_audio": False},

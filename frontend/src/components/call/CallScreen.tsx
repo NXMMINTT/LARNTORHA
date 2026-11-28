@@ -151,6 +151,10 @@ export function CallScreen({
   const callTimerRef = useRef<number | undefined>(undefined);
 
   const elderName = elders.find((e) => e.id === elderId)?.name ?? "";
+  const elderIdRef = useRef(elderId); // the family's voice for this elder (read in callbacks)
+  useEffect(() => {
+    elderIdRef.current = elderId;
+  }, [elderId]);
 
   /** Audio for one sentence (object URL), or null to show it as text. Cached per call. */
   const audioFor = useCallback((text: string): Promise<string | null> => {
@@ -159,7 +163,7 @@ export function CallScreen({
     const p = fetch("/call/tts", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ call_id: callIdRef.current, text }),
+      body: JSON.stringify({ call_id: callIdRef.current, text, elder_id: elderIdRef.current }),
     })
       .then(async (r) => (r.status === 200 ? URL.createObjectURL(await r.blob()) : null))
       .catch(() => null);

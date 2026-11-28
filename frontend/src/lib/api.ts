@@ -24,6 +24,8 @@ import type {
   RegisterResult,
   TestReport,
   FamilyMemories,
+  AssistantSettings,
+  AssistantSettingsData,
 } from "./types";
 
 export class ApiError extends Error {
@@ -66,7 +68,7 @@ async function clientIp(): Promise<string | null> {
 }
 
 async function call<T>(
-  method: "GET" | "POST" | "DELETE",
+  method: "GET" | "POST" | "PUT" | "DELETE",
   path: string,
   opts: { body?: unknown; auth?: boolean | "family" } = {},
 ): Promise<T> {
@@ -228,6 +230,7 @@ export const resetDemo = () => call<{ ok: boolean }>("POST", "/v1/demo/reset", {
 export async function synthesizeSpeech(
   callId: string,
   text: string,
+  elderId?: string,
 ): Promise<{ audio: ArrayBuffer; mime: string; cached: boolean } | null> {
   const base = process.env.BACKEND_URL;
   const token = process.env.INTERNAL_API_TOKEN;
@@ -235,7 +238,7 @@ export async function synthesizeSpeech(
   const res = await fetch(`${base}/v1/demo/tts`, {
     method: "POST",
     headers: { ...(await baseHeaders(token)), "Content-Type": "application/json" },
-    body: JSON.stringify({ call_id: callId, text }),
+    body: JSON.stringify({ call_id: callId, text, elder_id: elderId }),
     cache: "no-store",
   });
   if (res.status === 204) return null;
@@ -274,6 +277,28 @@ export const familyLogin = (idToken: string) =>
 
 export const getFamilyDashboard = () =>
   call<FamilyDashboard>("GET", "/v1/family/dashboard", { auth: "family" });
+
+// The family's question of the day (§00.7 ElderMate): asked naturally in the next call.
+export const getFamilyQuestion = (elderId: string) =>
+  call<{ day: string; text: string | null }>("GET", `/v1/family/question/${seg(elderId)}`, {
+    auth: "family",
+  });
+
+export const askFamilyQuestion = (elderId: string, text: string) =>
+  call<{ ok: boolean; day: string; text: string }>("POST", "/v1/family/question", {
+    auth: "family",
+    body: { elder_id: elderId, text },
+  });
+
+// What the family sets for the assistant (§00.7): name, preset voice, address term, dialect, topics.
+export const getAssistantSettings = (elderId: string) =>
+  call<AssistantSettingsData>("GET", `/v1/family/settings/${seg(elderId)}`, { auth: "family" });
+
+export const putAssistantSettings = (elderId: string, settings: AssistantSettings) =>
+  call<{ ok: boolean }>("PUT", `/v1/family/settings/${seg(elderId)}`, {
+    auth: "family",
+    body: settings,
+  });
 
 // What น้องหลาน remembers (AgentCore Memory), §00.2: families see, and delete, it.
 export const getFamilyMemories = () =>

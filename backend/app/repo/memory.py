@@ -3,6 +3,7 @@
 import threading
 from collections.abc import Mapping
 
+from app.domain.assistant_settings import AssistantSettings
 from app.domain.models import CallResult, Elder, Guardian, NineQTask, NotificationLog, Osm
 
 
@@ -16,6 +17,8 @@ class MemoryRepo:
         self.tasks: dict[str, NineQTask] = {}
         self.notifications: list[NotificationLog] = []
         self.usage: dict[str, dict[str, float]] = {}  # by call_id
+        self.family_questions: dict[tuple[str, str], str] = {}  # (elder_id, day) -> text
+        self.assistant_settings: dict[str, AssistantSettings] = {}
 
     def clear_demo(self, osm_id: str) -> int:
         """Same contract as DynamoRepo.clear_demo: only the demo อสม. and their elders go."""
@@ -29,6 +32,11 @@ class MemoryRepo:
             self.calls = {k: c for k, c in self.calls.items() if c.elder_id not in elders}
             self.tasks = {k: t for k, t in self.tasks.items() if t.elder_id not in elders}
             self.notifications = [n for n in self.notifications if n.elder_id not in elders]
+            self.family_questions = {
+                k: v for k, v in self.family_questions.items() if k[0] not in elders
+            }
+            for e in elders:
+                self.assistant_settings.pop(e, None)
             after = len(self.elders) + len(self.guardians) + len(self.calls) + len(self.tasks)
             return before - after + 1
 
@@ -156,3 +164,23 @@ class MemoryRepo:
 
     def get_usage(self, call_id: str) -> dict[str, float]:
         return dict(self.usage.get(call_id, {}))
+
+    # The family's question of the day: put returns False when that day already has one
+    def put_family_question(self, elder_id: str, day: str, text: str, guardian_id: str) -> bool:
+        with self._lock:
+            key = (elder_id, day)
+            if key in self.family_questions:
+                return False
+            self.family_questions[key] = text
+            return True
+
+    def get_family_question(self, elder_id: str, day: str) -> str | None:
+        return self.family_questions.get((elder_id, day))
+
+    def get_assistant_settings(self, elder_id: str) -> AssistantSettings | None:
+        s = self.assistant_settings.get(elder_id)
+        return s.model_copy(deep=True) if s else None
+
+    def put_assistant_settings(self, elder_id: str, settings: AssistantSettings) -> None:
+        with self._lock:
+            self.assistant_settings[elder_id] = settings.model_copy(deep=True)

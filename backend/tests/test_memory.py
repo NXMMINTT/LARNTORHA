@@ -23,7 +23,7 @@ class StubMemory:
         self.calls: list[str] = []
 
     def add_record(self, elder: str, kind: str, rid: str, text: str, days_ago: int = 0) -> None:
-        self.records.setdefault(f"/elders/{elder}/{kind}", []).append(
+        self.records.setdefault(f"/elders/{elder}/{kind}/", []).append(
             {
                 "memoryRecordId": rid,
                 "content": {"text": text},
@@ -105,7 +105,7 @@ def test_recall_is_fetched_once_per_call_and_never_raises() -> None:
     stub = StubMemory()
     stub.add_record("eld_a", "facts", "r1", "ปลูกผักบุ้งหลังบ้าน")
     store = ElderMemoryStore(stub, MEM)
-    assert store.recall("eld_a", "call_1") == ["ปลูกผักบุ้งหลังบ้าน"]
+    assert store.recall("eld_a", "call_1") == {"stories": ["ปลูกผักบุ้งหลังบ้าน"], "avoid": []}
     before = stub.calls.count("list")
     store.recall("eld_a", "call_1")
     assert stub.calls.count("list") == before  # cached for this call
@@ -114,7 +114,7 @@ def test_recall_is_fetched_once_per_call_and_never_raises() -> None:
         def list_memory_records(self, **kw: Any) -> Any:
             raise RuntimeError("down")
 
-    assert ElderMemoryStore(Broken(), MEM).recall("eld_a", "call_2") == []
+    assert ElderMemoryStore(Broken(), MEM).recall("eld_a", "call_2") == {"stories": [], "avoid": []}
 
 
 def test_delete_only_this_elders_records_and_forget_all() -> None:
@@ -143,7 +143,7 @@ def test_family_sees_and_deletes_memories_but_never_2q(fam: dict[str, Any]) -> N
     assert c.delete("/v1/family/memories/eld_somsri/x1", headers=auth).status_code == 404
     assert c.delete("/v1/family/memories/eld_samlee/s1", headers=auth).status_code == 200
     r = c.delete("/v1/family/memories/eld_samlee", headers=auth)
-    assert r.status_code == 200 and stub.records["/elders/eld_samlee/facts"] == []
+    assert r.status_code == 200 and stub.records["/elders/eld_samlee/facts/"] == []
 
 
 def test_call_pipeline_writes_memory_only_with_consent(fam: dict[str, Any]) -> None:  # noqa: F811
@@ -158,3 +158,51 @@ def test_call_pipeline_writes_memory_only_with_consent(fam: dict[str, Any]) -> N
     }
     assert fam["client"].post("/v1/demo/calls", json=body, headers=H).status_code == 200
     assert any(a == "eld_somsri" for a, _ in stub.events)
+
+
+def test_preference_json_avoid_topics_and_english_health_words() -> None:
+    stub = StubMemory()
+    stub.add_record(
+        "eld_a",
+        "preferences",
+        "p1",
+        '{"context":"เรื่องเงิน","preference":"ไม่ชอบให้ใครพูดเรื่องเงิน","categories":["การเงิน"]}',
+    )
+    stub.add_record("eld_a", "preferences", "p2", '{"context":"อาหาร","preference":"ชอบแกงส้มผักบุ้ง"}')
+    stub.add_record("eld_a", "facts", "f1", "The user has right knee pain")
+    stub.add_record("eld_a", "facts", "f2", "The user has high blood pressure")
+    stub.add_record("eld_a", "facts", "f3", "The user has a cat named Som")
+    got = ElderMemoryStore(stub, MEM).recall("eld_a")
+    assert got["avoid"] == ["ไม่ชอบให้ใครพูดเรื่องเงิน"]
+    # facts first, at most one health story, never a chronic illness, never the money topic
+    assert got["stories"] == ["The user has right knee pain", "The user has a cat named Som"]
+
+
+def test_english_records_are_shown_in_thai_and_translated_once() -> None:
+    stub = StubMemory()
+    stub.add_record("eld_a", "facts", "f1", "The user has a cat named Som")
+    stub.add_record("eld_a", "facts", "f2", "ปลูกผักบุ้ง")
+    seen: list[list[str]] = []
+
+    def translate(texts: list[str]) -> list[str]:
+        seen.append(texts)
+        return ["ผู้สูงอายุมีแมวชื่อส้ม" for _ in texts]
+
+    store = ElderMemoryStore(stub, MEM, translate=translate)
+    assert sorted(r.text for r in store.records("eld_a")) == ["ปลูกผักบุ้ง", "ผู้สูงอายุมีแมวชื่อส้ม"]
+    store.records("eld_a")
+    assert seen == [["The user has a cat named Som"]]  # Thai text is not sent; cached after once
+
+    def broken(texts: list[str]) -> list[str]:
+        raise RuntimeError("down")
+
+    keep = ElderMemoryStore(stub, MEM, translate=broken).records("eld_a")
+    assert "The user has a cat named Som" in [r.text for r in keep]  # original on failure
+
+
+def test_a_fact_about_not_wanting_money_talk_is_never_a_story() -> None:
+    recs = [
+        MemoryRecord("1", "ผู้สูงอายุไม่ต้องการให้ใครพูดเรื่องเงินทองกับท่าน", "facts", "2026-11-29"),
+        MemoryRecord("2", "ผู้สูงอายุมีแมวชื่อส้ม", "facts", "2026-11-28"),
+    ]
+    assert pick_for_call(recs) == ["ผู้สูงอายุมีแมวชื่อส้ม"]

@@ -15,6 +15,7 @@ export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => null)) as {
     call_id?: unknown;
     text?: unknown;
+    elder_id?: unknown;
   } | null;
   const callId = typeof body?.call_id === "string" ? body.call_id : "";
   const text = typeof body?.text === "string" ? body.text.trim() : "";
@@ -22,7 +23,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "bad_request" }, { status: 422 });
   }
   try {
-    const speech = await synthesizeSpeech(callId, text);
+    const elderId =
+      typeof body?.elder_id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(body.elder_id)
+        ? body.elder_id
+        : undefined;
+    const speech = await synthesizeSpeech(callId, text, elderId);
     if (!speech) return new NextResponse(null, { status: 204 });
     return new NextResponse(speech.audio, {
       status: 200,

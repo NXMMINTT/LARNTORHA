@@ -131,6 +131,10 @@ def get_elder_profile() -> str:
         f"เวลากินยาวันนี้: {', '.join(sorted({m['when'] for m in elder['medicines']}))}",
         f"เรื่องที่คุยครั้งก่อน: {elder.get('last_story') or 'ยังไม่มี'}",
     ]
+    if elder.get("family_note"):
+        lines.append(f"ครอบครัวตั้งค่า: {elder['family_note']}")
+    if elder.get("family_question"):
+        lines.append(f"ลูกหลานฝากถามวันนี้: {elder['family_question']}")
     if two_q_due():
         lines.append(f"{SCREENING} วันนี้: ถึงกำหนด ถามตามถ้อยคำนี้ทีละข้อ")
         lines += [f"  ข้อ {i}: {q}" for i, q in enumerate(TWO_Q, 1)]

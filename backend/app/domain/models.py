@@ -92,6 +92,15 @@ class CallAnalysis(BaseModel):
     ai_status: Literal["ok", "fallback"] = "ok"
     rule_flags: list[str] = Field(default_factory=list)
     self_harm: bool = False  # card uses the 1323 variant without transcript wording (§8)
+    # §00.7 phase 3 (AloneAssist): one good thing from today for the green card ("วันนี้เล่าว่า…")
+    good_moment: str | None = Field(default=None, max_length=150)
+    # §00.7 phase 3 (AloneAssist): what changed compared with the last 7 calls, for the อสม. only.
+    # The AI only suggests; status.py decides whether it makes the elder yellow.
+    change_note: str | None = Field(default=None, max_length=150)
+    change_suggests_yellow: bool = False
+    # §00.7 phase 3 (ElderMate): the family's question of the day and the elder's answer.
+    family_question: str | None = Field(default=None, max_length=120)
+    family_answer: str | None = Field(default=None, max_length=200)
     model_id: str | None = None
     prompt_version: str = ""
     latency_ms: int = 0

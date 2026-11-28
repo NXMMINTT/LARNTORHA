@@ -35,9 +35,11 @@ BANNED = ("2Q", "9Q", "ซึมเศร้า", "คะแนน")
 class CountingAnalyzer(FakeAnalyzer):
     def __init__(self) -> None:
         self.calls = 0
+        self.contexts: list[Any] = []
 
     def analyze(self, turns: Any, ctx: Any) -> Any:
         self.calls += 1
+        self.contexts.append(ctx)
         return super().analyze(turns, ctx)
 
 

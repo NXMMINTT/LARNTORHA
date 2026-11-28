@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     agentcore_runtime_arn: str = ""
     # AgentCore Memory (ElderMemory) for per-elder memory, §00.10. Empty = no long-term memory.
     elder_memory_id: str = ""
+    # Ready-made voices families may pick (never a cloned real voice), JSON
+    # {"key": {"label": "…", "voice_id": "…"}}. ELEVENLABS_VOICE_ID is always the "default".
+    tts_voice_presets: str = ""
     retain_transcript_days: int = 0
 
     # น้องหลาน's voice (CLAUDE.md §00.1). fake = silent audio for dev/tests, no network.

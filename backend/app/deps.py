@@ -7,7 +7,7 @@ from app.ai.agentcore import AgentRuntime, make_runtime
 from app.ai.analyzer import Analyzer, BedrockAnalyzer
 from app.ai.bedrock_client import BedrockSettings, ConverseClient, make_client
 from app.ai.fake import FakeAnalyzer
-from app.ai.memory import ElderMemoryStore, make_memory
+from app.ai.memory import ElderMemoryStore, make_memory, make_translator
 from app.ai.tts import TtsService, make_tts
 from app.auth import RateLimiter
 from app.config import Settings
@@ -90,5 +90,17 @@ def build_deps(s: Settings) -> Deps:
             max_call_sec=s.max_call_sec,
         ),
         demo_limiter=RateLimiter(s.demo_requests_per_min, 60),
-        memory=make_memory(s.elder_memory_id, s.aws_region) if s.elder_memory_id else None,
+        memory=(
+            make_memory(
+                s.elder_memory_id,
+                s.aws_region,
+                make_translator(
+                    make_client(s.bedrock_region, s.bedrock_timeout_sec), s.bedrock_model_id
+                )
+                if s.ai_provider == "bedrock" and s.bedrock_model_id
+                else None,
+            )
+            if s.elder_memory_id
+            else None
+        ),
     )
