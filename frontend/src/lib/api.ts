@@ -23,6 +23,7 @@ import type {
   RegisterPayload,
   RegisterResult,
   TestReport,
+  FamilyMemories,
 } from "./types";
 
 export class ApiError extends Error {
@@ -65,7 +66,7 @@ async function clientIp(): Promise<string | null> {
 }
 
 async function call<T>(
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "DELETE",
   path: string,
   opts: { body?: unknown; auth?: boolean | "family" } = {},
 ): Promise<T> {
@@ -273,3 +274,17 @@ export const familyLogin = (idToken: string) =>
 
 export const getFamilyDashboard = () =>
   call<FamilyDashboard>("GET", "/v1/family/dashboard", { auth: "family" });
+
+// What น้องหลาน remembers (AgentCore Memory), §00.2: families see, and delete, it.
+export const getFamilyMemories = () =>
+  call<FamilyMemories>("GET", "/v1/family/memories", { auth: "family" });
+
+export const deleteFamilyMemory = (elderId: string, recordId: string) =>
+  call<{ ok: boolean }>("DELETE", `/v1/family/memories/${seg(elderId)}/${seg(recordId)}`, {
+    auth: "family",
+  });
+
+export const deleteAllFamilyMemories = (elderId: string) =>
+  call<{ ok: boolean; deleted: number }>("DELETE", `/v1/family/memories/${seg(elderId)}`, {
+    auth: "family",
+  });

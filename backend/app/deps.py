@@ -7,6 +7,7 @@ from app.ai.agentcore import AgentRuntime, make_runtime
 from app.ai.analyzer import Analyzer, BedrockAnalyzer
 from app.ai.bedrock_client import BedrockSettings, ConverseClient, make_client
 from app.ai.fake import FakeAnalyzer
+from app.ai.memory import ElderMemoryStore, make_memory
 from app.ai.tts import TtsService, make_tts
 from app.auth import RateLimiter
 from app.config import Settings
@@ -30,6 +31,8 @@ class Deps:
     agent_runtime: AgentRuntime | None = None
     # น้องหลาน's voice for /call (fake by default: no network, no credits).
     tts: TtsService = field(default_factory=lambda: make_tts("fake"))
+    # Per-elder memory on AgentCore Memory (None = off: no events written, nothing recalled).
+    memory: ElderMemoryStore | None = None
     login_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(5, 15 * 60))
     register_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(10, 60 * 60))
     demo_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(30, 60))
@@ -87,4 +90,5 @@ def build_deps(s: Settings) -> Deps:
             max_call_sec=s.max_call_sec,
         ),
         demo_limiter=RateLimiter(s.demo_requests_per_min, 60),
+        memory=make_memory(s.elder_memory_id, s.aws_region) if s.elder_memory_id else None,
     )

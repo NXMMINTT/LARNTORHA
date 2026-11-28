@@ -23,11 +23,13 @@ Parameters:
   ElevenLabsVoiceId: { Type: String, Default: "", Description: "Premade voice from the ElevenLabs library (no cloning)" }
   ElevenLabsModelId: { Type: String, Default: eleven_v4_turbo }
   TtsCacheBucket: { Type: String, Default: "", Description: "S3 bucket for spoken sentences (empty = in-memory cache)" }
+  ElderMemoryId: { Type: String, Default: "", Description: "AgentCore Memory id (ElderMemory) for per-elder memory (empty = off)" }
 
 Conditions:
   HasLine: !Not [!Equals [!Ref LineSecretArn, ""]]
   HasElevenLabs: !Not [!Equals [!Ref ElevenLabsSecretArn, ""]]
   HasTtsCache: !Not [!Equals [!Ref TtsCacheBucket, ""]]
+  HasMemory: !Not [!Equals [!Ref ElderMemoryId, ""]]
   HasAppBaseUrl: !Not [!Equals [!Ref AppBaseUrl, ""]]
   HasRuntime: !Not [!Equals [!Ref AgentRuntimeArn, ""]]
   HasGuardrail: !Not [!Equals [!Ref GuardrailId, ""]]
@@ -158,6 +160,20 @@ Resources:
                   Resource: [!Ref AgentRuntimeArn, !Sub "${AgentRuntimeArn}/*"]
                 - !Ref AWS::NoValue
               - !If
+                - HasMemory
+                - Sid: ElderMemoryOnly
+                  Effect: Allow
+                  Action:
+                    - bedrock-agentcore:CreateEvent
+                    - bedrock-agentcore:ListEvents
+                    - bedrock-agentcore:DeleteEvent
+                    - bedrock-agentcore:ListSessions
+                    - bedrock-agentcore:ListMemoryRecords
+                    - bedrock-agentcore:RetrieveMemoryRecords
+                    - bedrock-agentcore:DeleteMemoryRecord
+                  Resource: !Sub "arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:memory/${ElderMemoryId}"
+                - !Ref AWS::NoValue
+              - !If
                 - HasTtsCache
                 - Sid: TtsCacheObjects
                   Effect: Allow
@@ -247,6 +263,7 @@ Resources:
             - { Name: BEDROCK_GUARDRAIL_ID, Value: !Ref GuardrailId }
             - { Name: BEDROCK_GUARDRAIL_VERSION, Value: !Ref GuardrailVersion }
             - { Name: AGENTCORE_RUNTIME_ARN, Value: !Ref AgentRuntimeArn }
+            - { Name: ELDER_MEMORY_ID, Value: !Ref ElderMemoryId }
             - { Name: APP_BASE_URL, Value: !Ref AppBaseUrl }
             # Card images are served by this backend; Main forwards /static/cards/* (next.config.ts).
             - Name: CARD_IMAGE_BASE_URL

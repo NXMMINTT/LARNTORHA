@@ -10,6 +10,7 @@
 | 28 พ.ย. | `b10-e748075` | `larntorha:11` | Request limit (ข้อ 1) |
 | 28 พ.ย. | `b10-e748075` (เดิม) | `larntorha:12` | เปิด Guardrail v2 (ข้อ 3) — เปลี่ยนแค่ `GuardrailId`/`GuardrailVersion` |
 | 28 พ.ย. | `b11-307c27d` | `larntorha:14` | ข้อ 4: prompt ห้ามชื่อยา/ห้ามเดา + `/call` แบบ stream (รอบแรก rollback เอง ดู "ติดปัญหา") |
+| 28 พ.ย. ค่ำ | `b13-5a194e6` | `larntorha:16` | รอบ 5/5 ของวัน: `ENV=production` (template เปลี่ยน), A8 หน้าผลทดสอบ + CSV, รีเซ็ตเฉพาะเดโม, การ์ดหน้าแรกไม่ใช้ GitHub · rollback = `ImageTag=b12-cd9cf02` + template ก่อนหน้า (`ENV: development`) |
 | 28 พ.ย. ค่ำ | `b12-cd9cf02` | `larntorha:15` | A6 รวม: error handling, แก้อ่าน stream, A1 เพื่อนคุย/ยา, A2 ตัวนับต้นทุน, A3 TTS cache (`TtsCacheBucket`), A5 log ราย request · agent บน AgentCore deploy ก่อน (caching + guide + usage) · rollback = `ImageTag=b11-307c27d` + `TtsCacheBucket` ว่าง |
 
 ## งานรอบ M2–M3 รอบแรก (สั่งโดยมายมิ้น 28 พ.ย.)
@@ -31,8 +32,9 @@
 | A5 | CloudWatch log ราย request ของ Next.js | ✅ `frontend/request-log.cjs` · รอ deploy (A6) |
 | A6 | Deploy รวม + วัด latency | ✅ `b12-cd9cf02` / `larntorha:15` · ประโยคแรก 0.8 วิ ครบรอบ 1.4–2.0 วิ (runtime ที่ deploy) · **วัดผ่านหน้าเว็บจริงต้องล็อกอิน → รอมายมิ้น** |
 | A7 | `docs/M2-CHECKLIST.md` | ✅ 10 ข้อ: ✅ 7 · ⏳ 3 (ลองบนเว็บจริง, mentor, ทดสอบผู้ใช้ 3 คน) · หน้าแรกเลิกดึงรูปจาก GitHub |
-| A8 | เครื่องมือวันทดสอบผู้ใช้จริง (บัญชีผู้ทดสอบ, หน้าสรุปผลทดสอบ, CSV) | ⏳ โค้ดเสร็จ (`scripts/create_testers.py`, `/dashboard/test-report` + CSV, รีเซ็ตเฉพาะเดโม) · รอ deploy แล้วจึงสร้างบัญชี |
-| B | เฟสตาม §00.3/§00.7: ความจำ → ไอเดียต่างประเทศ 8 ข้อ → mascot + ตอบสุขภาพ (KB) → barge-in VAD → ภาษาถิ่น 4 ภาค → โทรมือถือจริง | รอ |
+| A8 | เครื่องมือวันทดสอบผู้ใช้จริง (บัญชีผู้ทดสอบ, หน้าสรุปผลทดสอบ, CSV) | ✅ deploy `larntorha:16` · บัญชีผู้ทดสอบ 5 บัญชีสร้างแล้ว (รหัสใน Secrets Manager `larntorha/testers`) |
+| B1 | ความจำรายคน (AgentCore Memory long-term §00.10) | ⏳ strategy เปิดแล้ว (deploy agent stack) · backend/หน้า `/family/memories` เสร็จ + เทส · **รอ deploy (พรุ่งนี้, วันนี้ครบ 5 รอบ)** |
+| B2–B6 | ไอเดียต่างประเทศ 8 ข้อ → mascot + ตอบสุขภาพ (KB) → barge-in VAD → ภาษาถิ่น 4 ภาค → โทรมือถือจริง | รอ |
 | C | README + Mermaid, MVP-PACK, DEMO-SCRIPT, ตรวจความปลอดภัยรอบสุดท้าย | รอ |
 
 ## งานที่อนุมัติแล้ว (สร้าง/แก้ resource AWS ได้โดยไม่ต้องถามซ้ำ)
@@ -87,6 +89,19 @@
   rollback = update stack ให้ `ImageTag=b10-e748075` (task def เก่าถูก CloudFormation ลบตอนเปลี่ยน) ·
   **agent บน AgentCore ยังไม่ deploy** — `agentcore deploy` ต้อง `npm ci` ใน `agentcore/cdk` แต่ดิสก์ C: เต็ม
   ระหว่างนี้ backend เห็นว่า runtime ยังไม่ stream แล้วใช้คำตอบแบบเดิมทั้งก้อน → `/call` ทำงานเหมือนเดิม ไม่พัง
+
+### B1 ความจำรายคน — AgentCore Memory long-term (28 พ.ย. ค่ำ, Claude Code)
+- **memory:** `ElderMemory` เพิ่ม strategy `ElderFacts` (SEMANTIC → `/elders/{actorId}/facts`) + `ElderPreferences` (USER_PREFERENCE → `/elders/{actorId}/preferences`) ·
+  `agentcore deploy --diff` = แก้ในที่ (`[~]`, event เดิมไม่หาย) · ทั้งสอง ACTIVE · CLI ไม่รองรับ custom strategy → กรองฝั่ง server แทน
+- **backend `app/ai/memory.py`:** หลังวางสาย (ใน `process_call`, เฉพาะ consent ข้อ 1) เขียนบทสนทนาเป็น event `actorId=elder_id`, `sessionId=call_id` ·
+  ก่อนเขียนตัดคำถาม 2Q + คำตอบ, ปิดตัวเลขยาว (บัญชี/บัตร/เบอร์) และที่อยู่ละเอียด, ไม่เก็บประโยคที่สั่ง AI (กัน memory poisoning) ·
+  ก่อนสาย: ดึง ≤ 2 เรื่อง (ใหม่สุด, เรื่องสุขภาพไม่เกิน 1, ไม่เอาโรคประจำตัวเป็นเรื่องชวนคุย, กรองคำต้องห้ามซ้ำ) ใส่ `last_story` ของโปรไฟล์ · cache ต่อสาย 15 นาที (ไม่เพิ่ม latency ทุกรอบ) · memory ล่มสายยังคุยต่อได้
+- **ลูกหลาน:** `GET /v1/family/memories`, `DELETE /v1/family/memories/{elder}/{record}`, `DELETE /v1/family/memories/{elder}` (ลบ record + event ทั้งหมด) · หน้า `/family/memories` (ลิงก์จาก `/family`) ·
+  เรื่องเกี่ยวกับ 2Q/ซึมเศร้า/คะแนนไม่แสดงให้ลูกหลานเห็น แต่ "ลบทั้งหมด" ลบให้ด้วย · `forget_all` ใช้ตอนถอน consent ได้
+- **agent prompt:** หยิบเรื่องที่จำได้ ≤ 2 เรื่องเมื่อเข้ากับบทสนทนา, ไม่ถามโรคประจำตัวซ้ำทุกวัน, ไม่พูดเรื่องที่จำได้ให้คนอื่นที่รับสายฟัง
+- **infra:** `app.yaml` พารามิเตอร์ `ElderMemoryId` → env `ELDER_MEMORY_ID` + IAM เฉพาะ memory นี้ (CreateEvent/List/Retrieve/Delete…) · ว่าง = ปิด
+- **เทส:** `tests/test_memory.py` 9 เทส (กรอง 2Q/ตัวเลข/ที่อยู่/คำสั่ง, session = call_id, เลือก ≤ 2, cache, ลบได้เฉพาะของคนนั้น, forget_all, หน้าครอบครัวไม่เห็น 2Q, เขียนเฉพาะมี consent) ทั้ง memory และ DynamoDB
+- **ยังต้องทำหลัง deploy:** สายที่ 1 → รอ strategy ดึงความจำ (ใช้เวลาเบื้องหลัง) → สายที่ 2 ต้องถามต่อจากสายแรกได้ถูกเรื่อง (เกณฑ์ "เสร็จเมื่อ" §00.7) · ตรวจคุณภาพการดึงภาษาไทย
 
 ### เฟส 0: ENV=production (28 พ.ย. ค่ำ, Claude Code)
 - §00.6 ต้องการ `ENV=production` แต่ config เดิมห้าม `DEMO_MODE`/`SEED_DEMO` ใน production → แก้ตาม §6.5 (ผู้ใช้ตัดสินใจ 28 พ.ย.):

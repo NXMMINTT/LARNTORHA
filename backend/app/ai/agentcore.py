@@ -60,8 +60,24 @@ def two_q_due(elder: Elder, calls: list[CallResult], tasks: list[NineQTask], now
     return not asked or now - max(asked) >= timedelta(days=TWO_Q_EVERY_DAYS)
 
 
+def last_story(topics: list[str], memories: list[str]) -> str | None:
+    """What น้องหลาน may pick up from earlier calls: ≤ 2 remembered stories (AgentCore Memory,
+    already filtered) and the topics of recent calls. ≤ 300 characters (the agent's limit)."""
+    parts = []
+    if memories:
+        parts.append("เรื่องที่จำได้ (ใช้ได้ไม่เกิน 2 เรื่อง เมื่อเข้ากับบทสนทนา): " + "; ".join(memories))
+    if topics:
+        parts.append("เรื่องที่เคยคุย: " + ", ".join(topics))
+    return " · ".join(parts)[:300] or None
+
+
 def build_profile(
-    elder: Elder, topics: list[str], calls: list[CallResult], tasks: list[NineQTask], now: datetime
+    elder: Elder,
+    topics: list[str],
+    calls: list[CallResult],
+    tasks: list[NineQTask],
+    now: datetime,
+    memories: list[str] | None = None,
 ) -> dict[str, Any]:
     return {
         "nickname": elder.name,
@@ -71,7 +87,7 @@ def build_profile(
         "medicines": [
             {"name": "ยาตามตาราง", "when": ", ".join(m.times)} for m in elder.medications
         ],
-        "last_story": ("เรื่องที่เคยคุย: " + ", ".join(topics)) if topics else None,
+        "last_story": last_story(topics, memories or []),
         "voice": "male",
     }
 

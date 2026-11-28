@@ -22,7 +22,24 @@
     {
       "name": "ElderMemory",
       "eventExpiryDuration": 30,
-      "strategies": []
+      "strategies": [
+        {
+          "type": "SEMANTIC",
+          "name": "ElderFacts",
+          "description": "Facts each elder tells (health topics, food, sleep, places, family and pets). One namespace per elder.",
+          "namespaceTemplates": [
+            "/elders/{actorId}/facts"
+          ]
+        },
+        {
+          "type": "USER_PREFERENCE",
+          "name": "ElderPreferences",
+          "description": "What each elder likes to talk about and topics to avoid.",
+          "namespaceTemplates": [
+            "/elders/{actorId}/preferences"
+          ]
+        }
+      ]
     }
   ],
   "knowledgeBases": [],

@@ -160,6 +160,14 @@ def process_call(deps: Deps, req: CallIn, now: datetime | None = None) -> dict[s
     if not repo.put_call_if_absent(call):
         return {"ok": True, "duplicate": True}
 
+    # 4b. per-elder memory (§00.10): the chat as events of this call, only with consent (1).
+    # Never blocks the call: the LINE card matters more than the memory.
+    if deps.memory is not None and turns and elder.consents.record_conversation:
+        try:
+            deps.memory.record_call(elder.id, call.id, turns)
+        except Exception as e:
+            log.warning("memory not written call=%s: %s", call.id, type(e).__name__)
+
     # 5. 2Q positive → one open 9Q task
     if analysis and analysis.two_q == "positive" and not repo.list_open_tasks(elder.id):
         repo.put_task(

@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     bedrock_timeout_sec: float = 20.0
     # /demo live call: น้องหลาน on Amazon Bedrock AgentCore Runtime (empty = Converse in-process).
     agentcore_runtime_arn: str = ""
+    # AgentCore Memory (ElderMemory) for per-elder memory, §00.10. Empty = no long-term memory.
+    elder_memory_id: str = ""
     retain_transcript_days: int = 0
 
     # น้องหลาน's voice (CLAUDE.md §00.1). fake = silent audio for dev/tests, no network.

@@ -1,8 +1,9 @@
 // /family — dashboard for guardians (ลูกหลาน), opened from the LINE rich menu via LIFF.
 // Family-safe view only (CLAUDE.md §0, §8): status, summary_family, medication — never 2Q/9Q,
 // risk reasons, transcript evidence, the อสม. summary or mood.
-import { Bot, CalendarClock, Mic, Phone, Pill, UserRound, Users } from "lucide-react";
+import { Bot, Brain, CalendarClock, Mic, Phone, Pill, UserRound, Users } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { cookies } from "next/headers";
 
 import { STATUS_META } from "@/components/Badge";
@@ -67,6 +68,14 @@ export default async function FamilyPage() {
       <SiteHeader />
       <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 py-6">
         <h1 className="text-2xl font-bold text-brand-900">ข้อมูลผู้สูงอายุของครอบครัว</h1>
+        {data && data.elders.length > 0 && (
+          <Link
+            href="/family/memories"
+            className="inline-flex min-h-11 w-fit items-center gap-2 rounded-full border border-line bg-white px-4 text-[16px] font-semibold text-brand-900"
+          >
+            <Brain aria-hidden className="size-4" /> น้องหลานจำอะไรได้บ้าง (ดู / ลบ)
+          </Link>
+        )}
         {data ? (
           data.elders.length ? (
             data.elders.map((e) => <ElderSection key={e.elder.id} data={e} />)

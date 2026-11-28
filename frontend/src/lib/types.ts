@@ -327,3 +327,23 @@ export interface TestReport {
   };
   rows: TestReportRow[];
 }
+
+// ---------------------------------------------------------------- family memories (/v1/family/memories)
+
+export interface FamilyMemoryRecord {
+  id: string;
+  text: string;
+  kind: "facts" | "preferences";
+  created_at: string | null;
+  used_in_calls: boolean;
+}
+
+export interface FamilyMemories {
+  elders: {
+    elder_id: string;
+    elder_name: string;
+    enabled: boolean;
+    hidden: number;
+    records: FamilyMemoryRecord[];
+  }[];
+}

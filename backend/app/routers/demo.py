@@ -229,6 +229,7 @@ def _live_turn(
             deps.repo.list_calls(elder.id, 14),
             deps.repo.list_open_tasks(elder.id),
             datetime.now(UTC),
+            recall(deps, elder, body.call_id),
         )
         hosted = agent_turn(deps.agent_runtime, elder.id, profile, body.history)
         if hosted is not None:
@@ -278,6 +279,7 @@ def live_turn_stream(body: LiveStreamIn, deps: DepsDep) -> StreamingResponse:
             deps.repo.list_calls(elder.id, 14),
             deps.repo.list_open_tasks(elder.id),
             datetime.now(UTC),
+            recall(deps, elder, body.call_id),
         )
 
         def hosted_then_fallback() -> LiveTurn:
@@ -296,6 +298,13 @@ def live_turn_stream(body: LiveStreamIn, deps: DepsDep) -> StreamingResponse:
         media_type="application/x-ndjson",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )
+
+
+def recall(deps: Deps, elder: Elder, call_id: str | None) -> list[str]:
+    """≤ 2 remembered stories for the profile (fetched once per call, see ElderMemoryStore)."""
+    if deps.memory is None or not elder.consents.record_conversation:
+        return []
+    return deps.memory.recall(elder.id, call_id)
 
 
 def done_event(turn: LiveTurn) -> dict[str, Any]:
