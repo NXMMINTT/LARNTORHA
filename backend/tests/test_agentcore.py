@@ -143,6 +143,38 @@ class FakeStreamRuntime:
         }
 
 
+class ChunkedRaw:
+    """urllib3-like raw stream: read1() hands out whatever 'arrived', here in fixed pieces."""
+
+    def __init__(self, data: bytes, size: int) -> None:
+        self.pieces = [data[i : i + size] for i in range(0, len(data), size)]
+        self.reads = 0
+
+    def read1(self, amt: int = -1) -> bytes:
+        self.reads += 1
+        return self.pieces.pop(0) if self.pieces else b""
+
+
+class RawBody:
+    def __init__(self, raw: ChunkedRaw) -> None:
+        self._raw_stream = raw
+
+    def iter_lines(self) -> Any:  # must not be used when read1 is there
+        raise AssertionError("iter_lines waits for 1024 bytes")
+
+
+def test_stream_lines_come_out_before_the_reply_ends() -> None:
+    from app.ai.agentcore import lines_as_they_come
+
+    data = 'data: {"type": "delta", "text": "สวัสดีครับ"}\r\n\r\ndata: {"type": "done"}\n'.encode()
+    raw = ChunkedRaw(data, 7)  # lines split across reads, multi-byte Thai split too
+    it = lines_as_they_come(RawBody(raw))
+    first = next(it)
+    assert first.decode() == 'data: {"type": "delta", "text": "สวัสดีครับ"}'
+    assert raw.pieces  # the rest has not been read yet
+    assert [line for line in it] == [b"", b'data: {"type": "done"}']
+
+
 def stream(client: TestClient, elder_id: str, history: list[dict[str, str]]) -> list[Any]:
     r = client.post(
         "/v1/demo/live/turn/stream", headers=H, json={"elder_id": elder_id, "history": history}

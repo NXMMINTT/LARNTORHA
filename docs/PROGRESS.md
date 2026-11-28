@@ -1,7 +1,7 @@
 # PROGRESS — หลานโทรหา (LarnTorHa)
 
 > สถานะล่าสุดของงาน อ่านคู่กับ `CLAUDE.md` §00.3 (ลำดับเฟส) และ §00.12 (สถานะจริงเทียบเฟส)
-> ตั้งแต่ 28 พ.ย. 2026 Kiro ทำงานแทน Claude Code ทั้งหมด (กฎใน `.kiro/steering/working-rules.md`)
+> 28 พ.ย. 2026 กลางวัน Kiro ทำงานแทน · ตั้งแต่ 28 พ.ย. ค่ำ Claude Code กลับมาทำคนเดียว (กฎเดิมใน `.kiro/steering/working-rules.md`)
 > ระบบจริง: ECS service `larntorha` (stack `larntorha-app`) · deploy: git archive → S3 `source/larntorha.zip` → CodeBuild `larntorha-images` (TAG) → update stack เปลี่ยน `ImageTag`
 
 ## Deploy ล่าสุด
@@ -17,7 +17,7 @@
 | 1 | Request limit (30 ครั้ง/นาที/ผู้ใช้ บน `/v1/demo/*`, สายยาวสุด 10 นาที) | ✅ เสร็จ, deploy `b10-e748075` (task `larntorha:11`) — Claude Code |
 | 2 | สแกน key ในหน้าเว็บ (bundle ฝั่ง client) | ✅ ไม่พบ key — Claude Code |
 | 3 | Bedrock Guardrail | ✅ เสร็จ, deploy task `larntorha:12` (Guardrail v2) — Kiro |
-| 4 | AgentCore streaming + prompt fix (ห้ามบอกชื่อยา, ห้ามเดาข้อมูลสุขภาพใน `summary_family`) + eval case | ⏳ เว็บ deploy แล้ว `b11-307c27d` (task `larntorha:14`) · agent บน AgentCore ยังไม่ได้ deploy (ดิสก์เต็ม) |
+| 4 | AgentCore streaming + prompt fix (ห้ามบอกชื่อยา, ห้ามเดาข้อมูลสุขภาพใน `summary_family`) + eval case | ⏳ เว็บ `b11-307c27d` (task `larntorha:14`) · agent deploy แล้ว 28 พ.ย. ค่ำ (Claude Code) · แก้ backend อ่าน stream ช้า (commit นี้) **รอ deploy เว็บรอบถัดไป** |
 | 5 | Error handling (ไมค์ไม่อนุญาต / เน็ตหลุด / Bedrock หรือ ElevenLabs ล่ม → ข้อความไทย + fallback Polly หรือข้อความ ไม่ค้าง) | รอ |
 | 6 | Cost per user (log token, ตัวอักษร ElevenLabs, นาที Transcribe ต่อสาย + สรุปต้นทุน/ผู้ใช้/เดือน ที่ 1 สาย/วัน สายละ 3 นาที) | รอ |
 | 7 | S3 TTS cache (prefix `tts/`, lifecycle 30 วัน) | รอ (อนุมัติแล้ว) |
@@ -78,6 +78,28 @@
   **agent บน AgentCore ยังไม่ deploy** — `agentcore deploy` ต้อง `npm ci` ใน `agentcore/cdk` แต่ดิสก์ C: เต็ม
   ระหว่างนี้ backend เห็นว่า runtime ยังไม่ stream แล้วใช้คำตอบแบบเดิมทั้งก้อน → `/call` ทำงานเหมือนเดิม ไม่พัง
 
+### ตรวจงาน Kiro + ข้อ 4 ต่อ (28 พ.ย. ค่ำ, Claude Code)
+- **ตรวจงาน Kiro (6b0edb1..89820f3):** backend ruff/mypy/pytest ผ่านทั้งหมด · frontend tsc/eslint/vitest 65 ผ่าน ·
+  สแกน diff หา key/token/account ID/ไฟล์ `.env` ไม่พบ
+- **deploy agent:** ดิสก์ว่าง ~34 GB · `npm ci` ใน `LarnTorHaCloud/agentcore/cdk` ใหม่ (node_modules ค้างจาก ENOSPC) ·
+  `agentcore deploy --diff` เปลี่ยนแค่โค้ด runtime (ไม่แตะ memory/IAM) → `agentcore deploy -y` สำเร็จ
+- **เจอบั๊ก:** runtime stream จริง (ไบต์แรกมาที่ ~1.6 วินาที) แต่ backend อ่านด้วย `StreamingBody.iter_lines()` ที่รอครบ 1024 bytes
+  และคำตอบหนึ่งรอบมักไม่ถึง 1 KB → ได้ทุกประโยคพร้อมกันตอนจบ · แก้: `lines_as_they_come()` ใน `ai/agentcore.py` ใช้ `read1()` + เทสใหม่
+- **latency ชิ้นแรก (เรียก runtime จากเครื่องในไทย, 4 รอบคุย):**
+  | | ชิ้นแรก | ครบ |
+  |---|---|---|
+  | ก่อนแก้ | 1.9–5.4 s (= ครบ) | 1.9–5.4 s |
+  | หลังแก้ | 1.2–3.1 s | 2.0–4.3 s |
+  บนเว็บจริงยังเป็นแบบก่อนแก้จนกว่าจะ deploy เว็บ (วันนี้ deploy ครบ 3 รอบแล้ว) → วัดบนเว็บหลัง deploy
+- **ข้อสังเกต:** ถ้าผู้สูงอายุไม่ตอบเรื่องยา น้องหลานถามซ้ำทุกรอบ ("ขอถามอีกครั้ง") ดูกดดัน → จดใน "ไอเดีย"
+- **`~/.aws/config`:** profile เพี้ยนคือ `กำดฟีสะ` = "default" ที่พิมพ์ตอนแป้นเป็นภาษาไทย (บัญชี/role เดียวกับ `[default]`) →
+  ลบแล้ว (สำรองไว้ที่ `~/.aws/config.bak-20261128`) ไม่ได้แตะ `sso-session hackathon` · boto3 อ่านไฟล์ได้แล้ว ไม่ต้องใช้ `AWS_CONFIG_FILE`
+- **ECS `ModifyRule` (ตรวจอย่างเดียว ไม่ได้แก้):** InfrastructureRole ใช้ managed policy `AmazonECSInfrastructureRoleforExpressGatewayServices`
+  ซึ่งอนุญาต `ModifyRule` เมื่อ `aws:ResourceTag/AmazonECSManaged=true` · ตอนนี้ rule และ target group ทั้ง 2 อันมี tag นี้ ·
+  CloudTrail วันนี้: `ModifyRule` 20 ครั้ง ถูกปฏิเสธครั้งเดียว (16:59:07) แล้ว rule เดียวกันสำเร็จใน 2 วินาทีถัดมา → เป็นอาการชั่วคราว ไม่ใช่ policy ขาด
+  ข้อเสนอ: (ก) ไม่แก้ ถ้าเกิดอีกให้ deploy ซ้ำ (rollback เอง ไม่มี downtime) · (ข) ถ้าเกิดบ่อย เพิ่ม inline policy ให้ `ModifyRule` เฉพาะ
+  listener-rule ของ ALB `ecs-express-gateway-alb-*` ใน `infra/deploy/app.yaml` (ต้องให้มายมิ้นอนุมัติ)
+
 ## ติดปัญหา
 - 28 พ.ย.: **ดิสก์ C: เต็ม** (เหลือ ~150 MB) → `npm ci` ของ `LarnTorHaCloud/agentcore/cdk` ล้ม (ENOSPC) จึง deploy agent ไม่ได้ ·
   ที่กินที่: npm cache ~4.1 GB (`%LOCALAPPDATA%\npm-cache`), TEMP ~0.8 GB, uv cache ~0.7 GB · Kiro ลบแค่ไฟล์ที่ตัวเองสร้าง
@@ -88,8 +110,8 @@
 - `~/.aws/config` มี profile ชื่อภาษาไทยที่ encoding เพี้ยน ทำให้ boto3 อ่านไฟล์ไม่ได้ (ConfigParseError) · ตอนนี้ Kiro ใช้สำเนาที่มีแค่ `[default]` ผ่าน `AWS_CONFIG_FILE` ชั่วคราว ยังไม่ได้แก้ไฟล์จริง
 
 ## รอมายมิ้น
-- เคลียร์ที่ดิสก์ C: (เช่น `npm cache clean --force` คืน ~4 GB) แล้วให้ Kiro `agentcore deploy` agent ที่ stream ได้ (ข้อ 4)
-- ข้อ 3: ลองเดโมเคส "เจ็บหน้าอก" บนเว็บจริง 1 สาย ดูว่าการ์ดแดงยังขึ้นหลังเปิด Guardrail
-- จะให้ลบ/แก้ profile ที่ชื่อเพี้ยนใน `~/.aws/config` ไหม
+- ข้อ 3: ผลลองเดโมเคส "เจ็บหน้าอก" บนเว็บจริงหลังเปิด Guardrail (ได้ 1669 ไหม การ์ดแดงเข้าไหม) — ยังไม่ได้รับผล
+- ECS `ModifyRule`: เลือก (ก) ไม่แก้ หรือ (ข) เพิ่ม inline policy
 
 ## ไอเดีย
+- น้องหลานถามเรื่องยาซ้ำทุกรอบถ้ายังไม่ได้คำตอบ → ใน prompt ของ AgentCore ให้ถามซ้ำได้ไม่เกิน 1 ครั้ง แล้วไปเรื่องอื่น

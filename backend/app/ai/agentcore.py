@@ -74,6 +74,30 @@ def build_profile(
     }
 
 
+def lines_as_they_come(body: Any) -> Iterator[bytes]:
+    """The reply's lines as soon as each one arrives.
+
+    botocore's StreamingBody.iter_lines() reads 1024 bytes at a time and waits until it has them,
+    and a whole turn is often under 1 KB, so the first sentence only showed up when the turn was
+    over. read1() returns whatever bytes have arrived. Bodies without it use iter_lines()."""
+    raw = getattr(body, "_raw_stream", None)
+    read1 = getattr(raw, "read1", None)
+    if not callable(read1):
+        yield from body.iter_lines()
+        return
+    pending = b""
+    while True:
+        chunk = read1(65536)
+        if not chunk:
+            break
+        pending += chunk
+        *lines, pending = pending.split(b"\n")
+        for line in lines:
+            yield line.rstrip(b"\r")
+    if pending:
+        yield pending.rstrip(b"\r")
+
+
 @dataclass
 class AgentRuntime:
     client: InvokeClient
@@ -121,7 +145,7 @@ class AgentRuntime:
         if "text/event-stream" not in str(res.get("contentType", "")):
             raise AgentError("not a stream")
         done = False
-        for raw in res["response"].iter_lines():
+        for raw in lines_as_they_come(res["response"]):
             line = raw.decode("utf-8") if isinstance(raw, bytes) else str(raw)
             if not line.startswith("data:"):
                 continue
