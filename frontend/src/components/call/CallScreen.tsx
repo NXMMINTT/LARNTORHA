@@ -13,9 +13,11 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import {
   liveTurnAction,
   runDemoAction,
+  sttSessionAction,
   type DemoState,
   type LiveTurnResult,
 } from "@/app/demo/actions";
+import { elderHangUpAction, elderSttAction, elderTurnAction } from "@/app/family/call/actions";
 import { Mascot, type Pose } from "@/components/Brand";
 import { micBlocked, useSpeech, type SpeechFail } from "@/components/demo/useSpeech";
 
@@ -28,6 +30,12 @@ type Phase =
   "ready" | "ringing" | "speaking" | "listening" | "thinking" | "problem" | "ending" | "ended";
 type Turn = { speaker: "ai" | "elder"; text: string };
 type Problem = { kind: "mic" | "ai"; message: string };
+/** osm = /call (demo, logged-in อสม.) · elder = /family/call (the elder in LINE, LIFF). */
+export type CallMode = "osm" | "elder";
+const API: Record<CallMode, { base: string; stt: typeof sttSessionAction }> = {
+  osm: { base: "/call", stt: sttSessionAction },
+  elder: { base: "/family/call", stt: elderSttAction },
+};
 
 const MAX_AI_TURNS = 24; // same limit as /demo
 const MAX_CALL_MS = 10 * 60 * 1000;
@@ -82,11 +90,13 @@ function waitOnline(ms: number): Promise<boolean> {
 
 /** liveTurnAction, but a dropped connection (the action itself throws) is an ordinary failure. */
 async function safeLiveTurn(
+  mode: CallMode,
   elderId: string,
   history: Turn[],
   callId: string,
 ): Promise<LiveTurnResult> {
   try {
+    if (mode === "elder") return await elderTurnAction(history, callId);
     return await liveTurnAction(elderId, "ai", null, history, callId);
   } catch {
     return { ok: false, message: navigator.onLine ? AI_DOWN : OFFLINE };
@@ -107,10 +117,13 @@ const MASCOT: Record<Phase, { pose: Pose; label: string }> = {
 export function CallScreen({
   elders,
   initialElderId,
+  mode = "osm",
 }: {
   elders: { id: string; name: string }[];
   initialElderId: string;
+  mode?: CallMode;
 }) {
+  const api = API[mode];
   const [elderId, setElderId] = useState(initialElderId);
   const [phase, setPhase] = useState<Phase>("ready");
   const [caption, setCaption] = useState("");
@@ -159,19 +172,22 @@ export function CallScreen({
   }, [elderId]);
 
   /** Audio for one sentence (object URL), or null to show it as text. Cached per call. */
-  const audioFor = useCallback((text: string): Promise<string | null> => {
-    const hit = audioCache.current.get(text);
-    if (hit) return hit;
-    const p = fetch("/call/tts", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ call_id: callIdRef.current, text, elder_id: elderIdRef.current }),
-    })
-      .then(async (r) => (r.status === 200 ? URL.createObjectURL(await r.blob()) : null))
-      .catch(() => null);
-    audioCache.current.set(text, p);
-    return p;
-  }, []);
+  const audioFor = useCallback(
+    (text: string): Promise<string | null> => {
+      const hit = audioCache.current.get(text);
+      if (hit) return hit;
+      const p = fetch(`${api.base}/tts`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ call_id: callIdRef.current, text, elder_id: elderIdRef.current }),
+      })
+        .then(async (r) => (r.status === 200 ? URL.createObjectURL(await r.blob()) : null))
+        .catch(() => null);
+      audioCache.current.set(text, p);
+      return p;
+    },
+    [api.base],
+  );
 
   /** Say one line: play its audio, or keep it on screen for about as long as it would take. */
   const say = useCallback(
@@ -200,19 +216,25 @@ export function CallScreen({
   );
 
   /** Send the summary; on a dropped connection keep it so "ส่งอีกครั้ง" can retry (same call_id). */
-  const send = useCallback(async (fd: FormData) => {
-    setPhase("ending");
-    if (!navigator.onLine) await waitOnline(15000);
-    let res: DemoState;
-    try {
-      res = await runDemoAction({ kind: "idle" }, fd);
-    } catch {
-      res = { kind: "error", message: SEND_FAILED };
-    }
-    setUnsent(res.kind === "error" ? fd : null);
-    setResult(res);
-    setPhase("ended");
-  }, []);
+  const send = useCallback(
+    async (fd: FormData) => {
+      setPhase("ending");
+      if (!navigator.onLine) await waitOnline(15000);
+      let res: DemoState;
+      try {
+        res =
+          mode === "elder"
+            ? await elderHangUpAction({ kind: "idle" }, fd)
+            : await runDemoAction({ kind: "idle" }, fd);
+      } catch {
+        res = { kind: "error", message: SEND_FAILED };
+      }
+      setUnsent(res.kind === "error" ? fd : null);
+      setResult(res);
+      setPhase("ended");
+    },
+    [mode],
+  );
 
   const hangUp = useCallback(async () => {
     if (!liveRef.current) return;
@@ -274,6 +296,7 @@ export function CallScreen({
     useCallback((code: SpeechFail) => {
       void onFailRef.current(code);
     }, []),
+    api.stt,
   );
 
   const listen = useCallback(() => {
@@ -323,6 +346,7 @@ export function CallScreen({
       },
       undefined,
       callIdRef.current,
+      `${api.base}/turn`,
     );
     const fullMs = Math.round(performance.now() - started);
     window.clearTimeout(timer);
@@ -340,7 +364,7 @@ export function CallScreen({
       why = "ใช้งานถี่เกินไป กรุณารอประมาณ 1 นาทีแล้วกดลองอีกครั้ง";
     } else {
       countError("stream_failed");
-      const res = await safeLiveTurn(elderId, turnsRef.current, callIdRef.current);
+      const res = await safeLiveTurn(mode, elderId, turnsRef.current, callIdRef.current);
       if (res.ok) {
         text = res.turn.text;
         end = res.turn.end;
@@ -377,7 +401,7 @@ export function CallScreen({
     turnsRef.current = [...turnsRef.current, { speaker: "ai", text }];
     if (end || aiTurns + 1 >= MAX_AI_TURNS) void hangUp();
     else listen();
-  }, [audioFor, countError, elderId, hangUp, listen, say, showProblem]);
+  }, [api.base, audioFor, countError, elderId, hangUp, listen, mode, say, showProblem]);
 
   const onHeard = useCallback(
     async (heard: string) => {
@@ -431,13 +455,13 @@ export function CallScreen({
   /** น้องหลาน's first line (it must say it is an AI, so there is no scripted stand-in). */
   const fetchGreeting = useCallback(
     (): Promise<LiveTurn | null> =>
-      safeLiveTurn(elderId, [], callIdRef.current).then((r) => {
+      safeLiveTurn(mode, elderId, [], callIdRef.current).then((r) => {
         if (!r.ok) return null;
         void audioFor(r.turn.text);
         void audioFor(FILLER);
         return r.turn;
       }),
-    [audioFor, elderId],
+    [audioFor, elderId, mode],
   );
 
   const greetRef = useRef<() => Promise<void>>(async () => {});
@@ -616,7 +640,36 @@ export function CallScreen({
         )}
       </div>
 
-      {phase === "ready" && (
+      {phase === "ready" && mode === "elder" && (
+        <div className="mt-2 flex w-full flex-col items-center gap-4">
+          <p className="m-0 text-[20px] text-ink">น้องหลานโทรมาหา{elderName}ครับ</p>
+          <div className="flex w-full items-start justify-around">
+            <CallButton
+              label="ไม่รับ"
+              tone="red"
+              onClick={() => {
+                setResult({ kind: "error", message: "ไม่เป็นไรครับ พรุ่งนี้น้องหลานจะโทรมาใหม่" });
+                setPhase("ended");
+              }}
+              icon={<PhoneOff className="size-9" />}
+            />
+            <CallButton
+              label="รับสาย"
+              tone="green"
+              onClick={() => {
+                ring();
+                void answer();
+              }}
+              icon={<Phone className="size-9" />}
+            />
+          </div>
+          {!speech.supported && (
+            <p className="m-0 text-[16px] text-danger">เครื่องนี้ใช้ไมค์ไม่ได้ ลองเปิดใน LINE บนมือถืออีกครั้ง</p>
+          )}
+        </div>
+      )}
+
+      {phase === "ready" && mode === "osm" && (
         <div className="flex w-full flex-col gap-3">
           <label className="flex flex-col gap-1 text-left text-[16px] font-semibold text-ink">
             ผู้สูงอายุ (ข้อมูลสมมติ)
@@ -744,7 +797,12 @@ export function CallScreen({
 
       {phase === "ended" && (
         <div className="flex w-full flex-col gap-3">
-          {result?.kind === "done" && (
+          {result?.kind === "done" && mode === "elder" && (
+            <p className="m-0 rounded-2xl bg-white px-4 py-3 text-[19px] text-ink shadow-sm">
+              ขอบคุณที่คุยกับน้องหลานนะครับ พรุ่งนี้จะโทรมาใหม่ครับ
+            </p>
+          )}
+          {result?.kind === "done" && mode === "osm" && (
             <p className="m-0 rounded-2xl bg-white px-4 py-3 text-[17px] text-ink shadow-sm">
               ส่งสรุปแล้ว · สถานะ {result.result.status} · การ์ด {result.result.card ?? "—"} · ส่ง LINE{" "}
               {result.result.notified} ข้อความ
@@ -764,16 +822,20 @@ export function CallScreen({
               <Send aria-hidden className="size-5" /> ส่งสรุปอีกครั้ง
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setPhase("ready")}
-            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-line bg-white text-[17px] font-semibold"
-          >
-            <RotateCcw aria-hidden className="size-5" /> โทรใหม่
-          </button>
-          <Link href="/dashboard" className="text-[16px] font-semibold text-brand-600 underline">
-            ไปหน้า Dashboard
-          </Link>
+          {mode === "osm" && (
+            <button
+              type="button"
+              onClick={() => setPhase("ready")}
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-line bg-white text-[17px] font-semibold"
+            >
+              <RotateCcw aria-hidden className="size-5" /> โทรใหม่
+            </button>
+          )}
+          {mode === "osm" && (
+            <Link href="/dashboard" className="text-[16px] font-semibold text-brand-600 underline">
+              ไปหน้า Dashboard
+            </Link>
+          )}
         </div>
       )}
 
@@ -783,7 +845,8 @@ export function CallScreen({
         </p>
       )}
       <p className="m-0 text-[13px] text-ink-muted">
-        ไม่ใช่สายด่วน · เหตุฉุกเฉินโทร <strong>1669</strong> · ข้อมูลสมมติเท่านั้น
+        ไม่ใช่สายด่วน · เหตุฉุกเฉินโทร <strong>1669</strong>
+        {mode === "osm" && " · ข้อมูลสมมติเท่านั้น"}
       </p>
     </main>
   );

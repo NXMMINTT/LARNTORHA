@@ -34,6 +34,8 @@ class MemoryRepo:
         self.followups: list[FollowUp] = []
         self.alerts: dict[tuple[str, str], UrgentAlert] = {}
         self.tester_consents: dict[str, TesterConsent] = {}
+        self.elder_codes: dict[str, tuple[str, datetime]] = {}  # code -> (elder, expires)
+        self.elder_lines: dict[str, str] = {}  # LINE user -> elder
         self.transcripts: dict[tuple[str, str], list[TranscriptTurn]] = {}
 
     def clear_demo(self, osm_id: str) -> int:
@@ -43,6 +45,8 @@ class MemoryRepo:
             before = len(self.elders) + len(self.guardians) + len(self.calls) + len(self.tasks)
             self.osms.pop(osm_id, None)
             self.tester_consents.pop(osm_id, None)
+            self.elder_lines = {u: e for u, e in self.elder_lines.items() if e not in elders}
+            self.elder_codes = {c: v for c, v in self.elder_codes.items() if v[0] not in elders}
             for e in elders:
                 self.elders.pop(e, None)
             self.guardians = {k: g for k, g in self.guardians.items() if g.elder_id not in elders}
@@ -250,3 +254,24 @@ class MemoryRepo:
     def put_tester_consent(self, consent: TesterConsent) -> None:
         with self._lock:
             self.tester_consents[consent.osm_id] = consent.model_copy()
+
+    def put_elder_link_code(self, elder_id: str, code: str, expires_at: datetime) -> None:
+        with self._lock:
+            self.elder_codes = {c: v for c, v in self.elder_codes.items() if v[0] != elder_id}
+            self.elder_codes[code] = (elder_id, expires_at)
+
+    def link_elder_line(self, code: str, line_user_id: str, now: datetime) -> str | None:
+        with self._lock:
+            got = self.elder_codes.pop(code, None)
+            if got is None or got[1] < now:
+                return None
+            elder_id = got[0]
+            self.elder_lines = {u: e for u, e in self.elder_lines.items() if e != elder_id}
+            self.elder_lines[line_user_id] = elder_id
+            return elder_id
+
+    def get_elder_by_line(self, line_user_id: str) -> str | None:
+        return self.elder_lines.get(line_user_id)
+
+    def get_elder_line(self, elder_id: str) -> str | None:
+        return next((u for u, e in self.elder_lines.items() if e == elder_id), None)

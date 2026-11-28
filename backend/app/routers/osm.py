@@ -283,3 +283,92 @@ def withdraw_tester_consent(osm: OsmDep, deps: DepsDep) -> dict[str, bool]:
         deps.repo.put_tester_consent(c)
         metrics.count("tester_consent_withdrawn")
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- call in LINE (§00.1)
+
+
+@router.post("/elders/{elder_id}/line-link-code")
+def elder_line_link_code(elder_id: str, osm: OsmDep, deps: DepsDep) -> dict[str, str]:
+    """A one-time code (7 days) the elder types in the OA chat to receive "น้องหลานโทรมา"."""
+    elder = dash.owned_elder(deps.repo, osm.id, elder_id)
+    if elder is None or not elder.consents.record_conversation:
+        raise HTTPException(404, "not_found")
+    code = f"LTE-{secrets.randbelow(1_000_000):06d}"
+    expires = datetime.now(UTC) + timedelta(days=7)
+    deps.repo.put_elder_link_code(elder_id, code, expires)
+    return {"code": code, "expires_at": expires.isoformat()}
+
+
+@router.get("/elders/{elder_id}/line")
+def elder_line(elder_id: str, osm: OsmDep, deps: DepsDep) -> dict[str, bool]:
+    if dash.owned_elder(deps.repo, osm.id, elder_id) is None:
+        raise HTTPException(404, "not_found")
+    return {
+        "linked": deps.repo.get_elder_line(elder_id) is not None,
+        "liff": bool(deps.settings.liff_id),
+    }
+
+
+def ring_message(name: str, liff_id: str) -> dict[str, Any]:
+    url = f"https://liff.line.me/{liff_id}/call"
+    return {
+        "type": "flex",
+        "altText": "น้องหลานโทรมา 📞 กดเพื่อรับสาย",
+        "contents": {
+            "type": "bubble",
+            "body": {
+                "type": "box",
+                "layout": "vertical",
+                "spacing": "md",
+                "contents": [
+                    {"type": "text", "text": "📞 น้องหลานโทรมา", "weight": "bold", "size": "xxl"},
+                    {
+                        "type": "text",
+                        "text": f"สวัสดี{name} กดปุ่มสีเขียวเพื่อรับสาย",
+                        "wrap": True,
+                        "size": "lg",
+                    },
+                    {
+                        "type": "text",
+                        "text": "น้องหลานเป็นผู้ช่วย AI · ฉุกเฉินโทร 1669",
+                        "size": "sm",
+                        "color": "#64748b",
+                        "wrap": True,
+                    },
+                ],
+            },
+            "footer": {
+                "type": "box",
+                "layout": "vertical",
+                "contents": [
+                    {
+                        "type": "button",
+                        "style": "primary",
+                        "color": "#16a34a",
+                        "height": "md",
+                        "action": {"type": "uri", "label": "รับสาย", "uri": url},
+                    },
+                ],
+            },
+        },
+    }
+
+
+@router.post("/elders/{elder_id}/ring")
+def ring(elder_id: str, osm: OsmDep, deps: DepsDep) -> dict[str, Any]:
+    """Send "น้องหลานโทรมา" to the elder's linked LINE (the call opens in LIFF)."""
+    elder = dash.owned_elder(deps.repo, osm.id, elder_id)
+    if elder is None or not elder.consents.record_conversation:
+        raise HTTPException(404, "not_found")
+    to = deps.repo.get_elder_line(elder_id)
+    if to is None:
+        raise HTTPException(409, "elder_line_not_linked")
+    if not deps.settings.liff_id:
+        raise HTTPException(503, "liff_not_configured")
+    seed = f"ring_{elder_id}_{datetime.now(UTC):%Y%m%d%H%M}"  # one push per minute at most
+    sent = deps.line.push(to, [ring_message(elder.name, deps.settings.liff_id)], seed)
+    metrics.count("ring_sent", ok=str(sent.ok))
+    if not sent.ok:
+        raise HTTPException(502, "line_push_failed")
+    return {"ok": True}

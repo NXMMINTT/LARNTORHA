@@ -139,3 +139,34 @@ class RateLimiter:
     def reset(self) -> None:
         with self._lock:
             self._hits.clear()
+
+
+ELDER_SESSION_TTL = timedelta(hours=2)  # long enough for a call; the next call logs in again
+
+
+def issue_elder_session(
+    elder_id: str, secret: str, now: datetime | None = None
+) -> tuple[str, datetime]:
+    """Session for an elder who opened the call in LINE (LIFF), role "elder": neither
+    verify_session (อสม.) nor verify_family_session (guardian) accepts it."""
+    exp = (now or datetime.now(UTC)) + ELDER_SESSION_TTL
+    payload = {"role": "elder", "sub": elder_id, "exp": int(exp.timestamp())}
+    body = _b64url(json.dumps(payload).encode())
+    sig = _b64url(hmac.new(secret.encode(), body.encode(), hashlib.sha256).digest())
+    return f"{body}.{sig}", exp
+
+
+def verify_elder_session(token: str, secret: str, now: datetime | None = None) -> str | None:
+    """Return the elder id if the elder token is genuine and not expired."""
+    try:
+        body, sig = token.split(".")
+        good = _b64url(hmac.new(secret.encode(), body.encode(), hashlib.sha256).digest())
+        if not hmac.compare_digest(sig, good):
+            return None
+        data = json.loads(_unb64url(body))
+        if data.get("role") != "elder" or int(data["exp"]) < (now or datetime.now(UTC)).timestamp():
+            return None
+        sub = data["sub"]
+        return sub if isinstance(sub, str) else None
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None

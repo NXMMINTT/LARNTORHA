@@ -19,6 +19,7 @@ from app.services.line_menu import handle_menu
 log = logging.getLogger("larntorha.webhook")
 
 CODE_RE = re.compile(r"LTH-\d{6}", re.IGNORECASE)
+ELDER_CODE_RE = re.compile(r"LTE-\d{6}", re.IGNORECASE)  # the elder's own LINE (§00.1)
 DISCLAIMER = "หลานโทรหาไม่ใช่สายด่วนและไม่ใช่ระบบเฝ้าระวัง 24 ชั่วโมง หากฉุกเฉินโทร 1669"
 WELCOME = (
     "ยินดีต้อนรับสู่หลานโทรหา 🙏\n"
@@ -60,6 +61,20 @@ def _handle(deps: Deps, ev: dict[str, Any]) -> None:
 
 
 def _link(deps: Deps, ev: dict[str, Any], user_id: str, message: str) -> None:
+    e = ELDER_CODE_RE.search(message)
+    if e:
+        elder_id = deps.repo.link_elder_line(e.group(0).upper(), user_id, datetime.now(UTC))
+        elder = deps.repo.get_elder(elder_id) if elder_id else None
+        if elder is None:
+            _reply(deps, ev, "รหัสไม่ถูกต้องหรือหมดอายุแล้ว กรุณาขอรหัสใหม่จาก อสม.")
+            return
+        _reply(
+            deps,
+            ev,
+            f"เชื่อม LINE ของ{elder.name}สำเร็จ ✅ เมื่อน้องหลานโทรมา จะมีข้อความให้กดรับสายใน LINE นี้\n"
+            f"น้องหลานเป็นผู้ช่วย AI ไม่ใช่คนจริง\n\n{DISCLAIMER}",
+        )
+        return
     m = CODE_RE.search(message)
     if not m:
         _reply(deps, ev, ONLY_SUMMARIES)

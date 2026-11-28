@@ -12,3 +12,4 @@ export const MAX_MEDICATIONS = 8;
 
 export const SESSION_COOKIE = "ltr_session";
 export const FAMILY_COOKIE = "ltr_family";
+export const ELDER_COOKIE = "ltr_elder"; // the elder's call in LINE (LIFF /family/call)

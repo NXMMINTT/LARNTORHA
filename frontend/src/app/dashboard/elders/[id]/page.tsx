@@ -31,8 +31,9 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { Badge, RiskBadge, STATUS_META, StatusDot, Tag } from "@/components/Badge";
+import { ElderLinePanel } from "@/components/osm/ElderLinePanel";
 import { DayExtras, DayTools, FollowUpPanel } from "@/components/osm/OsmTools";
-import { ApiError, getElderDaily, getFollowUps } from "@/lib/api";
+import { ApiError, getElderDaily, getElderLine, getFollowUps } from "@/lib/api";
 import { PLANS } from "@/lib/constants";
 import { bangkokDateKey, formatThaiDate, formatThaiTime, formatThaiWeekday } from "@/lib/format";
 import type { DailyEntry, ElderStatus, FollowUp, Mood } from "@/lib/types";
@@ -82,9 +83,13 @@ export default async function ElderDailyPage({ params }: { params: Promise<{ id:
   const { id } = await params;
   let data;
   let followups: FollowUp[] = [];
+  let line = { linked: false, liff: false };
   try {
     data = await getElderDaily(id, 14);
-    followups = (await getFollowUps(id)).followups;
+    [followups, line] = await Promise.all([
+      getFollowUps(id).then((r) => r.followups),
+      getElderLine(id).catch(() => line),
+    ]);
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) notFound();
     throw e;
@@ -298,6 +303,7 @@ export default async function ElderDailyPage({ params }: { params: Promise<{ id:
         {/* right column */}
         <aside className="flex flex-col gap-6 lg:col-span-4">
           <FollowUpPanel elderId={elder.id} items={followups} />
+          {line.liff && <ElderLinePanel elderId={elder.id} linked={line.linked} />}
           <SideCard icon={Pill} title="ยาตามตาราง">
             {elder.medications.length === 0 ? (
               <p className="m-0 text-ink-muted">ไม่มีรายการยา</p>

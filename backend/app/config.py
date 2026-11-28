@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     # LINE Login channel that owns the LIFF app of the family dashboard (verifies LIFF ID tokens).
     # Must be under the same LINE provider as the Messaging API channel so userIds match.
     line_login_channel_id: str = ""
+    # LIFF app of /family (its endpoint); "น้องหลานโทรมา" opens liff.line.me/<id>/call (§00.1)
+    liff_id: str = ""
     # อสม. accounts from scripts/create_osm.py, loaded at startup (memory repo only, git-ignored).
     osm_accounts_file: str = "data/osm_accounts.json"
     seed_demo: bool = True

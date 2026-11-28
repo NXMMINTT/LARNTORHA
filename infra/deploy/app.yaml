@@ -291,6 +291,7 @@ Resources:
             - { Name: PYTHONUTF8, Value: "1" }
             - { Name: LINE_TO_USER_IDS, Value: !Ref LineToUserIds }
             - { Name: LINE_LOGIN_CHANNEL_ID, Value: !Ref LineLoginChannelId }
+            - { Name: LIFF_ID, Value: !Ref LiffId }
             - { Name: TTS_PROVIDER, Value: !Ref TtsProvider }
             - { Name: ELEVENLABS_VOICE_ID, Value: !Ref ElevenLabsVoiceId }
             - { Name: ELEVENLABS_MODEL_ID, Value: !Ref ElevenLabsModelId }

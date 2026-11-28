@@ -12,10 +12,11 @@ export async function streamTurn(
   onSentence: (text: string) => void,
   signal?: AbortSignal,
   callId?: string,
+  url = "/call/turn", // /family/call/turn for the elder's call in LINE
 ): Promise<StreamResult> {
   const said: string[] = [];
   try {
-    const res = await fetch("/call/turn", {
+    const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ elder_id: elderId, history, call_id: callId }),

@@ -85,12 +85,7 @@ const ERRORS: Record<string, string> = {
 };
 
 export type SpeechFail =
-  | "not-allowed"
-  | "service-not-allowed"
-  | "audio-capture"
-  | "no-speech"
-  | "network"
-  | "transcribe";
+  "not-allowed" | "service-not-allowed" | "audio-capture" | "no-speech" | "network" | "transcribe";
 
 /** Mic problems the speaker has to fix (permission, no microphone); the rest are worth a retry. */
 export function micBlocked(code: string): boolean {
@@ -106,7 +101,13 @@ function failCode(code: string): SpeechFail {
  * onFail gets a code when the utterance ends without text (silence, no mic, network), so a
  * caller like /call can move on instead of waiting forever. Not called on cancel().
  */
-export function useSpeech(onFinal: (text: string) => void, onFail?: (code: SpeechFail) => void) {
+export type SttSession = () => Promise<{ ok: true; url: string } | { ok: false }>;
+
+export function useSpeech(
+  onFinal: (text: string) => void,
+  onFail?: (code: SpeechFail) => void,
+  getSession: SttSession = sttSessionAction,
+) {
   const supported = useSyncExternalStore(
     noop,
     () => canStream() || getCtor() !== null,
@@ -244,9 +245,9 @@ export function useSpeech(onFinal: (text: string) => void, onFail?: (code: Speec
     }
 
     async function startStreaming(context: AudioContext, resumed: Promise<void>) {
-      let session: Awaited<ReturnType<typeof sttSessionAction>>;
+      let session: Awaited<ReturnType<SttSession>>;
       try {
-        session = await sttSessionAction();
+        session = await getSession();
       } catch {
         session = { ok: false };
       }
@@ -469,7 +470,7 @@ export function useSpeech(onFinal: (text: string) => void, onFail?: (code: Speec
     } catch {
       fallback();
     }
-  }, [onFinal, onFail]);
+  }, [onFinal, onFail, getSession]);
 
   /** Stop listening and use what was heard so far. */
   const stop = useCallback(() => sessionRef.current?.stop(), []);

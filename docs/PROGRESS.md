@@ -44,7 +44,7 @@
 | D1 | การ์ดแดงระหว่างสาย + รอรับทราบ 5 นาที → รพ.สต. (เฟส 2) | ✅ โค้ด + เทส · stack `larntorha-escalation` สร้างแล้ว (Lambda ทดสอบกับตารางจริงผ่าน) · รอ deploy |
 | D2 | สลับภาษาอังกฤษทั้งเว็บ (เฟส 4) | ✅ โค้ด + เทส · รอ deploy · ควรให้ทีมไล่ตรวจคำแปลใน `frontend/src/i18n/en.json` |
 | D3 | consent ผู้ทดสอบ + ลบข้อมูลคำสั่งเดียว (เฟส 5) | ✅ โค้ด + เทส · รอ deploy |
-| D4 | `/call` ใน LIFF สำหรับผู้สูงอายุ (เฟส 1) | รอ |
+| D4 | `/call` ใน LIFF สำหรับผู้สูงอายุ (เฟส 1) | ✅ โค้ด + เทส · รอ deploy · ต้องทดสอบบนมือถือจริงใน LINE |
 
 ## งานที่อนุมัติแล้ว (สร้าง/แก้ resource AWS ได้โดยไม่ต้องถามซ้ำ)
 - **ข้อ 3 Guardrail** (มายมิ้นอนุมัติ 28 พ.ย.):
@@ -98,6 +98,14 @@
   rollback = update stack ให้ `ImageTag=b10-e748075` (task def เก่าถูก CloudFormation ลบตอนเปลี่ยน) ·
   **agent บน AgentCore ยังไม่ deploy** — `agentcore deploy` ต้อง `npm ci` ใน `agentcore/cdk` แต่ดิสก์ C: เต็ม
   ระหว่างนี้ backend เห็นว่า runtime ยังไม่ stream แล้วใช้คำตอบแบบเดิมทั้งก้อน → `/call` ทำงานเหมือนเดิม ไม่พัง
+
+### D4 สายน้องหลานใน LINE สำหรับผู้สูงอายุ (29 พ.ย., Claude Code) — §00.1 "ข้อความ LINE น้องหลานโทรมา → หน้าสายเรียกเข้าใน LIFF"
+- **เชื่อม LINE ของผู้สูงอายุ:** อสม. กด "สร้างรหัสเชื่อม LINE ของผู้สูงอายุ" ในหน้า `/dashboard/elders/[id]` → รหัส `LTE-123456` (ใช้ครั้งเดียว 7 วัน) → พิมพ์รหัสในแชต OA บนมือถือของผู้สูงอายุ → webhook ผูก LINE นั้นกับผู้สูงอายุ (`ELDER#id/LINE` + lookup `ELDERLINE`/`ELDERCODE`)
+- **ให้น้องหลานโทร:** ปุ่ม "ให้น้องหลานโทรผ่าน LINE" → push การ์ด "📞 น้องหลานโทรมา" ปุ่ม "รับสาย" ไป `https://liff.line.me/<LIFF_ID>/call` (LIFF เดิมของ `/family` จึงเปิด `/family/call`) · ปุ่มจะแสดงเมื่อ backend ตั้ง `LIFF_ID` แล้ว (เพิ่มใน `app.yaml` ให้ container backend)
+- **หน้า `/family/call`:** LIFF ล็อกอิน → `POST /v1/elder/login` ตรวจ ID token กับ LINE + ต้องเป็น LINE ที่ผูกไว้ + consent ข้อ (1) → session `role=elder` 2 ชม. (cookie `ltr_elder` เฉพาะ path `/family/call`, ใช้กับ อสม./ลูกหลานไม่ได้ และกลับกัน) → หน้าสายเดียวกับ `/call` (`CallScreen mode="elder"`): ปุ่ม รับสาย/ไม่รับ ตัวใหญ่, ป้าย "น้องหลานเป็น AI", ไม่มีตัวเลือกผู้สูงอายุ/ลิงก์ Dashboard/ป้ายข้อมูลสมมติ, วางสายแล้ว "ขอบคุณ… พรุ่งนี้จะโทรมาใหม่"
+- backend `/v1/elder/*` (login, me, stt/session, live/turn, live/turn/stream, tts, calls) ใช้ฟังก์ชันเดียวกับ `/v1/demo/*` ทุกขั้น (การ์ดแดงระหว่างสาย, ความจำ, ตัวนับต้นทุน, สรุปเข้า pipeline เดิม) โดยเอา elder จาก session เท่านั้น · rate limit ต่อผู้สูงอายุ · เปิดได้แม้ `DEMO_MODE=false`
+- เทส: `backend/tests/test_elder_call.py` (ผูก LINE, ใช้รหัสซ้ำไม่ได้, ส่งข้อความโทร, ล็อกอิน, คุย, วางสาย, ส่งซ้ำได้ 409, session แยกบทบาท, ไม่มี consent ใช้ไม่ได้, อสม. คนอื่นทำไม่ได้, memory + moto) · e2e `frontend/tests/e2e/family-call.spec.ts` (ต้องตั้ง `E2E_SESSION_SECRET`) · e2e ทั้งชุด 11/11 ผ่าน
+- **ยังต้องทำ:** ทดสอบใน LINE บนมือถือจริง (ไมค์ใน LIFF browser ของ LINE: iOS ต้องเป็น LINE เวอร์ชันใหม่ ถ้าไมค์ใช้ไม่ได้ มีช่องพิมพ์แทนและแนะนำให้เปิดด้วยเบราว์เซอร์) · ตั้งเวลาโทรอัตโนมัติด้วย EventBridge ตาม `call_time` (ตอนนี้ อสม. กดส่งเอง)
 
 ### D3 consent ผู้ทดสอบ + ลบข้อมูลคำสั่งเดียว (29 พ.ย., Claude Code)
 - หน้า `/dashboard/consent` (PDPA ของผู้ทดสอบ: ข้อมูลสมมติเท่านั้น, เสียงถูกแปลงเป็นข้อความไม่เก็บไฟล์, เก็บสรุป + ตัวเลขการใช้งาน, ประมวลผลที่ AWS สิงคโปร์ + ElevenLabs, ถอนได้) · บัญชีผู้ทดสอบ (`09900000NN`) ที่ยังไม่ยินยอมเห็นแถบเตือนบน Dashboard ·

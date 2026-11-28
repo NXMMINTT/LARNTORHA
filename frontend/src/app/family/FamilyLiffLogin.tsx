@@ -4,9 +4,21 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { familyLoginAction } from "./actions";
+import { familyLoginAction, type FamilyLoginResult } from "./actions";
 
-export function FamilyLiffLogin({ liffId }: { liffId: string }) {
+const FAIL = 'เปิดผ่าน LINE ไม่สำเร็จ กรุณากดเมนู "ข้อมูลผู้สูงอายุ" ใน LINE อีกครั้ง';
+
+export function FamilyLiffLogin({
+  liffId,
+  login = familyLoginAction,
+  liffPath = "",
+  failText = FAIL,
+}: {
+  liffId: string;
+  login?: (idToken: string) => Promise<FamilyLoginResult>;
+  liffPath?: string; // the page under the LIFF endpoint (/family), e.g. "/call" for the elder
+  failText?: string;
+}) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
 
@@ -20,24 +32,24 @@ export function FamilyLiffLogin({ liffId }: { liffId: string }) {
           // LINE only redirects back to the registered LIFF endpoint (the public HTTPS URL), so
           // a localhost visit would end on LINE's "400 Bad Request". Go through the LIFF URL.
           if (window.location.hostname === "localhost") {
-            window.location.replace(`https://liff.line.me/${liffId}`);
+            window.location.replace(`https://liff.line.me/${liffId}${liffPath}`);
             return;
           }
           liff.login({ redirectUri: window.location.href });
           return;
         }
-        const res = await familyLoginAction(liff.getIDToken() ?? "");
+        const res = await login(liff.getIDToken() ?? "");
         if (cancelled) return;
         if (res.ok) router.refresh();
         else setError(res.error);
       } catch {
-        if (!cancelled) setError('เปิดผ่าน LINE ไม่สำเร็จ กรุณากดเมนู "ข้อมูลผู้สูงอายุ" ใน LINE อีกครั้ง');
+        if (!cancelled) setError(failText);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [liffId, router]);
+  }, [liffId, router, login, liffPath, failText]);
 
   if (error) {
     return (

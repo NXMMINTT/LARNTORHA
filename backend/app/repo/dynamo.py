@@ -582,3 +582,37 @@ class DynamoRepo:
     def put_tester_consent(self, consent: TesterConsent) -> None:
         item = _model_item(f"OSM#{consent.osm_id}", "TESTERCONSENT", consent)
         self.client.put_item(TableName=self.table_name, Item=_encode(item))
+
+    # The elder's own LINE (§00.1, call in LIFF): code pointer LOOKUP#ELDERCODE#<code> (one use,
+    # expires), link pointer LOOKUP#ELDERLINE#<line user> and ELDER#id / LINE (for the push).
+    def put_elder_link_code(self, elder_id: str, code: str, expires_at: datetime) -> None:
+        item = {
+            **_lookup("ELDERCODE", code, elder_id=elder_id),
+            "expires_at": expires_at.isoformat(),
+            "ttl": int(expires_at.timestamp()),
+        }
+        self.client.put_item(TableName=self.table_name, Item=_encode(item))
+
+    def link_elder_line(self, code: str, line_user_id: str, now: datetime) -> str | None:
+        ptr = self._pointer("ELDERCODE", code)
+        if ptr is None or datetime.fromisoformat(str(ptr["expires_at"])) < now:
+            return None
+        elder_id = str(ptr["elder_id"])
+        old = self._get(f"ELDER#{elder_id}", "LINE")
+        actions: list[Any] = [
+            self._delete(_key(f"LOOKUP#ELDERCODE#{code}", "LOOKUP")),
+            self._put({**_key(f"ELDER#{elder_id}", "LINE"), "line_user_id": line_user_id}),
+            self._put(_lookup("ELDERLINE", line_user_id, elder_id=elder_id)),
+        ]
+        if old and old.get("line_user_id") and old["line_user_id"] != line_user_id:
+            actions.append(self._delete(_key(f"LOOKUP#ELDERLINE#{old['line_user_id']}", "LOOKUP")))
+        self.client.transact_write_items(TransactItems=actions)
+        return elder_id
+
+    def get_elder_by_line(self, line_user_id: str) -> str | None:
+        ptr = self._pointer("ELDERLINE", line_user_id)
+        return str(ptr["elder_id"]) if ptr else None
+
+    def get_elder_line(self, elder_id: str) -> str | None:
+        item = self._get(f"ELDER#{elder_id}", "LINE")
+        return str(item["line_user_id"]) if item and item.get("line_user_id") else None

@@ -3,7 +3,10 @@
 import { revalidatePath } from "next/cache";
 
 import {
+  ApiError,
   addFollowUp,
+  createElderLineCode,
+  ringElder,
   completeTask,
   createLineLinkCode,
   resolveCall,
@@ -63,4 +66,48 @@ export async function testerConsentAction(fd: FormData) {
 export async function withdrawTesterConsentAction() {
   await withdrawTesterConsent();
   revalidatePath("/dashboard", "layout");
+}
+
+export type ElderLineState = { ok: boolean; message: string; code?: string } | null;
+
+const ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** The elder's own LINE (§00.1): a one-time code LTE-xxxxxx (7 days) for the OA chat. */
+export async function elderLineCodeAction(
+  _prev: ElderLineState,
+  fd: FormData,
+): Promise<ElderLineState> {
+  const elderId = String(fd.get("elder_id") ?? "");
+  if (!ID.test(elderId)) return { ok: false, message: "ข้อมูลไม่ถูกต้อง" };
+  try {
+    const { code } = await createElderLineCode(elderId);
+    return {
+      ok: true,
+      code,
+      message: "ให้ผู้สูงอายุเพิ่มเพื่อน LINE หลานโทรหา แล้วพิมพ์รหัสนี้ในแชต (ใช้ได้ 7 วัน ครั้งเดียว)",
+    };
+  } catch {
+    return { ok: false, message: "สร้างรหัสไม่สำเร็จ กรุณาลองใหม่" };
+  }
+}
+
+/** "น้องหลานโทรมา": a LINE message with a button that opens the call in LIFF. */
+export async function ringElderAction(
+  _prev: ElderLineState,
+  fd: FormData,
+): Promise<ElderLineState> {
+  const elderId = String(fd.get("elder_id") ?? "");
+  if (!ID.test(elderId)) return { ok: false, message: "ข้อมูลไม่ถูกต้อง" };
+  try {
+    await ringElder(elderId);
+    return { ok: true, message: 'ส่ง "น้องหลานโทรมา" ไปที่ LINE ของผู้สูงอายุแล้ว' };
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 409) {
+      return { ok: false, message: "ผู้สูงอายุยังไม่ได้เชื่อม LINE กรุณาสร้างรหัสก่อน" };
+    }
+    if (e instanceof ApiError && e.status === 503) {
+      return { ok: false, message: "ยังไม่ได้ตั้งค่า LIFF ของระบบ" };
+    }
+    return { ok: false, message: "ส่งไม่สำเร็จ กรุณาลองใหม่" };
+  }
 }

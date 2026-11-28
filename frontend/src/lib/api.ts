@@ -9,7 +9,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
 
-import { FAMILY_COOKIE, SESSION_COOKIE } from "./constants";
+import { ELDER_COOKIE, FAMILY_COOKIE, SESSION_COOKIE } from "./constants";
 import type {
   DailyDigest,
   DashboardData,
@@ -44,8 +44,15 @@ export class ApiError extends Error {
   }
 }
 
-async function session(kind: "osm" | "family" = "osm"): Promise<string | null> {
-  return (await cookies()).get(kind === "osm" ? SESSION_COOKIE : FAMILY_COOKIE)?.value ?? null;
+type Who = "osm" | "family" | "elder";
+const COOKIE: Record<Who, string> = {
+  osm: SESSION_COOKIE,
+  family: FAMILY_COOKIE,
+  elder: ELDER_COOKIE,
+};
+
+async function session(kind: Who = "osm"): Promise<string | null> {
+  return (await cookies()).get(COOKIE[kind])?.value ?? null;
 }
 
 /** Browser IP for the backend's rate limits (login per IP + phone, register per IP). */
@@ -54,7 +61,7 @@ async function session(kind: "osm" | "family" = "osm"): Promise<string | null> {
  * the limit is per user without sending the session itself. null = not logged in (IP is used).
  */
 async function clientKey(): Promise<string | null> {
-  const s = (await session("osm")) ?? (await session("family"));
+  const s = (await session("osm")) ?? (await session("family")) ?? (await session("elder"));
   return s ? createHash("sha256").update(s).digest("hex").slice(0, 32) : null;
 }
 
@@ -76,7 +83,7 @@ async function clientIp(): Promise<string | null> {
 async function call<T>(
   method: "GET" | "POST" | "PUT" | "DELETE",
   path: string,
-  opts: { body?: unknown; auth?: boolean | "family" } = {},
+  opts: { body?: unknown; auth?: boolean | "family" | "elder" } = {},
 ): Promise<T> {
   // Every backend call is per-request data: mark the page dynamic so `next build` never prerenders
   // it (prerendering would call the backend at build time, when there is none).
@@ -90,7 +97,7 @@ async function call<T>(
   };
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   if (opts.auth) {
-    const s = await session(opts.auth === "family" ? "family" : "osm");
+    const s = await session(opts.auth === true ? "osm" : opts.auth);
     if (s) headers.Authorization = `Bearer ${s}`;
   }
   const res = await fetch(`${base}${path}`, {
@@ -251,18 +258,22 @@ export const runLiveTurn = (body: {
  * น้องหลาน's next line for /call as NDJSON (one sentence per line, then {"type":"done"}).
  * Returns the backend's body stream so the page can speak the first sentence early.
  */
-export async function streamLiveTurn(body: {
-  call_id?: string;
-  elder_id: string;
-  history: { speaker: "ai" | "elder"; text: string }[];
-}): Promise<ReadableStream<Uint8Array>> {
+export async function streamLiveTurn(
+  body: {
+    call_id?: string;
+    elder_id?: string;
+    history: { speaker: "ai" | "elder"; text: string }[];
+  },
+  who: "osm" | "elder" = "osm",
+): Promise<ReadableStream<Uint8Array>> {
   const base = process.env.BACKEND_URL;
   const token = process.env.INTERNAL_API_TOKEN;
   if (!base || !token) throw new Error("BACKEND_URL and INTERNAL_API_TOKEN must be set");
-  const res = await fetch(`${base}/v1/demo/live/turn/stream`, {
+  const res = await fetch(`${base}${who === "elder" ? "/v1/elder" : "/v1/demo"}/live/turn/stream`, {
     method: "POST",
     headers: {
       ...(await baseHeaders(token)),
+      ...(await elderAuth(who)),
       "Content-Type": "application/json",
       Accept: "application/x-ndjson",
     },
@@ -286,13 +297,18 @@ export async function synthesizeSpeech(
   callId: string,
   text: string,
   elderId?: string,
+  who: "osm" | "elder" = "osm",
 ): Promise<{ audio: ArrayBuffer; mime: string; cached: boolean } | null> {
   const base = process.env.BACKEND_URL;
   const token = process.env.INTERNAL_API_TOKEN;
   if (!base || !token) throw new Error("BACKEND_URL and INTERNAL_API_TOKEN must be set");
-  const res = await fetch(`${base}/v1/demo/tts`, {
+  const res = await fetch(`${base}${who === "elder" ? "/v1/elder" : "/v1/demo"}/tts`, {
     method: "POST",
-    headers: { ...(await baseHeaders(token)), "Content-Type": "application/json" },
+    headers: {
+      ...(await baseHeaders(token)),
+      ...(await elderAuth(who)),
+      "Content-Type": "application/json",
+    },
     body: JSON.stringify({ call_id: callId, text, elder_id: elderId }),
     cache: "no-store",
   });
@@ -368,3 +384,55 @@ export const deleteAllFamilyMemories = (elderId: string) =>
   call<{ ok: boolean; deleted: number }>("DELETE", `/v1/family/memories/${seg(elderId)}`, {
     auth: "family",
   });
+
+/** The elder's session for /v1/elder/* (the streaming and audio calls build their own fetch). */
+async function elderAuth(who: "osm" | "elder"): Promise<Record<string, string>> {
+  if (who !== "elder") return {};
+  const s = await session("elder");
+  return s ? { Authorization: `Bearer ${s}` } : {};
+}
+
+// /v1/elder/* — the elder's call in LINE (LIFF /family/call, §00.1). Session cookie ltr_elder.
+export const elderLogin = (idToken: string) =>
+  call<LoginResult & { name: string }>("POST", "/v1/elder/login", { body: { id_token: idToken } });
+
+export const getElderMe = () =>
+  call<{ id: string; name: string }>("GET", "/v1/elder/me", { auth: "elder" });
+
+export const getElderSttSession = () =>
+  call<{ url: string; expires_in: number; sample_rate: number; language: string }>(
+    "POST",
+    "/v1/elder/stt/session",
+    { auth: "elder" },
+  );
+
+export const runElderTurn = (body: {
+  call_id: string;
+  history: { speaker: "ai" | "elder"; text: string }[];
+}) => call<LiveTurn>("POST", "/v1/elder/live/turn", { body, auth: "elder" });
+
+export const sendElderCall = (body: {
+  call_id: string;
+  transcript: { speaker: "ai" | "elder"; text: string }[];
+  client?: ClientMetrics;
+}) => call<DemoCallResult>("POST", "/v1/elder/calls", { body, auth: "elder" });
+
+// อสม.: link the elder's own LINE (code LTE-xxxxxx) and send "น้องหลานโทรมา".
+export const createElderLineCode = (elderId: string) =>
+  osm(() =>
+    call<{ code: string; expires_at: string }>(
+      "POST",
+      `/v1/osm/elders/${seg(elderId)}/line-link-code`,
+      { auth: true },
+    ),
+  );
+
+export const getElderLine = (elderId: string) =>
+  osm(() =>
+    call<{ linked: boolean; liff: boolean }>("GET", `/v1/osm/elders/${seg(elderId)}/line`, {
+      auth: true,
+    }),
+  );
+
+export const ringElder = (elderId: string) =>
+  osm(() => call<{ ok: boolean }>("POST", `/v1/osm/elders/${seg(elderId)}/ring`, { auth: true }));
