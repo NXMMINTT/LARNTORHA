@@ -99,3 +99,25 @@ test("call: silence three times → polite goodbye and hang up, not stuck", asyn
   await expect(page.getByText("ขอวางสายก่อนนะครับ")).toBeVisible({ timeout: 120_000 });
   await expect(page.getByRole("button", { name: "โทรใหม่" })).toBeVisible({ timeout: 20_000 });
 });
+
+test("call: chest pain mid-call shows the red alert before hang-up", async ({ page, context }) => {
+  test.setTimeout(150_000);
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = () =>
+      Promise.reject(new DOMException("Permission denied", "NotAllowedError"));
+  });
+  await login(page);
+  await page.goto("/call?elder=eld_somsri");
+  await page.getByRole("button", { name: "ให้น้องหลานโทรมา (ทดสอบ)" }).click();
+  await page.getByRole("button", { name: "รับสาย" }).click();
+  await expect(micPanel(page)).toBeVisible({ timeout: 40_000 });
+  await sayTyped(page, "เมื่อกี้เจ็บหน้าอกมาก");
+  await expect(micPanel(page)).toBeVisible({ timeout: 40_000 }); // replied (1669), still in the call
+
+  // a second tab: the อสม. dashboard already shows it, the call has not ended
+  const osm = await context.newPage();
+  await osm.goto("/dashboard");
+  const alerts = osm.getByRole("region", { name: "การ์ดแดงระหว่างสาย" });
+  await expect(alerts.getByText("ยายสมศรี")).toBeVisible();
+  await expect(alerts.getByText("รอลูกหลานกดรับทราบ (ภายใน 5 นาที)")).toBeVisible();
+});
