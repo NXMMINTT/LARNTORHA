@@ -28,7 +28,8 @@ import { startTransition, useActionState, useEffect, useRef, useState } from "re
 
 import { liveTurnAction, runDemoAction, type DemoState } from "@/app/demo/actions";
 import { RiskBadge, STATUS_META } from "@/components/Badge";
-import { Face } from "@/components/Brand";
+import { Face, Mascot, type Pose } from "@/components/Brand";
+import { FILLER, newCallId, SLOW_MS, startRingtone, useVoiceOut } from "@/components/call/voice";
 import type { CallAnalysis, DemoScenario, TranscriptTurn } from "@/lib/types";
 
 import { FlexPreview } from "./FlexPreview";
@@ -37,6 +38,14 @@ import { useSpeech } from "./useSpeech";
 type Turn = { speaker: "ai" | "elder"; text: string; urgent?: string | null };
 const MAX_AUTO_TURNS = 24; // safety cap on Bedrock calls per demo call
 type Phase = "idle" | "live" | "ended";
+/** Voice mode only: what น้องหลาน is doing, shown by the mascot in the phone. */
+type Voice = "idle" | "ringing" | "speaking" | "listening" | "thinking";
+const VOICE_POSE: Record<Exclude<Voice, "idle">, { pose: Pose; motion: string }> = {
+  ringing: { pose: "phone", motion: "motion-safe:animate-ring" },
+  speaking: { pose: "call", motion: "motion-safe:animate-talk" },
+  listening: { pose: "headset", motion: "" },
+  thinking: { pose: "laptop", motion: "motion-safe:animate-bob" },
+};
 
 const panel = "rounded-2xl border border-console-line/80 bg-white p-5 shadow-sm";
 const RISK_DOT = { red: "bg-danger", yellow: "bg-warn", green: "bg-ok" } as const;
@@ -180,7 +189,13 @@ function PhoneMock({
   canHangUp,
   onStart,
   onHangUp,
+  voice,
+  onAnswer,
+  onDecline,
 }: {
+  voice: Voice | null; // null = not the voice mode (the classic avatar)
+  onAnswer: () => void;
+  onDecline: () => void;
   phase: Phase;
   elderName: string;
   seconds: number;
@@ -208,19 +223,59 @@ function PhoneMock({
             <span>ต้นแบบ</span>
           </div>
 
+          {voice !== null && (
+            <span className="z-10 -mt-1 inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1 text-[11px] font-bold">
+              <Bot aria-hidden className="size-3.5" /> น้องหลานเป็น AI
+            </span>
+          )}
+
           {/* caller */}
           <div className="z-10 flex flex-col items-center gap-2 text-center">
-            <div className="relative my-2 flex items-center justify-center">
-              {speaking && (
-                <span
-                  aria-hidden
-                  className="absolute size-32 animate-ping rounded-full bg-brand-900/30"
-                />
-              )}
-              <span className="relative flex size-28 items-center justify-center overflow-hidden rounded-full bg-[#FFF1EA] shadow-2xl">
-                <Face className="size-[92%] translate-y-[3%]" />
-              </span>
-            </div>
+            {voice !== null && voice !== "idle" ? (
+              <div className="relative flex h-48 items-end justify-center">
+                {voice === "listening" && (
+                  <span
+                    aria-hidden
+                    className="absolute bottom-4 size-40 rounded-full bg-brand-600/25 motion-safe:animate-ping"
+                  />
+                )}
+                {voice === "ringing" && (
+                  <span
+                    aria-hidden
+                    className="absolute bottom-4 size-40 rounded-full border-4 border-[#06c755]/50 motion-safe:animate-ping"
+                  />
+                )}
+                <div className={VOICE_POSE[voice].motion}>
+                  <Mascot pose={VOICE_POSE[voice].pose} className="relative h-44 w-auto" priority />
+                </div>
+                {voice === "thinking" && (
+                  <span
+                    aria-hidden
+                    className="absolute right-2 top-2 flex gap-1 rounded-full bg-white px-2.5 py-1.5"
+                  >
+                    {[0, 150, 300].map((d) => (
+                      <span
+                        key={d}
+                        className="size-2 rounded-full bg-brand-900 motion-safe:animate-bounce"
+                        style={{ animationDelay: `${d}ms` }}
+                      />
+                    ))}
+                  </span>
+                )}
+              </div>
+            ) : (
+              <div className="relative my-2 flex items-center justify-center">
+                {speaking && (
+                  <span
+                    aria-hidden
+                    className="absolute size-32 animate-ping rounded-full bg-brand-900/30"
+                  />
+                )}
+                <span className="relative flex size-28 items-center justify-center overflow-hidden rounded-full bg-[#FFF1EA] shadow-2xl">
+                  <Face className="size-[92%] translate-y-[3%]" />
+                </span>
+              </div>
+            )}
             <div className="text-xl font-bold">น้องหลาน</div>
             <div className="text-[12px] text-white/70">ผู้ช่วย AI ที่ลูกหลานสมัครไว้</div>
             <div className="mt-1 font-mono text-[13px] text-white/80">
@@ -246,7 +301,32 @@ function PhoneMock({
 
           {/* call button */}
           <div className="z-10 flex flex-col items-center gap-2 pb-2">
-            {phase === "idle" ? (
+            {voice === "ringing" ? (
+              <div className="flex w-56 items-start justify-between">
+                <button
+                  type="button"
+                  onClick={onDecline}
+                  aria-label="ไม่รับสาย"
+                  className="flex flex-col items-center gap-1.5 text-[11px] text-white/70"
+                >
+                  <span className="flex size-16 items-center justify-center rounded-full bg-danger shadow-lg active:scale-95">
+                    <PhoneOff aria-hidden className="size-7" />
+                  </span>
+                  ไม่รับ
+                </button>
+                <button
+                  type="button"
+                  onClick={onAnswer}
+                  aria-label="รับสาย"
+                  className="flex flex-col items-center gap-1.5 text-[11px] text-white/70"
+                >
+                  <span className="flex size-16 animate-bounce items-center justify-center rounded-full bg-[#06c755] shadow-lg active:scale-95">
+                    <Phone aria-hidden className="size-7" />
+                  </span>
+                  รับสาย
+                </button>
+              </div>
+            ) : phase === "idle" ? (
               <button
                 type="button"
                 onClick={onStart}
@@ -270,8 +350,14 @@ function PhoneMock({
                 )}
               </button>
             )}
-            <span className="text-[11px] text-white/60">
-              {phase === "idle" ? "เริ่มสาย" : phase === "live" ? "วางสาย แล้วให้ AI สรุป" : ""}
+            <span className={`text-[11px] text-white/60 ${voice === "ringing" ? "hidden" : ""}`}>
+              {phase === "idle"
+                ? voice !== null
+                  ? "ให้น้องหลานโทรมา"
+                  : "เริ่มสาย"
+                : phase === "live"
+                  ? "วางสาย แล้วให้ AI สรุป"
+                  : ""}
             </span>
           </div>
         </div>
@@ -319,6 +405,11 @@ export function DemoRunner({
   const chatRef = useRef<HTMLOListElement>(null);
   const callGen = useRef(0); // bumps on reset so a pending scripted reply never lands in a new call
   const resultRef = useRef<HTMLElement>(null);
+  // voice mode: a real call (ring → answer → น้องหลาน speaks with ElevenLabs → mic opens by itself)
+  const [voiceState, setVoiceState] = useState<Voice>("idle");
+  const voiceOut = useVoiceOut();
+  const stopRingRef = useRef<(() => void) | null>(null);
+  const greetingRef = useRef<ReturnType<typeof liveTurnAction> | null>(null);
 
   // "ended" only while the summary runs or after it succeeded; an error leaves the call open to retry.
   const phase: Phase = hungUp && (pending || state.kind === "done") ? "ended" : callPhase;
@@ -356,6 +447,10 @@ export function DemoRunner({
     setTurns([]);
     turnsRef.current = [];
     speech.cancel();
+    stopRingRef.current?.();
+    stopRingRef.current = null;
+    voiceOut.stop();
+    setVoiceState("idle");
     setCursor(0);
     setTypingWho(null);
     runningRef.current = false;
@@ -411,15 +506,40 @@ export function DemoRunner({
     setTurns(next);
   }
 
+  /** Voice mode: น้องหลาน says one line out loud; false if the call moved on meanwhile. */
+  async function speakLine(text: string, gen: number): Promise<boolean> {
+    setVoiceState("speaking");
+    const played = await voiceOut.say(text);
+    if (gen !== callGen.current) return false;
+    setNotice(played ? null : "ตอนนี้เสียงไม่พร้อม น้องหลานตอบเป็นข้อความ");
+    return true;
+  }
+
+  /** Voice mode: open the mic (also barge-in while น้องหลาน is speaking). */
+  function listenNow() {
+    voiceOut.stop();
+    setVoiceState("listening");
+    speech.listen();
+  }
+
   /** Voice mode: one reply from น้องหลาน for the chat so far; hangs up when she says goodbye. */
   async function askAi(history: Turn[]) {
     const gen = callGen.current;
     setTypingWho("ai");
+    setVoiceState("thinking");
+    let filler: Promise<boolean> | null = null;
+    const timer = window.setTimeout(() => {
+      setVoiceState("speaking");
+      filler = voiceOut.say(FILLER);
+    }, SLOW_MS);
     const res = await liveTurnAction(elderId, "ai", null, history);
+    window.clearTimeout(timer);
+    if (filler) await filler;
     if (gen !== callGen.current) return;
     setTypingWho(null);
     if (!res.ok) {
       setNotice(res.message);
+      setVoiceState("idle");
       return;
     }
     setNotice(res.turn.source === "script" ? "Amazon Bedrock ไม่พร้อม ใช้บทสำรองแทน" : null);
@@ -428,7 +548,45 @@ export function DemoRunner({
       { speaker: "ai" as const, text: res.turn.text, urgent: res.turn.urgent },
     ];
     commit(next);
+    if (!(await speakLine(res.turn.text, gen))) return;
     if (res.turn.end) submit(next);
+    else listenNow();
+  }
+
+  /** Voice mode: the phone rings; the greeting and its audio are fetched while it rings. */
+  function ring() {
+    voiceOut.begin(newCallId());
+    setVoiceState("ringing");
+    stopRingRef.current = startRingtone();
+    greetingRef.current = liveTurnAction(elderId, "ai", null, []).then((r) => {
+      if (r.ok) {
+        void voiceOut.prefetch(r.turn.text);
+        void voiceOut.prefetch(FILLER);
+      }
+      return r;
+    });
+  }
+
+  async function answer() {
+    stopRingRef.current?.();
+    stopRingRef.current = null;
+    voiceOut.unlock(); // inside the tap, so the phone may play sound
+    const gen = callGen.current;
+    setPhase("live");
+    setVoiceState("thinking");
+    setTypingWho("ai");
+    const res = await greetingRef.current;
+    if (gen !== callGen.current || !res) return;
+    setTypingWho(null);
+    if (!res.ok) {
+      setNotice(res.message);
+      setVoiceState("idle");
+      return;
+    }
+    setNotice(res.turn.source === "script" ? "Amazon Bedrock ไม่พร้อม ใช้บทสำรองแทน" : null);
+    const next = [{ speaker: "ai" as const, text: res.turn.text, urgent: res.turn.urgent }];
+    commit(next);
+    if (await speakLine(res.turn.text, gen)) listenNow();
   }
 
   /** Voice mode: the presenter's words become the elder's line, then น้องหลาน answers. */
@@ -460,10 +618,12 @@ export function DemoRunner({
   }
 
   function start() {
-    setPhase("live");
     if (voice) {
-      void askAi([]); // น้องหลาน opens the call; then the presenter presses the mic
-    } else if (auto) {
+      ring(); // the phone rings first, like a real call
+      return;
+    }
+    setPhase("live");
+    if (auto) {
       void runAuto([]);
     } else if (script.length > 0) {
       play(0);
@@ -506,24 +666,31 @@ export function DemoRunner({
     runningRef.current = false;
     setRunning(false);
     speech.cancel();
+    stopRingRef.current?.();
+    voiceOut.stop();
+    setVoiceState("idle");
     submit(turns);
   }
 
   const status = pending
     ? "Amazon Bedrock กำลังสรุปสาย…"
-    : phase === "idle"
-      ? "กดปุ่มเขียวเพื่อเริ่มสาย"
-      : phase === "ended"
-        ? state.kind === "done"
-          ? "สรุปเสร็จแล้ว ดูผลด้านล่าง"
-          : "วางสายแล้ว"
-        : speech.listening
-          ? "น้องหลานกำลังฟัง…"
-          : typingWho === "elder"
-            ? "ผู้สูงอายุ (จำลอง) กำลังพูด…"
-            : typingWho === "ai" || last?.speaker === "ai"
-              ? "น้องหลานกำลังพูด…"
-              : "รอผู้สูงอายุพูด…";
+    : voice && voiceState === "ringing"
+      ? "น้องหลานโทรมา…"
+      : phase === "idle"
+        ? "กดปุ่มเขียวเพื่อเริ่มสาย"
+        : phase === "ended"
+          ? state.kind === "done"
+            ? "สรุปเสร็จแล้ว ดูผลด้านล่าง"
+            : "วางสายแล้ว"
+          : voice && voiceState === "speaking"
+            ? "น้องหลานกำลังพูด…"
+            : speech.listening
+              ? "น้องหลานกำลังฟัง…"
+              : typingWho === "elder"
+                ? "ผู้สูงอายุ (จำลอง) กำลังพูด…"
+                : typingWho === "ai" || last?.speaker === "ai"
+                  ? "น้องหลานกำลังพูด…"
+                  : "รอผู้สูงอายุพูด…";
 
   return (
     <div className="flex flex-col gap-6">
@@ -589,7 +756,7 @@ export function DemoRunner({
         </div>
         <p className="m-0 text-[13px] text-ink-muted">
           {voice
-            ? "คุณเป็นผู้สูงอายุ: กดปุ่มเขียวให้น้องหลานทักก่อน แล้วกดไมค์พูดตอบ น้องหลานจะฟังแล้วตอบเป็นข้อความ"
+            ? "คุณเป็นผู้สูงอายุ: กดปุ่มเขียวให้น้องหลานโทรมา แล้วกดรับสาย น้องหลานพูดเป็นเสียงจริง พูดจบแล้วไมค์จะเปิดฟังเอง กดไมค์เพื่อพูดแทรกได้"
             : auto
               ? "เลือกเรื่องที่ผู้สูงอายุจำลองจะเล่า แล้วกดปุ่มเขียว น้องหลานกับผู้สูงอายุจำลองจะคุยกันเองจนวางสาย"
               : "เลือกสถานการณ์เพื่อเล่นทีละประโยค หรือพิมพ์เองทั้งสาย"}
@@ -645,11 +812,27 @@ export function DemoRunner({
             elderName={elderName}
             seconds={seconds}
             status={status}
-            speaking={phase === "live" && (typing || last?.speaker === "ai")}
+            speaking={
+              phase === "live" &&
+              (voice ? voiceState === "speaking" : typing || last?.speaker === "ai")
+            }
             pending={pending}
             canHangUp={turns.some((t) => t.speaker === "elder") && (auto || !typing)}
             onStart={start}
             onHangUp={hangUp}
+            voice={
+              voice
+                ? speech.listening
+                  ? "listening"
+                  : voiceState === "listening"
+                    ? "idle"
+                    : voiceState === "idle" && phase === "live"
+                      ? "listening"
+                      : voiceState
+                : null
+            }
+            onAnswer={() => void answer()}
+            onDecline={() => reset()}
           />
         </div>
 
@@ -662,8 +845,7 @@ export function DemoRunner({
               <MessageSquareQuote aria-hidden className="size-5 text-brand-900" /> บทสนทนาในสาย
             </h2>
             <span className="rounded-full border border-dashed border-console-line px-2.5 py-0.5 text-[12px] text-ink-muted">
-              {voice ? "พูดด้วยเสียง · AI ตอบเป็นข้อความ" : auto ? "AI คุยกันเอง" : "พิมพ์แทนเสียง"} ·
-              ข้อมูลสมมติ
+              {voice ? "สายจริง · น้องหลานพูดด้วยเสียง" : auto ? "AI คุยกันเอง" : "พิมพ์แทนเสียง"} · ข้อมูลสมมติ
             </span>
           </div>
 
@@ -675,7 +857,7 @@ export function DemoRunner({
             {turns.length === 0 && (
               <li className="m-auto max-w-sm text-center text-[14px] text-ink-muted">
                 {voice
-                  ? `กดปุ่มเขียวที่โทรศัพท์ น้องหลานจะทัก${elderName}ก่อน แล้วกดไมค์ด้านล่างเพื่อพูดตอบแทน${elderName}`
+                  ? `กดปุ่มเขียวที่โทรศัพท์ เครื่องจะดังเหมือนสายเข้า กดรับสาย แล้วน้องหลานจะทัก${elderName}ด้วยเสียง จากนั้นพูดตอบแทน${elderName}ได้เลย`
                   : auto
                     ? `กดปุ่มเขียวที่โทรศัพท์ น้องหลานจะโทรหา${elderName} แล้วคุยกับผู้สูงอายุจำลอง${scenario ? ` ในสถานการณ์ “${scenario.title}”` : ""} จนวางสาย`
                     : scenario && script.length > 0
@@ -755,7 +937,7 @@ export function DemoRunner({
                 <>
                   <button
                     type="button"
-                    onClick={speech.listening ? speech.stop : speech.listen}
+                    onClick={speech.listening ? speech.stop : listenNow}
                     disabled={typing || pending}
                     aria-pressed={speech.listening}
                     aria-label={speech.listening ? "พูดจบแล้ว" : "กดแล้วพูด"}
@@ -772,7 +954,9 @@ export function DemoRunner({
                       ? "กำลังฟัง… พูดจบแล้วรอสักครู่ หรือกดปุ่มอีกครั้ง"
                       : typing
                         ? "น้องหลานกำลังตอบ…"
-                        : `กดไมค์แล้วพูดแทน${elderName}`}
+                        : voiceState === "speaking"
+                          ? "กดไมค์เพื่อพูดแทรกได้"
+                          : `กดไมค์แล้วพูดแทน${elderName}`}
                   </span>
                 </>
               ) : (

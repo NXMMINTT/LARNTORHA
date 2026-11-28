@@ -11,14 +11,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { liveTurnAction, runDemoAction, type DemoState } from "@/app/demo/actions";
 import { Mascot, type Pose } from "@/components/Brand";
 import { useSpeech } from "@/components/demo/useSpeech";
+
+import { FILLER, newCallId, SLOW_MS, startRingtone } from "./voice";
 import type { LiveTurn } from "@/lib/types";
 
 type Phase = "ready" | "ringing" | "speaking" | "listening" | "thinking" | "ending" | "ended";
 type Turn = { speaker: "ai" | "elder"; text: string };
 
 const MAX_AI_TURNS = 24; // same limit as /demo
-const SLOW_MS = 3000; // §00.7: if the reply takes longer, น้องหลาน says a short filler
-const FILLER = "อืม ขอผมคิดแป๊บหนึ่งนะครับ";
 const RETRY_LINE = "ขอโทษครับ สัญญาณไม่ค่อยดี พูดอีกครั้งได้ไหมครับ";
 const NOT_HEARD = "ผมยังไม่ได้ยินเลยครับ ลองพูดอีกครั้งนะครับ";
 
@@ -31,39 +31,6 @@ const MASCOT: Record<Phase, { pose: Pose; label: string }> = {
   ending: { pose: "report", label: "กำลังส่งสรุปให้ลูกหลาน…" },
   ended: { pose: "wink", label: "วางสายแล้ว" },
 };
-
-function newCallId(): string {
-  return "call_" + crypto.randomUUID().replace(/-/g, "");
-}
-
-/** Two-tone ring like a phone, from WebAudio (no file to load). Returns stop(). */
-function startRingtone(): () => void {
-  const ctx = new AudioContext();
-  let stopped = false;
-  const ring = () => {
-    if (stopped) return;
-    const t = ctx.currentTime;
-    for (const [i, f] of [440, 480].entries()) {
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.frequency.value = f;
-      g.gain.setValueAtTime(0, t);
-      g.gain.linearRampToValueAtTime(0.08, t + 0.05);
-      g.gain.setValueAtTime(0.08, t + 1.2);
-      g.gain.linearRampToValueAtTime(0, t + 1.3);
-      o.connect(g).connect(ctx.destination);
-      o.start(t + i * 0.001);
-      o.stop(t + 1.35);
-    }
-  };
-  ring();
-  const id = window.setInterval(ring, 3000);
-  return () => {
-    stopped = true;
-    window.clearInterval(id);
-    void ctx.close().catch(() => {});
-  };
-}
 
 export function CallScreen({
   elders,
