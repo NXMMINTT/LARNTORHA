@@ -18,7 +18,7 @@
 | 2 | สแกน key ในหน้าเว็บ (bundle ฝั่ง client) | ✅ ไม่พบ key — Claude Code |
 | 3 | Bedrock Guardrail | ✅ เสร็จ, deploy task `larntorha:12` (Guardrail v2) — Kiro |
 | 4 | AgentCore streaming + prompt fix (ห้ามบอกชื่อยา, ห้ามเดาข้อมูลสุขภาพใน `summary_family`) + eval case | ⏳ เว็บ `b11-307c27d` (task `larntorha:14`) · agent deploy แล้ว 28 พ.ย. ค่ำ (Claude Code) · แก้ backend อ่าน stream ช้า (commit นี้) **รอ deploy เว็บรอบถัดไป** |
-| 5 | Error handling (ไมค์ไม่อนุญาต / เน็ตหลุด / Bedrock หรือ ElevenLabs ล่ม → ข้อความไทย + fallback Polly หรือข้อความ ไม่ค้าง) | รอ |
+| 5 | Error handling (ไมค์ไม่อนุญาต / เน็ตหลุด / Bedrock หรือ ElevenLabs ล่ม → ข้อความไทย + fallback Polly หรือข้อความ ไม่ค้าง) | ✅ โค้ดเสร็จ (Claude Code) · **รอ deploy เว็บ** (พร้อมแก้ stream ข้อ 4) |
 | 6 | Cost per user (log token, ตัวอักษร ElevenLabs, นาที Transcribe ต่อสาย + สรุปต้นทุน/ผู้ใช้/เดือน ที่ 1 สาย/วัน สายละ 3 นาที) | รอ |
 | 7 | S3 TTS cache (prefix `tts/`, lifecycle 30 วัน) | รอ (อนุมัติแล้ว) |
 | 8 | Rich menu ปุ่ม "ข้อมูลผู้สูงอายุ" → LIFF + auto-link `gdn_samlee` ตอน seed | รอ |
@@ -99,6 +99,20 @@
   CloudTrail วันนี้: `ModifyRule` 20 ครั้ง ถูกปฏิเสธครั้งเดียว (16:59:07) แล้ว rule เดียวกันสำเร็จใน 2 วินาทีถัดมา → เป็นอาการชั่วคราว ไม่ใช่ policy ขาด
   ข้อเสนอ: (ก) ไม่แก้ ถ้าเกิดอีกให้ deploy ซ้ำ (rollback เอง ไม่มี downtime) · (ข) ถ้าเกิดบ่อย เพิ่ม inline policy ให้ `ModifyRule` เฉพาะ
   listener-rule ของ ALB `ecs-express-gateway-alb-*` ใน `infra/deploy/app.yaml` (ต้องให้มายมิ้นอนุมัติ)
+
+### ข้อ 5 Error handling บน `/call` (28 พ.ย. ค่ำ, Claude Code)
+- **บั๊กที่เจอ (สายค้าง):** ถ้าเงียบหรือไมค์ไม่อนุญาต `useSpeech` ไม่แจ้งอะไรออกมา หน้าเลยค้างที่ "กำลังฟัง" ·
+  ถ้าเน็ตหลุด server action (`liveTurnAction`/`runDemoAction`) throw ใน browser แล้วไม่มีใคร catch ทำให้ค้างที่ "กำลังคิด" หรือ "กำลังส่งสรุป"
+- **แก้:**
+  - `useSpeech(onFinal, onFail?)`: แจ้ง code เมื่อพูดจบแล้วไม่มีข้อความ (`/demo` ไม่ได้รับผลกระทบ)
+  - `/call`: ไมค์ถูกบล็อก → แผงวิธีเปิดสิทธิ์ + "ลองอีกครั้ง" + ช่องพิมพ์แทน · เงียบ 3 ครั้ง → น้องหลานบอกลาแล้ววางสาย ·
+    เน็ตหลุด → แถบ "อินเทอร์เน็ตหลุด กำลังรอสัญญาณ…" แล้วรอสัญญาณ 15–30 วินาที · AI ล้ม 2 ครั้งติดกัน, โดน rate limit หรือออฟไลน์ → แผง "ลองอีกครั้ง" (ไม่วนถามซ้ำไม่จบ) ·
+    ทักทายล้ม → ลองใหม่ 1 ครั้ง แล้วขึ้นแผง (ไม่พูดประโยคสำรองแทน เพราะประโยคแรกต้องบอกว่าเป็น AI) · ส่งสรุปล้ม → "ส่งสรุปอีกครั้ง"
+  - `/v1/demo/calls` รับ `call_id` (ไม่บังคับ) ส่งซ้ำได้ 409 `already_sent` จึงไม่ส่งการ์ด LINE ซ้ำ
+  - ข้อความ error ของ server action เป็นภาษาไทยสุภาพ + "(รหัส N)" · TTS ล่ม = แสดงข้อความแทน (Polly ไม่มีเสียงไทย, จดใน README Decisions)
+- **เทส:** backend ruff/mypy/pytest ผ่าน (+1 เทส call_id ซ้ำ) · frontend tsc/eslint/vitest 65/build ผ่าน ·
+  Playwright 7/7 ผ่าน (เพิ่ม `tests/e2e/call.spec.ts`: ไมค์ถูกบล็อก→พิมพ์แทน→เน็ตหลุด→ลองใหม่→ส่งสรุปล้ม→ส่งอีกครั้ง, และเงียบ 3 ครั้ง→วางสายเอง)
+  รันกับ backend แยกพอร์ต 8010 (fake AI/TTS, ไม่ส่ง LINE จริง) · ติดตั้ง Chromium ของ Playwright ใหม่ (ถูกลบตอนเคลียร์ดิสก์)
 
 ## ติดปัญหา
 - 28 พ.ย.: **ดิสก์ C: เต็ม** (เหลือ ~150 MB) → `npm ci` ของ `LarnTorHaCloud/agentcore/cdk` ล้ม (ENOSPC) จึง deploy agent ไม่ได้ ·

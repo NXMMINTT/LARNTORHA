@@ -4,25 +4,80 @@
 // Speech out: one sentence at a time from /call/tts (ElevenLabs behind the backend, cached);
 // no audio (TTS down, cap reached) means the sentence stays on screen and the call goes on.
 // Hang up: the chat goes into the same pipeline as every call (Bedrock summary → LINE card).
-import { Bot, Mic, Phone, PhoneOff, RotateCcw } from "lucide-react";
+// Errors (M3): no mic, silence, network drop, AI slow or down, summary not sent → a polite Thai
+// line or panel with "ลองอีกครั้ง", never a call stuck on one screen.
+import { Bot, Mic, Phone, PhoneOff, RotateCcw, Send, WifiOff } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import { liveTurnAction, runDemoAction, type DemoState } from "@/app/demo/actions";
+import {
+  liveTurnAction,
+  runDemoAction,
+  type DemoState,
+  type LiveTurnResult,
+} from "@/app/demo/actions";
 import { Mascot, type Pose } from "@/components/Brand";
-import { useSpeech } from "@/components/demo/useSpeech";
+import { micBlocked, useSpeech, type SpeechFail } from "@/components/demo/useSpeech";
 
 import { streamTurn } from "./turnStream";
 import { FILLER, newCallId, SLOW_MS, startRingtone } from "./voice";
 import type { LiveTurn } from "@/lib/types";
 
-type Phase = "ready" | "ringing" | "speaking" | "listening" | "thinking" | "ending" | "ended";
+type Phase =
+  "ready" | "ringing" | "speaking" | "listening" | "thinking" | "problem" | "ending" | "ended";
 type Turn = { speaker: "ai" | "elder"; text: string };
+type Problem = { kind: "mic" | "ai"; message: string };
 
 const MAX_AI_TURNS = 24; // same limit as /demo
 const MAX_CALL_MS = 10 * 60 * 1000;
 const RETRY_LINE = "ขอโทษครับ สัญญาณไม่ค่อยดี พูดอีกครั้งได้ไหมครับ";
 const NOT_HEARD = "ผมยังไม่ได้ยินเลยครับ ลองพูดอีกครั้งนะครับ";
+const GIVE_UP = "ผมไม่ได้ยินเสียงเลยครับ ขอวางสายก่อนนะครับ แล้วจะโทรมาใหม่ครับ";
+const AI_DOWN = "ขออภัย น้องหลานตอบไม่ได้ชั่วคราว ระบบอาจขัดข้องหรือตอบช้า กรุณาลองอีกครั้ง";
+const OFFLINE = "อินเทอร์เน็ตหลุด กรุณาตรวจสัญญาณ แล้วกดลองอีกครั้ง";
+const SEND_FAILED = "ขออภัย ส่งสรุปไม่สำเร็จ อาจเป็นเพราะอินเทอร์เน็ต กรุณากดส่งอีกครั้ง";
+const MIC_HELP: Record<string, string> = {
+  "not-allowed":
+    "เบราว์เซอร์ยังไม่อนุญาตให้ใช้ไมค์ กดรูปแม่กุญแจหรือไมค์ที่แถบที่อยู่ เลือก \"อนุญาต\" แล้วกดลองอีกครั้ง",
+  "service-not-allowed": "เบราว์เซอร์นี้ไม่อนุญาตให้แปลงเสียง ลองเปิดด้วย Chrome หรือ Safari",
+  "audio-capture": "ไม่พบไมโครโฟน หรือแอปอื่นกำลังใช้อยู่ ตรวจไมค์แล้วกดลองอีกครั้ง",
+};
+const MAX_AI_FAILS = 2; // then stop and show the problem panel instead of looping
+
+function subscribeOnline(onChange: () => void): () => void {
+  window.addEventListener("online", onChange);
+  window.addEventListener("offline", onChange);
+  return () => {
+    window.removeEventListener("online", onChange);
+    window.removeEventListener("offline", onChange);
+  };
+}
+
+/** Resolves true when the browser is (back) online, false after ms without a connection. */
+function waitOnline(ms: number): Promise<boolean> {
+  if (navigator.onLine) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const back = () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("online", back);
+      resolve(true);
+    };
+    const timer = window.setTimeout(() => {
+      window.removeEventListener("online", back);
+      resolve(false);
+    }, ms);
+    window.addEventListener("online", back);
+  });
+}
+
+/** liveTurnAction, but a dropped connection (the action itself throws) is an ordinary failure. */
+async function safeLiveTurn(elderId: string, history: Turn[]): Promise<LiveTurnResult> {
+  try {
+    return await liveTurnAction(elderId, "ai", null, history);
+  } catch {
+    return { ok: false, message: navigator.onLine ? AI_DOWN : OFFLINE };
+  }
+}
 
 const MASCOT: Record<Phase, { pose: Pose; label: string }> = {
   ready: { pose: "phone", label: "พร้อมโทร" },
@@ -30,6 +85,7 @@ const MASCOT: Record<Phase, { pose: Pose; label: string }> = {
   speaking: { pose: "call", label: "น้องหลานกำลังพูด" },
   listening: { pose: "headset", label: "น้องหลานกำลังฟัง" },
   thinking: { pose: "laptop", label: "น้องหลานกำลังคิด" },
+  problem: { pose: "care", label: "ขอโทษครับ มีปัญหานิดหน่อย" },
   ending: { pose: "report", label: "กำลังส่งสรุปให้ลูกหลาน…" },
   ended: { pose: "wink", label: "วางสายแล้ว" },
 };
@@ -47,7 +103,13 @@ export function CallScreen({
   const [textOnly, setTextOnly] = useState(false); // the last sentence had no audio
   const [latency, setLatency] = useState<number | null>(null);
   const [result, setResult] = useState<DemoState | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const [typed, setTyped] = useState("");
+  const [unsent, setUnsent] = useState<FormData | null>(null); // the summary to send again
+  const online = useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true);
 
+  const retryRef = useRef<(() => void) | null>(null); // what "ลองอีกครั้ง" does
+  const aiFails = useRef(0);
   const turnsRef = useRef<Turn[]>([]);
   const callIdRef = useRef<string>("");
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -102,6 +164,21 @@ export function CallScreen({
     [audioFor],
   );
 
+  /** Send the summary; on a dropped connection keep it so "ส่งอีกครั้ง" can retry (same call_id). */
+  const send = useCallback(async (fd: FormData) => {
+    setPhase("ending");
+    if (!navigator.onLine) await waitOnline(15000);
+    let res: DemoState;
+    try {
+      res = await runDemoAction({ kind: "idle" }, fd);
+    } catch {
+      res = { kind: "error", message: SEND_FAILED };
+    }
+    setUnsent(res.kind === "error" ? fd : null);
+    setResult(res);
+    setPhase("ended");
+  }, []);
+
   const hangUp = useCallback(async () => {
     if (!liveRef.current) return;
     liveRef.current = false;
@@ -109,7 +186,8 @@ export function CallScreen({
     window.clearTimeout(callTimerRef.current);
     audioRef.current?.pause();
     speakDone.current?.();
-    setPhase("ending");
+    setProblem(null);
+    setUnsent(null);
     const turns = turnsRef.current;
     if (!turns.some((t) => t.speaker === "elder")) {
       setPhase("ended");
@@ -120,20 +198,35 @@ export function CallScreen({
     fd.set("elder_id", elderId);
     fd.set("mode", "turns");
     fd.set("turns", JSON.stringify(turns));
-    setResult(await runDemoAction({ kind: "idle" }, fd));
-    setPhase("ended");
-  }, [elderId]);
+    fd.set("call_id", callIdRef.current); // sending again cannot send a second card
+    await send(fd);
+  }, [elderId, send]);
 
-  // useSpeech keeps its callback; the latest handler is read through this ref (set in an effect).
+  /** Stop the call flow on a panel with a reason and a retry; the hang-up button stays. */
+  const showProblem = useCallback((p: Problem, retry: () => void) => {
+    if (!liveRef.current) return;
+    retryRef.current = retry;
+    setTyped("");
+    setProblem(p);
+    setPhase("problem");
+  }, []);
+
+  // useSpeech keeps its callbacks; the latest handlers are read through refs (set in an effect).
   const onHeardRef = useRef<(heard: string) => Promise<void>>(async () => {});
+  const onFailRef = useRef<(code: SpeechFail) => Promise<void>>(async () => {});
+  const replyRef = useRef<() => Promise<void>>(async () => {});
   const speech = useSpeech(
     useCallback((heard: string) => {
       void onHeardRef.current(heard);
+    }, []),
+    useCallback((code: SpeechFail) => {
+      void onFailRef.current(code);
     }, []),
   );
 
   const listen = useCallback(() => {
     if (!liveRef.current) return;
+    setProblem(null);
     setPhase("listening");
     setCaption("");
     speech.listen();
@@ -174,32 +267,49 @@ export function CallScreen({
 
     let text: string | null = null;
     let end = false;
+    let why = AI_DOWN;
+    const rateLimited = !streamed.ok && streamed.rateLimited;
     if (streamed.ok) {
       text = streamed.turn.text;
       end = streamed.turn.end;
     } else if (streamed.said.length) {
       text = streamed.said.join(" "); // cut half way: keep what was said
+    } else if (rateLimited) {
+      why = "ใช้งานถี่เกินไป กรุณารอประมาณ 1 นาทีแล้วกดลองอีกครั้ง";
     } else {
-      const res = await liveTurnAction(elderId, "ai", null, turnsRef.current);
+      const res = await safeLiveTurn(elderId, turnsRef.current);
       if (res.ok) {
         text = res.turn.text;
         end = res.turn.end;
         setLatency(Math.round(performance.now() - started));
         speak(text);
+      } else if (res.message) {
+        why = res.message;
       }
     }
     await queue;
     if (filler) await filler;
     if (!liveRef.current) return;
     if (text === null) {
+      aiFails.current += 1;
+      if (!navigator.onLine && !(await waitOnline(15000))) why = OFFLINE;
+      if (!liveRef.current) return;
+      if (aiFails.current >= MAX_AI_FAILS || rateLimited || why === OFFLINE) {
+        showProblem({ kind: "ai", message: why }, () => {
+          aiFails.current = 0;
+          void replyRef.current();
+        });
+        return;
+      }
       await say(RETRY_LINE);
       listen();
       return;
     }
+    aiFails.current = 0;
     turnsRef.current = [...turnsRef.current, { speaker: "ai", text }];
     if (end || aiTurns + 1 >= MAX_AI_TURNS) void hangUp();
     else listen();
-  }, [audioFor, elderId, hangUp, listen, say]);
+  }, [audioFor, elderId, hangUp, listen, say, showProblem]);
 
   const onHeard = useCallback(
     async (heard: string) => {
@@ -207,7 +317,10 @@ export function CallScreen({
       const text = heard.trim();
       if (!text) {
         notHeard.current += 1;
-        if (notHeard.current > 2) return void hangUp();
+        if (notHeard.current > 2) {
+          await say(GIVE_UP);
+          return void hangUp();
+        }
         await say(NOT_HEARD);
         listen();
         return;
@@ -219,9 +332,68 @@ export function CallScreen({
     },
     [hangUp, listen, reply, say],
   );
+
+  /** The utterance ended without text: fix the mic, wait for the network, or ask again. */
+  const onSpeechFail = useCallback(
+    async (code: SpeechFail) => {
+      if (!liveRef.current) return;
+      if (micBlocked(code)) {
+        showProblem({ kind: "mic", message: MIC_HELP[code] ?? MIC_HELP["audio-capture"] }, listen);
+        return;
+      }
+      if (code === "network" && !navigator.onLine) {
+        if (await waitOnline(30000)) listen();
+        else showProblem({ kind: "ai", message: OFFLINE }, listen);
+        return;
+      }
+      await onHeard(""); // silence or a Transcribe hiccup: "I didn't hear you", at most 3 times
+    },
+    [listen, onHeard, showProblem],
+  );
   useEffect(() => {
     onHeardRef.current = onHeard;
-  }, [onHeard]);
+    onFailRef.current = onSpeechFail;
+    replyRef.current = reply;
+  }, [onHeard, onSpeechFail, reply]);
+
+  /** น้องหลาน's first line (it must say it is an AI, so there is no scripted stand-in). */
+  const fetchGreeting = useCallback(
+    (): Promise<LiveTurn | null> =>
+      safeLiveTurn(elderId, []).then((r) => {
+        if (!r.ok) return null;
+        void audioFor(r.turn.text);
+        void audioFor(FILLER);
+        return r.turn;
+      }),
+    [audioFor, elderId],
+  );
+
+  const greetRef = useRef<() => Promise<void>>(async () => {});
+  const greet = useCallback(async () => {
+    setProblem(null);
+    setPhase("thinking");
+    const started = performance.now();
+    let greeting = await greetingRef.current;
+    if (!greeting && liveRef.current) {
+      if (!navigator.onLine) await waitOnline(15000);
+      greeting = await fetchGreeting(); // one more try before telling anyone
+    }
+    if (!liveRef.current) return;
+    if (!greeting) {
+      greetingRef.current = null;
+      showProblem({ kind: "ai", message: navigator.onLine ? AI_DOWN : OFFLINE }, () => {
+        void greetRef.current();
+      });
+      return;
+    }
+    setLatency(Math.round(performance.now() - started));
+    turnsRef.current = [{ speaker: "ai", text: greeting.text }];
+    await say(greeting.text);
+    listen();
+  }, [fetchGreeting, listen, say, showProblem]);
+  useEffect(() => {
+    greetRef.current = greet;
+  }, [greet]);
 
   /** Start ringing; meanwhile fetch the greeting and its audio so answering has no wait. */
   const ring = () => {
@@ -229,18 +401,16 @@ export function CallScreen({
     turnsRef.current = [];
     audioCache.current = new Map();
     notHeard.current = 0;
+    aiFails.current = 0;
+    setUnsent(null);
     setResult(null);
+    setProblem(null);
     setLatency(null);
     setCaption("");
     liveRef.current = true;
     setPhase("ringing");
     stopRingRef.current = startRingtone();
-    greetingRef.current = liveTurnAction(elderId, "ai", null, []).then((r) => {
-      if (!r.ok) return null;
-      void audioFor(r.turn.text);
-      void audioFor(FILLER);
-      return r.turn;
-    });
+    greetingRef.current = fetchGreeting();
   };
 
   const answer = async () => {
@@ -250,15 +420,16 @@ export function CallScreen({
     callTimerRef.current = window.setTimeout(() => void hangUp(), MAX_CALL_MS);
     // Unlock audio playback inside the tap (mobile browsers need a user gesture).
     audioRef.current?.play().catch(() => {});
-    setPhase("thinking");
-    const started = performance.now();
-    const greeting = await greetingRef.current;
-    if (!liveRef.current) return;
-    setLatency(Math.round(performance.now() - started));
-    const text = greeting?.text ?? RETRY_LINE;
-    if (greeting) turnsRef.current = [{ speaker: "ai", text }];
-    await say(text);
-    listen();
+    await greet();
+  };
+
+  /** The mic panel's fallback: type what the elder said (laptops without a mic, tests). */
+  const sendTyped = () => {
+    const text = typed.trim().slice(0, 1000);
+    if (!text) return;
+    setTyped("");
+    setProblem(null);
+    void onHeard(text);
   };
 
   /** Barge-in: stop น้องหลาน and listen now. */
@@ -288,6 +459,15 @@ export function CallScreen({
       <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-900 px-4 py-1.5 text-[15px] font-bold text-white">
         <Bot aria-hidden className="size-4" /> น้องหลานเป็น AI
       </span>
+
+      {!online && phase !== "ready" && (
+        <p
+          role="status"
+          className="m-0 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-warn-bg px-4 py-3 text-[17px] font-semibold text-ink"
+        >
+          <WifiOff aria-hidden className="size-5 shrink-0" /> อินเทอร์เน็ตหลุด กำลังรอสัญญาณ…
+        </p>
+      )}
 
       <div className="relative mt-2 flex size-64 items-center justify-center">
         {phase === "listening" && (
@@ -340,7 +520,7 @@ export function CallScreen({
         {phase === "listening" && speech.interim && (
           <p className="m-0 text-[22px] leading-relaxed text-ink-muted">{speech.interim}</p>
         )}
-        {phase !== "listening" && caption && (
+        {phase !== "listening" && phase !== "problem" && caption && (
           <p className="m-0 rounded-2xl bg-white px-4 py-3 text-[22px] leading-relaxed text-ink shadow-sm">
             {caption}
           </p>
@@ -400,6 +580,58 @@ export function CallScreen({
         </div>
       )}
 
+      {phase === "problem" && problem && (
+        <div className="flex w-full flex-col gap-3" role="alert">
+          <p className="m-0 rounded-2xl bg-white px-4 py-3 text-[18px] leading-relaxed text-ink shadow-sm">
+            {problem.message}
+          </p>
+          <button
+            type="button"
+            onClick={() => retryRef.current?.()}
+            className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-brand-600 text-[19px] font-bold text-white"
+          >
+            <RotateCcw aria-hidden className="size-5" /> ลองอีกครั้ง
+          </button>
+          {problem.kind === "mic" && (
+            <form
+              className="flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                sendTyped();
+              }}
+            >
+              <label className="sr-only" htmlFor="typed-line">
+                พิมพ์สิ่งที่ผู้สูงอายุพูดแทนเสียง
+              </label>
+              <input
+                id="typed-line"
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                maxLength={1000}
+                placeholder="หรือพิมพ์แทนเสียง…"
+                className="min-h-12 flex-1 rounded-xl border border-line bg-white px-3 text-[17px]"
+              />
+              <button
+                type="submit"
+                disabled={!typed.trim()}
+                aria-label="ส่งข้อความ"
+                className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-xl bg-brand-900 text-white disabled:opacity-50"
+              >
+                <Send aria-hidden className="size-5" />
+              </button>
+            </form>
+          )}
+          <div className="flex justify-center">
+            <CallButton
+              label="วางสาย"
+              tone="red"
+              onClick={() => void hangUp()}
+              icon={<PhoneOff className="size-9" />}
+            />
+          </div>
+        </div>
+      )}
+
       {inCall && (
         <div className="mt-2 flex w-full items-start justify-around">
           <CallButton
@@ -439,6 +671,15 @@ export function CallScreen({
             <p className="m-0 rounded-2xl bg-white px-4 py-3 text-[17px] text-danger shadow-sm">
               {result.message}
             </p>
+          )}
+          {result?.kind === "error" && unsent && (
+            <button
+              type="button"
+              onClick={() => void send(unsent)}
+              className="inline-flex min-h-14 items-center justify-center gap-2 rounded-full bg-brand-600 text-[19px] font-bold text-white"
+            >
+              <Send aria-hidden className="size-5" /> ส่งสรุปอีกครั้ง
+            </button>
           )}
           <button
             type="button"

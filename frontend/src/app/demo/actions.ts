@@ -17,13 +17,17 @@ import {
 import type { DemoCallResult, LiveTurn } from "@/lib/types";
 
 const RATE_LIMITED = "ใช้งานถี่เกินไป กรุณารอประมาณ 1 นาทีแล้วลองใหม่";
+const ALREADY_SENT = "ส่งสรุปของสายนี้ไปแล้ว";
 
-/** Thai message for a failed backend call: the rate limit gets its own plain sentence. */
+/** Polite Thai message for a failed backend call, with a short code to report (M3). */
 function failMessage(e: unknown, what: string): string {
   if (e instanceof ApiError && e.status === 429) return RATE_LIMITED;
-  const code = e instanceof ApiError ? ` (${e.status} ${e.code})` : "";
-  return `${what}${code}`;
+  if (e instanceof ApiError && e.status === 409) return ALREADY_SENT;
+  const code = e instanceof ApiError ? ` (รหัส ${e.status})` : "";
+  return `ขออภัย ${what} ระบบอาจขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้ง${code}`;
 }
+
+const CALL_ID = /^[A-Za-z0-9_-]{8,48}$/;
 
 export type DemoState =
   | { kind: "idle" }
@@ -86,7 +90,8 @@ export async function runDemoAction(_prev: DemoState, fd: FormData): Promise<Dem
     if (!transcript.some((t) => t.speaker === "elder")) {
       return { kind: "error", message: "ยังไม่มีคำพูดของผู้สูงอายุในสายนี้" };
     }
-    body = { elder_id: elderId, transcript };
+    const callId = String(fd.get("call_id") ?? "");
+    body = { elder_id: elderId, transcript, ...(CALL_ID.test(callId) ? { call_id: callId } : {}) };
   } else if (fd.get("mode") === "typed") {
     const transcript = parseTranscript(String(fd.get("transcript") ?? ""));
     if (!transcript.some((t) => t.speaker === "elder")) {

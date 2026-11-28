@@ -75,6 +75,11 @@ class DemoCallIn(BaseModel):
     elder_id: str
     scenario_id: str | None = None
     transcript: list[TranscriptTurn] | None = Field(default=None, min_length=1, max_length=200)
+    # The /call page sends its own id so that "send again" after a network drop cannot send a
+    # second LINE card for the same call (process_call skips a call_id it already has).
+    call_id: str | None = Field(
+        default=None, min_length=8, max_length=48, pattern=r"^[A-Za-z0-9_-]+$"
+    )
 
     @model_validator(mode="after")
     def _one(self) -> "DemoCallIn":
@@ -108,7 +113,7 @@ def demo_call(body: DemoCallIn, deps: DepsDep) -> dict[str, Any]:
         turns = body.transcript or []
     now = datetime.now(UTC)
     req = CallIn(
-        call_id=f"demo_{secrets.token_hex(8)}",
+        call_id=f"demo_{body.call_id or secrets.token_hex(8)}",
         elder_id=body.elder_id,
         started_at=now,
         duration_sec=min(3600, 30 * len(turns)),
@@ -119,6 +124,8 @@ def demo_call(body: DemoCallIn, deps: DepsDep) -> dict[str, Any]:
         result = process_call(deps, req, now)
     except CallError as e:
         raise HTTPException(e.status, e.code) from e
+    if result.get("duplicate"):
+        raise HTTPException(409, "already_sent")
     analysis = result.pop("_analysis")
     cards = result.pop("_cards")
     return {

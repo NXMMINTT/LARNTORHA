@@ -1,0 +1,90 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// /call error handling (M3): no mic permission, typing instead, the internet dropping mid-call,
+// and a summary that failed to send. Headless Chromium has a silent fake mic; the first test
+// makes getUserMedia refuse, like a user who tapped "Block".
+
+async function login(page: Page) {
+  await page.goto("/login");
+  await page.fill('[name="phone"]', "081-234-5678");
+  await page.fill('[name="password"]', "demo-password");
+  await page.getByRole("button", { name: "เข้าสู่ระบบ" }).click();
+  await page.waitForURL("**/dashboard");
+}
+
+test.beforeEach(async ({ request }) => {
+  await request.post(`${process.env.E2E_BACKEND_URL ?? "http://localhost:8000"}/v1/demo/reset`, {
+    headers: { "X-Internal-Token": process.env.INTERNAL_API_TOKEN ?? "" },
+  });
+});
+
+const micPanel = (page: Page) => page.getByText("ยังไม่อนุญาตให้ใช้ไมค์");
+
+async function sayTyped(page: Page, text: string) {
+  await page.getByPlaceholder("หรือพิมพ์แทนเสียง…").fill(text);
+  await page.getByRole("button", { name: "ส่งข้อความ" }).click();
+}
+
+test("call: no mic → type instead, internet drop → retry, summary send again", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(150_000);
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = () =>
+      Promise.reject(new DOMException("Permission denied", "NotAllowedError"));
+  });
+  await login(page);
+  await page.goto("/call");
+  await page.getByRole("button", { name: "ให้น้องหลานโทรมา (ทดสอบ)" }).click();
+  await page.getByRole("button", { name: "รับสาย" }).click();
+
+  // Greeting, then listening fails on the mic: a panel with how to fix it, not a stuck screen.
+  await expect(micPanel(page)).toBeVisible({ timeout: 40_000 });
+  await expect(page.getByRole("button", { name: "ลองอีกครั้ง" })).toBeVisible();
+
+  await sayTyped(page, "สบายดีจ้า วันนี้ไปรดน้ำผักมา");
+  await expect(micPanel(page)).toBeVisible({ timeout: 40_000 }); // replied, then listened again
+
+  // Internet drops while น้องหลาน is answering: banner, then (still offline) a retry panel.
+  await context.setOffline(true);
+  await sayTyped(page, "กินข้าวแล้วจ้า");
+  await expect(page.getByText("อินเทอร์เน็ตหลุด กำลังรอสัญญาณ…")).toBeVisible();
+  await expect(page.getByText("อินเทอร์เน็ตหลุด กรุณาตรวจสัญญาณ")).toBeVisible({ timeout: 30_000 });
+  await context.setOffline(false);
+
+  // The summary fails to send once (server action dropped), then "ส่งสรุปอีกครั้ง" works.
+  let dropped = false;
+  await page.route("**/call", async (route) => {
+    const r = route.request();
+    if (
+      !dropped &&
+      r.method() === "POST" &&
+      (await r.headerValue("next-action")) &&
+      (r.postData() ?? "").includes("turns")
+    ) {
+      dropped = true;
+      return route.abort();
+    }
+    return route.continue();
+  });
+  await page.getByRole("button", { name: "ลองอีกครั้ง" }).click();
+  // The retry answers; the scripted น้องหลาน may also end the call by itself here.
+  const failed = page.getByText("ส่งสรุปไม่สำเร็จ");
+  await expect(micPanel(page).or(failed)).toBeVisible({ timeout: 40_000 });
+  if (await micPanel(page).isVisible()) await page.getByRole("button", { name: "วางสาย" }).click();
+  await expect(failed).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "ส่งสรุปอีกครั้ง" }).click();
+  await expect(page.getByText(/ส่งสรุปแล้ว · สถานะ/)).toBeVisible({ timeout: 40_000 });
+});
+
+test("call: silence three times → polite goodbye and hang up, not stuck", async ({ page }) => {
+  test.setTimeout(150_000);
+  await login(page);
+  await page.goto("/call");
+  await page.getByRole("button", { name: "ให้น้องหลานโทรมา (ทดสอบ)" }).click();
+  await page.getByRole("button", { name: "รับสาย" }).click();
+  await expect(page.getByText("ผมยังไม่ได้ยินเลยครับ")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("ขอวางสายก่อนนะครับ")).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByRole("button", { name: "โทรใหม่" })).toBeVisible({ timeout: 20_000 });
+});

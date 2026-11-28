@@ -163,7 +163,7 @@ export const getSttSession = () =>
   );
 
 export const runDemoCall = (
-  body: { elder_id: string } & (
+  body: { elder_id: string; call_id?: string } & (
     { scenario_id: string } | { transcript: { speaker: "ai" | "elder"; text: string }[] }
   ),
 ) => call<DemoCallResult>("POST", "/v1/demo/calls", { body });

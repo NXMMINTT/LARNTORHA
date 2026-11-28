@@ -573,6 +573,24 @@ def test_demo_scenario_runs_full_pipeline(env: dict[str, Any]) -> None:
     assert reset == {"ok": True}
 
 
+def test_demo_call_sent_again_with_its_call_id_is_not_sent_twice(env: dict[str, Any]) -> None:
+    c = env["client"]
+    body = {
+        "elder_id": "eld_somsri",
+        "call_id": "call_0123456789abcdef",
+        "transcript": [
+            {"speaker": "ai", "text": "สวัสดีครับ ผมน้องหลาน ผู้ช่วย AI ครับ"},
+            {"speaker": "elder", "text": "สบายดีจ้า ผักบุ้งขึ้นแล้ว"},
+        ],
+    }
+    first = c.post("/v1/demo/calls", json=body, headers=H)
+    assert first.status_code == 200 and first.json()["call_id"] == "demo_call_0123456789abcdef"
+    again = c.post("/v1/demo/calls", json=body, headers=H)
+    assert again.status_code == 409 and again.json()["error"] == "already_sent"
+    bad = c.post("/v1/demo/calls", json={**body, "call_id": "x/../y"}, headers=H)
+    assert bad.status_code == 422
+
+
 def test_demo_line_user_linked_on_seed() -> None:
     from app.repo.seed import link_demo_line
 

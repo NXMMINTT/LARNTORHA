@@ -84,10 +84,29 @@ const ERRORS: Record<string, string> = {
   transcribe: "แปลงเสียงไม่สำเร็จ (Amazon Transcribe) ลองกดพูดใหม่",
 };
 
+export type SpeechFail =
+  | "not-allowed"
+  | "service-not-allowed"
+  | "audio-capture"
+  | "no-speech"
+  | "network"
+  | "transcribe";
+
+/** Mic problems the speaker has to fix (permission, no microphone); the rest are worth a retry. */
+export function micBlocked(code: string): boolean {
+  return code === "not-allowed" || code === "service-not-allowed" || code === "audio-capture";
+}
+
+function failCode(code: string): SpeechFail {
+  return code in ERRORS ? (code as SpeechFail) : "transcribe";
+}
+
 /**
  * Press to talk: listen() records one utterance; onFinal gets the text when the speaker stops.
+ * onFail gets a code when the utterance ends without text (silence, no mic, network), so a
+ * caller like /call can move on instead of waiting forever. Not called on cancel().
  */
-export function useSpeech(onFinal: (text: string) => void) {
+export function useSpeech(onFinal: (text: string) => void, onFail?: (code: SpeechFail) => void) {
   const supported = useSyncExternalStore(
     noop,
     () => canStream() || getCtor() !== null,
@@ -164,12 +183,14 @@ export function useSpeech(onFinal: (text: string) => void) {
         setInterim("");
       }
       if (useText && text.trim()) onFinal(text.trim());
+      else if (useText) onFail?.("no-speech");
     }
 
     function fail(code: string) {
       if (!active) return;
       setError(ERRORS[code] ?? `แปลงเสียงไม่สำเร็จ (${code})`);
       finish(false);
+      onFail?.(failCode(code));
     }
 
     sessionRef.current = {
@@ -448,7 +469,7 @@ export function useSpeech(onFinal: (text: string) => void) {
     } catch {
       fallback();
     }
-  }, [onFinal]);
+  }, [onFinal, onFail]);
 
   /** Stop listening and use what was heard so far. */
   const stop = useCallback(() => sessionRef.current?.stop(), []);
