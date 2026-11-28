@@ -12,6 +12,7 @@ export const ERROR_LABELS: Record<string, string> = {
   stt_network: "แปลงเสียง: เน็ต",
   stt_transcribe: "แปลงเสียงไม่สำเร็จ",
   tts_text_only: "ไม่มีเสียง (แสดงข้อความ)",
+  barge_in: "พูดแทรก (อัตโนมัติ)",
 };
 
 export const errorLabel = (k: string) => ERROR_LABELS[k] ?? k;

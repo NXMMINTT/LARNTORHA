@@ -19,6 +19,7 @@ import {
 import { Mascot, type Pose } from "@/components/Brand";
 import { micBlocked, useSpeech, type SpeechFail } from "@/components/demo/useSpeech";
 
+import { useBargeIn } from "./bargeIn";
 import { streamTurn } from "./turnStream";
 import { FILLER, newCallId, SLOW_MS, startRingtone } from "./voice";
 import type { LiveTurn } from "@/lib/types";
@@ -126,6 +127,7 @@ export function CallScreen({
   );
 
   const retryRef = useRef<(() => void) | null>(null); // what "ลองอีกครั้ง" does
+  const stopBargeRef = useRef<() => void>(() => {}); // closes the barge-in mic at hang-up
   // Measured per call and sent with the summary (cost per user, test report): numbers only.
   const statsRef = useRef(newStats());
   const listenAt = useRef<number | null>(null);
@@ -215,6 +217,7 @@ export function CallScreen({
   const hangUp = useCallback(async () => {
     if (!liveRef.current) return;
     liveRef.current = false;
+    stopBargeRef.current();
     stopRingRef.current?.();
     window.clearTimeout(callTimerRef.current);
     audioRef.current?.pause();
@@ -484,7 +487,20 @@ export function CallScreen({
     greetingRef.current = fetchGreeting();
   };
 
-  const answer = async () => {
+  /** Barge-in: stop น้องหลาน and listen now. */
+  const interrupt = () => {
+    bargeRef.current = true; // skip the sentences still queued
+    audioRef.current?.pause();
+    speakDone.current?.();
+  };
+
+  // Barge-in without the button: the mic listens while น้องหลาน speaks (echo-cancelled).
+  const barge = useBargeIn(phase === "speaking", () => {
+    countError("barge_in"); // counted with the call's numbers (not an error, just how often)
+    interrupt();
+  });
+
+  const answer = useCallback(async () => {
     stopRingRef.current?.();
     stopRingRef.current = null;
     // One call at most 10 minutes (request limits, CLAUDE.md §00.4).
@@ -492,8 +508,10 @@ export function CallScreen({
     // Unlock audio playback inside the tap (mobile browsers need a user gesture).
     audioRef.current?.play().catch(() => {});
     statsRef.current.answeredAt = Date.now();
+    stopBargeRef.current = barge.stop;
+    void barge.start(); // inside the tap: mobile browsers need a gesture
     await greet();
-  };
+  }, [barge, greet, hangUp]);
 
   /** The mic panel's fallback: type what the elder said (laptops without a mic, tests). */
   const sendTyped = () => {
@@ -502,13 +520,6 @@ export function CallScreen({
     setTyped("");
     setProblem(null);
     void onHeard(text);
-  };
-
-  /** Barge-in: stop น้องหลาน and listen now. */
-  const interrupt = () => {
-    bargeRef.current = true; // skip the sentences still queued
-    audioRef.current?.pause();
-    speakDone.current?.();
   };
 
   useEffect(
