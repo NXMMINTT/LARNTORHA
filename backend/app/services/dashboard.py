@@ -100,8 +100,38 @@ def dashboard(repo: Repo, osm_id: str) -> dict[str, Any]:
             "tasks_open": len(tasks),
         },
         "tasks": tasks,
+        "alerts": live_alerts(repo, elders),
         "generated_at": datetime.now(UTC).isoformat(),
     }
+
+
+def live_alerts(repo: Repo, elders: Sequence[Elder]) -> list[dict[str, Any]]:
+    """Red alerts raised during calls in the last 24 h (§00.2): waiting, acknowledged, or passed
+    to the รพ.สต. (nobody acknowledged within 5 minutes)."""
+    from app.services.alerts import is_escalated
+
+    now = datetime.now(UTC)
+    out = []
+    for e in elders:
+        for a in repo.list_alerts(e.id):
+            if now - a.at > timedelta(hours=24):
+                continue
+            state = (
+                "acknowledged"
+                if a.acknowledged_at
+                else ("escalated" if is_escalated(a, now) else "waiting")
+            )
+            out.append(
+                {
+                    "elder_id": e.id,
+                    "name": e.name,
+                    "reason": a.reason,
+                    "at": a.at.isoformat(),
+                    "state": state,
+                    "acknowledged_at": a.acknowledged_at.isoformat() if a.acknowledged_at else None,
+                }
+            )
+    return sorted(out, key=lambda x: str(x["at"]), reverse=True)
 
 
 # ---------------------------------------------------------------- overview extras (2026-11-21)

@@ -35,6 +35,7 @@ from app.repo.seed import OSM_ID as DEMO_OSM_ID
 from app.repo.seed import link_demo_line, seed
 from app.routers.common import DepsDep, client_key, require_internal
 from app.services import usage
+from app.services.alerts import demo_call_id, raise_alert, urgent_in_last_line
 from app.services.calls import CallError, CallIn, process_call
 from app.services.calls import _context as call_context
 
@@ -214,6 +215,8 @@ def live_turn(body: LiveTurnIn, deps: DepsDep) -> dict[str, Any]:
             title=sc["title"],
             elder_lines=[t["text"] for t in sc["transcript"] if t["speaker"] == "elder"],
         )
+    if body.role == "ai":
+        alert_if_urgent(deps, elder, body.call_id, body.history)
     with usage.recording(deps.repo, body.call_id):
         return _live_turn(body, deps, elder, brief)
 
@@ -263,6 +266,7 @@ def live_turn_stream(body: LiveStreamIn, deps: DepsDep) -> StreamingResponse:
     elder = deps.repo.get_elder(body.elder_id)
     if elder is None:
         raise HTTPException(404, "elder_not_found")
+    alert_if_urgent(deps, elder, body.call_id, body.history)
     ctx = call_context(deps, elder)
     s = deps.settings
     live_settings = (
@@ -303,6 +307,17 @@ def live_turn_stream(body: LiveStreamIn, deps: DepsDep) -> StreamingResponse:
         media_type="application/x-ndjson",
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )
+
+
+def alert_if_urgent(
+    deps: Deps, elder: Elder, call_id: str | None, history: list[TranscriptTurn]
+) -> None:
+    """§00.2: a red line from the elder sends the red card NOW (once per call), not at hang-up."""
+    if not call_id:
+        return
+    hit = urgent_in_last_line(history)
+    if hit:
+        raise_alert(deps, elder, demo_call_id(call_id), hit[0], hit[1])
 
 
 def recall(deps: Deps, elder: Elder, call_id: str | None) -> dict[str, list[str]]:

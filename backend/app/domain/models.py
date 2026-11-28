@@ -131,6 +131,21 @@ class FollowUp(BaseModel):
     at: datetime
 
 
+class UrgentAlert(BaseModel):
+    """A red alert raised DURING a call (§00.2 escalation ladder): the red card goes to the family
+    and the อสม. at once; nobody acknowledging it within 5 minutes passes it to the รพ.สต."""
+
+    call_id: str  # the id the call will be saved under (one alert per call)
+    elder_id: str
+    osm_id: str
+    reason: str  # the rule label, never the elder's words
+    self_harm: bool = False
+    at: datetime
+    acknowledged_at: datetime | None = None
+    acknowledged_by: str | None = None
+    escalated_at: datetime | None = None  # set by the 5-minute check (EventBridge Scheduler)
+
+
 class CallResult(BaseModel):
     id: str
     elder_id: str

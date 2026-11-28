@@ -48,6 +48,10 @@ class Settings(BaseSettings):
     # Ready-made voices families may pick (never a cloned real voice), JSON
     # {"key": {"label": "…", "voice_id": "…"}}. ELEVENLABS_VOICE_ID is always the "default".
     tts_voice_presets: str = ""
+    # The 5-minute check of a red alert (§00.2): EventBridge Scheduler -> Lambda. Empty = the
+    # Dashboard works it out from the time alone (also the fallback if scheduling fails).
+    escalation_lambda_arn: str = ""
+    escalation_role_arn: str = ""
     retain_transcript_days: int = 0
 
     # น้องหลาน's voice (CLAUDE.md §00.1). fake = silent audio for dev/tests, no network.

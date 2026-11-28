@@ -1,0 +1,98 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  LarnTorHa 5-minute check of a red alert raised during a call (CLAUDE.md 00.2 escalation ladder).
+  The backend creates a one-time EventBridge Scheduler schedule (group larntorha) per alert; it
+  runs this Lambda, which marks the alert escalated if nobody acknowledged it. The Dashboard then
+  shows it as passed to the sub-district health promoting hospital. The Lambda only updates
+  ALERT# items of the app table.
+
+Parameters:
+  TableName: { Type: String, Description: "DynamoDB table of the app stack (larntorha-app)" }
+
+Resources:
+  Group:
+    Type: AWS::Scheduler::ScheduleGroup
+    Properties: { Name: larntorha }
+
+  FunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole]
+      Policies:
+        - PolicyName: alert-items-only
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: dynamodb:UpdateItem
+                Resource: !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${TableName}"
+                Condition:
+                  ForAllValues:StringLike: { dynamodb:LeadingKeys: ["ELDER#*"] }
+
+  Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.12
+      Handler: index.handler
+      Timeout: 10
+      MemorySize: 128
+      Role: !GetAtt FunctionRole.Arn
+      Environment: { Variables: { TABLE: !Ref TableName } }
+      Code:
+        ZipFile: |
+          import os, re
+          from datetime import datetime, timezone
+          import boto3
+          from botocore.exceptions import ClientError
+
+          ddb = boto3.client("dynamodb")
+          ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
+
+          def handler(event, context):
+              elder, call = str(event.get("elder_id", "")), str(event.get("call_id", ""))
+              if not ID.match(elder) or not ID.match(call):
+                  return {"ok": False, "why": "bad input"}
+              now = datetime.now(timezone.utc).isoformat()
+              try:
+                  ddb.update_item(
+                      TableName=os.environ["TABLE"],
+                      Key={"PK": {"S": "ELDER#" + elder}, "SK": {"S": "ALERT#" + call}},
+                      UpdateExpression="SET escalated_at = :t",
+                      ConditionExpression=(
+                          "attribute_exists(PK) AND attribute_not_exists(escalated_at) AND "
+                          "(attribute_not_exists(#d.acknowledged_at) OR attribute_type(#d.acknowledged_at, :n))"
+                      ),
+                      ExpressionAttributeNames={"#d": "data"},
+                      ExpressionAttributeValues={":t": {"S": now}, ":n": {"S": "NULL"}},
+                  )
+              except ClientError as e:
+                  if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                      return {"ok": True, "escalated": False}  # acknowledged in time (or gone)
+                  raise
+              print('{"metric": "alert_escalated"}')
+              return {"ok": True, "escalated": True}
+
+  SchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: scheduler.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition: { StringEquals: { aws:SourceAccount: !Ref AWS::AccountId } }
+      Policies:
+        - PolicyName: invoke-check
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - { Effect: Allow, Action: lambda:InvokeFunction, Resource: !GetAtt Function.Arn }
+
+Outputs:
+  FunctionArn: { Value: !GetAtt Function.Arn }
+  SchedulerRoleArn: { Value: !GetAtt SchedulerRole.Arn }

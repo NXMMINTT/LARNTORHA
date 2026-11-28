@@ -19,6 +19,7 @@ from app.domain.models import (
     NotificationLog,
     Osm,
     TranscriptTurn,
+    UrgentAlert,
 )
 
 if TYPE_CHECKING:
@@ -527,3 +528,47 @@ class DynamoRepo:
         if not item:
             return None
         return [TranscriptTurn.model_validate(t) for t in item["data"]]
+
+    # Red alerts during a call (§00.2): ELDER#id / ALERT#<call_id>, kept 180 days
+    def _alert_item(self, alert: UrgentAlert) -> Item:
+        return _model_item(
+            f"ELDER#{alert.elder_id}",
+            f"ALERT#{alert.call_id}",
+            alert,
+            ttl=int((alert.at + timedelta(days=180)).timestamp()),
+        )
+
+    def put_alert_if_absent(self, alert: UrgentAlert) -> bool:
+        try:
+            self.client.put_item(
+                TableName=self.table_name,
+                Item=_encode(self._alert_item(alert)),
+                ConditionExpression="attribute_not_exists(PK)",
+            )
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                return False
+            raise
+        return True
+
+    def get_alert(self, elder_id: str, call_id: str) -> UrgentAlert | None:
+        item = self._get(f"ELDER#{elder_id}", f"ALERT#{call_id}")
+        if not item:
+            return None
+        alert = UrgentAlert.model_validate(item["data"])
+        if item.get("escalated_at") and alert.escalated_at is None:
+            # the 5-minute Lambda writes a top-level attribute (it does not parse the model)
+            alert.escalated_at = datetime.fromisoformat(str(item["escalated_at"]))
+        return alert
+
+    def put_alert(self, alert: UrgentAlert) -> None:
+        self.client.put_item(TableName=self.table_name, Item=_encode(self._alert_item(alert)))
+
+    def list_alerts(self, elder_id: str) -> list[UrgentAlert]:
+        out = []
+        for item in self._query(f"ELDER#{elder_id}", "ALERT#"):
+            a = UrgentAlert.model_validate(item["data"])
+            if item.get("escalated_at") and a.escalated_at is None:
+                a.escalated_at = datetime.fromisoformat(str(item["escalated_at"]))
+            out.append(a)
+        return sorted(out, key=lambda a: a.at, reverse=True)

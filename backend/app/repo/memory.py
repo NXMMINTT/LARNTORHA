@@ -14,6 +14,7 @@ from app.domain.models import (
     NotificationLog,
     Osm,
     TranscriptTurn,
+    UrgentAlert,
 )
 
 
@@ -30,6 +31,7 @@ class MemoryRepo:
         self.family_questions: dict[tuple[str, str], str] = {}  # (elder_id, day) -> text
         self.assistant_settings: dict[str, AssistantSettings] = {}
         self.followups: list[FollowUp] = []
+        self.alerts: dict[tuple[str, str], UrgentAlert] = {}
         self.transcripts: dict[tuple[str, str], list[TranscriptTurn]] = {}
 
     def clear_demo(self, osm_id: str) -> int:
@@ -50,6 +52,7 @@ class MemoryRepo:
             for e in elders:
                 self.assistant_settings.pop(e, None)
             self.followups = [f for f in self.followups if f.elder_id not in elders]
+            self.alerts = {k: v for k, v in self.alerts.items() if k[0] not in elders}
             self.transcripts = {k: v for k, v in self.transcripts.items() if k[0] not in elders}
             after = len(self.elders) + len(self.guardians) + len(self.calls) + len(self.tasks)
             return before - after + 1
@@ -216,3 +219,23 @@ class MemoryRepo:
     def get_transcript(self, elder_id: str, call_id: str) -> list[TranscriptTurn] | None:
         t = self.transcripts.get((elder_id, call_id))
         return [x.model_copy() for x in t] if t is not None else None
+
+    def put_alert_if_absent(self, alert: UrgentAlert) -> bool:
+        with self._lock:
+            key = (alert.elder_id, alert.call_id)
+            if key in self.alerts:
+                return False
+            self.alerts[key] = alert.model_copy(deep=True)
+            return True
+
+    def get_alert(self, elder_id: str, call_id: str) -> UrgentAlert | None:
+        a = self.alerts.get((elder_id, call_id))
+        return a.model_copy(deep=True) if a else None
+
+    def put_alert(self, alert: UrgentAlert) -> None:
+        with self._lock:
+            self.alerts[(alert.elder_id, alert.call_id)] = alert.model_copy(deep=True)
+
+    def list_alerts(self, elder_id: str) -> list[UrgentAlert]:
+        rows = [a for (e, _), a in self.alerts.items() if e == elder_id]
+        return sorted((a.model_copy(deep=True) for a in rows), key=lambda a: a.at, reverse=True)

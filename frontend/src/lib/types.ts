@@ -117,6 +117,16 @@ export interface DashboardData {
   streaks: StreakItem[];
   family_unlinked: FamilyUnlinked[];
   trend: AreaTrend;
+  alerts?: LiveAlert[]; // red alerts raised during calls, last 24 h (§00.2)
+}
+
+export interface LiveAlert {
+  elder_id: string;
+  name: string;
+  reason: string;
+  at: string;
+  state: "waiting" | "acknowledged" | "escalated";
+  acknowledged_at: string | null;
 }
 
 export interface DailyEntry {

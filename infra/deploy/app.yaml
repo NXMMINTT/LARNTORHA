@@ -24,12 +24,15 @@ Parameters:
   ElevenLabsModelId: { Type: String, Default: eleven_v4_turbo }
   TtsCacheBucket: { Type: String, Default: "", Description: "S3 bucket for spoken sentences (empty = in-memory cache)" }
   ElderMemoryId: { Type: String, Default: "", Description: "AgentCore Memory id (ElderMemory) for per-elder memory (empty = off)" }
+  EscalationLambdaArn: { Type: String, Default: "", Description: "5-minute red alert check (stack larntorha-escalation; empty = time-based only)" }
+  EscalationRoleArn: { Type: String, Default: "", Description: "Role EventBridge Scheduler uses to run the check" }
 
 Conditions:
   HasLine: !Not [!Equals [!Ref LineSecretArn, ""]]
   HasElevenLabs: !Not [!Equals [!Ref ElevenLabsSecretArn, ""]]
   HasTtsCache: !Not [!Equals [!Ref TtsCacheBucket, ""]]
   HasMemory: !Not [!Equals [!Ref ElderMemoryId, ""]]
+  HasEscalation: !Not [!Equals [!Ref EscalationRoleArn, ""]]
   HasAppBaseUrl: !Not [!Equals [!Ref AppBaseUrl, ""]]
   HasRuntime: !Not [!Equals [!Ref AgentRuntimeArn, ""]]
   HasGuardrail: !Not [!Equals [!Ref GuardrailId, ""]]
@@ -160,6 +163,21 @@ Resources:
                   Resource: [!Ref AgentRuntimeArn, !Sub "${AgentRuntimeArn}/*"]
                 - !Ref AWS::NoValue
               - !If
+                - HasEscalation
+                - Sid: EscalationSchedulesOnly
+                  Effect: Allow
+                  Action: scheduler:CreateSchedule
+                  Resource: !Sub "arn:aws:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/larntorha/*"
+                - !Ref AWS::NoValue
+              - !If
+                - HasEscalation
+                - Sid: PassSchedulerRoleOnly
+                  Effect: Allow
+                  Action: iam:PassRole
+                  Resource: !Ref EscalationRoleArn
+                  Condition: { StringEquals: { iam:PassedToService: scheduler.amazonaws.com } }
+                - !Ref AWS::NoValue
+              - !If
                 - HasMemory
                 - Sid: ElderMemoryOnly
                   Effect: Allow
@@ -264,6 +282,8 @@ Resources:
             - { Name: BEDROCK_GUARDRAIL_VERSION, Value: !Ref GuardrailVersion }
             - { Name: AGENTCORE_RUNTIME_ARN, Value: !Ref AgentRuntimeArn }
             - { Name: ELDER_MEMORY_ID, Value: !Ref ElderMemoryId }
+            - { Name: ESCALATION_LAMBDA_ARN, Value: !Ref EscalationLambdaArn }
+            - { Name: ESCALATION_ROLE_ARN, Value: !Ref EscalationRoleArn }
             - { Name: APP_BASE_URL, Value: !Ref AppBaseUrl }
             # Card images are served by this backend; Main forwards /static/cards/* (next.config.ts).
             - Name: CARD_IMAGE_BASE_URL

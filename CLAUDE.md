@@ -835,6 +835,8 @@ BEDROCK_TIMEOUT_SEC=20
 RETAIN_TRANSCRIPT_DAYS=0
 AGENTCORE_RUNTIME_ARN=          # น้องหลานบน AgentCore Runtime (ว่าง = Converse ใน backend)
 ELDER_MEMORY_ID=                # AgentCore Memory (ElderMemory) ความจำรายคน §00.10 (ว่าง = ปิด)
+ESCALATION_LAMBDA_ARN=          # ตรวจการ์ดแดงระหว่างสายที่ 5 นาที (stack larntorha-escalation; ว่าง = คิดจากเวลาอย่างเดียว)
+ESCALATION_ROLE_ARN=            # role ที่ EventBridge Scheduler ใช้เรียก Lambda
 DEMO_REQUESTS_PER_MIN=30        # request limit ต่อผู้ใช้บน /v1/demo/* (production ต้อง 1-60)
 
 # เสียงน้องหลาน (TTS) §00.1

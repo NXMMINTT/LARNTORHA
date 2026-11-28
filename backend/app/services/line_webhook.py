@@ -13,6 +13,7 @@ from app.deps import Deps
 from app.domain.line_cards import osm_request_alert
 from app.domain.models import NotificationLog
 from app.line_client import text
+from app.services.alerts import acknowledge
 from app.services.line_menu import handle_menu
 
 log = logging.getLogger("larntorha.webhook")
@@ -110,6 +111,9 @@ def _postback(deps: Deps, ev: dict[str, Any], user_id: str, data: str) -> None:
         return
     call = repo.get_call(elder_id, call_id)
     elder = repo.get_elder(elder_id)
+    if action == "ack" and acknowledge(deps, elder_id, call_id, user_id) and call is None:
+        _reply(deps, ev, "รับทราบแล้ว ขอบคุณครับ 🙏 กรุณาติดต่อผู้สูงอายุ หรือโทร 1669 ถ้าฉุกเฉิน")
+        return
     if call is None or elder is None:
         _reply(deps, ev, "ไม่พบรายการนี้")
         return

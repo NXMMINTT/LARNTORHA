@@ -18,6 +18,7 @@ import {
   StreaksPanel,
 } from "@/components/console/OverviewPanels";
 import { PageHeader, StatusDisclaimer, pageWrap } from "@/components/console/PageHeader";
+import { LiveAlerts } from "@/components/osm/LiveAlerts";
 import { WeeklyFollowUpsPanel } from "@/components/osm/WeeklyFollowUps";
 import { getDailyDigest, getDashboard, getMe, getWeeklyFollowUps } from "@/lib/api";
 import { formatThaiDateTime } from "@/lib/format";
@@ -107,6 +108,8 @@ export default async function DashboardPage() {
       />
 
       {/* §7.3.2 "สรุปวันนี้" */}
+      <LiveAlerts items={data.alerts ?? []} />
+
       <section aria-label="สรุปวันนี้" className="flex flex-col gap-3">
         <p className="m-0 text-[15px] text-ink-muted">
           วันนี้โทร <strong className="text-ink">{digest.total_calls}</strong> ราย · กดการ์ดเพื่อดูรายชื่อ
