@@ -32,7 +32,7 @@ def build_agent(voice: str = DEFAULT_VOICE, quiet: bool = False, messages: list 
         model=model,
         system_prompt=system_prompt(voice),
         tools=[tools.get_elder_profile, tools.record_medication, tools.record_2q,
-               tools.flag_urgent, tools.save_call_summary],
+               tools.flag_urgent, tools.save_call_summary, tools.health_tips],
         messages=messages or [],
         **quiet_kwargs,
     )

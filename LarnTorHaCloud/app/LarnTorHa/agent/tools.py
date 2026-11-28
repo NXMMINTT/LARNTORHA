@@ -333,3 +333,43 @@ def end_call() -> str:
     """After hang-up: send the daily card and return the status."""
     send_line(summary_card())
     return call_status()[0]
+
+
+# ---- general health knowledge (CLAUDE.md 00.2): ready-made answers only, the model never writes its own
+HEALTH_TIPS = Path(__file__).resolve().parent.parent / "data" / "health_tips.json"
+_TIPS: list[dict] | None = None
+MEDICINE_QUESTION = __import__("re").compile(r"ยา(?![ยวกงม])|เม็ด|ขนาดยา|สมุนไพร")
+
+
+def _tips() -> list[dict]:
+    global _TIPS
+    if _TIPS is None:
+        _TIPS = json.loads(HEALTH_TIPS.read_text(encoding="utf-8"))["tips"]
+    return _TIPS
+
+
+def find_tips(question: str, limit: int = 2) -> list[dict]:
+    """The checked tips whose keywords appear in the question, best match first."""
+    q = question.replace(" ", "")
+    scored = [(sum(k.replace(" ", "") in q for k in t["keywords"]), t) for t in _tips()]
+    return [t for s, t in sorted(scored, key=lambda x: -x[0]) if s > 0][:limit]
+
+
+@tool
+def health_tips(question: str) -> str:
+    """Look up general health advice for older people when the elder asks a health question
+    (sleep, food, water, heat, falls, exercise, colds, warning signs). Say ONLY what this returns, in 1-2 short
+    sentences, and say it is general advice from the Ministry of Public Health. Never add a diagnosis, a medicine
+    name or a dose. If nothing is found, say you cannot advise on that and suggest asking a doctor, pharmacist
+    or the อสม.
+
+    Args:
+        question: the elder's question in their own words
+    """
+    if MEDICINE_QUESTION.search(question):
+        return "เป็นคำถามเรื่องยา ให้บอกอย่างสุภาพว่าแนะนำเรื่องยาไม่ได้ ให้ถามหมอหรือเภสัชกร แล้วถามอาการอันตรายตามกฎ"
+    found = find_tips(question)
+    if not found:
+        CALL["health_unanswered"] = True
+        return "ไม่พบความรู้เรื่องนี้ในข้อมูลที่ตรวจแล้ว ให้บอกว่าแนะนำเรื่องนี้ไม่ได้ และชวนถามหมอ เภสัชกร หรือ อสม."
+    return "\n".join(f"{t['answer']} (ข้อมูลทั่วไปจาก{t['source']})" for t in found)
