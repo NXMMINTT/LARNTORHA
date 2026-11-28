@@ -30,13 +30,15 @@ inclusion: always
 
 ## Branch และการ deploy
 
-- ทำงานใน branch kiro/<เฟส-ชื่องาน> เท่านั้น ห้ามแก้ main โดยตรง
+- ทำงานบน main ได้ commit ย่อยต่อฟีเจอร์ test ต้องผ่านก่อน commit
 
-- ก่อนเริ่มงานใหม่ ให้ git pull main แล้วแตก branch ใหม่จาก main ทุกครั้ง
+- push ขึ้น CodeCommit (remote ที่ชี้ไป CodeCommit) ทุกครั้ง ส่วน GitHub มายมิ้น push เอง
 
-- push branch ขึ้น CodeCommit ได้ แต่ห้าม merge เข้า main เอง ห้าม deploy ห้ามรัน CodeBuild ห้ามแก้ stack หรือ resource บน AWS (Claude Code เป็นคนทำ)
+- deploy ด้วยวิธีเดิมเท่านั้น: git archive → S3 → CodeBuild → update stack larntorha-app เปลี่ยนแค่ ImageTag (ดูวิธีจาก README/docs และ commit ก่อนหน้า) วันละไม่เกิน 2–3 รอบ
 
-- จดในหัวข้อ "รอ merge" ของ PROGRESS.md ว่า branch ไหนพร้อม merge แล้ว และต้องเทสอะไรบ้าง
+- หลัง deploy ต้องเช็ก /login (200), /demo และ /call (307 → /login) ถ้าพังให้ rollback ไป task definition ก่อนหน้าทันที
+
+- สร้างหรือแก้ resource AWS ใหม่ต้องถามมายมิ้นก่อน ยกเว้นงานที่อนุมัติไว้แล้วใน PROGRESS.md
 
 ## ต้องถามก่อน
 
