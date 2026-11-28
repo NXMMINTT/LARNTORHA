@@ -60,7 +60,7 @@
 | อื่น ๆ (Secrets Manager, KMS, CodeBuild, Transcribe, CloudFront, ECR, S3, DynamoDB) | 0.81 |
 
 **อัปเดตหลังมีสายจริง:** หลัง deploy แล้ว ทุกสายจาก `/call` จะมีตัวเลขจริง ให้รัน
-`cd backend && uv run python scripts/cost_report.py --dynamo --bill` แล้วแทนตารางข้างบน
+`cd backend && uv run python scripts/cost_report.py --dynamo --table <ชื่อตารางของ stack larntorha-app> --bill` แล้วแทนตารางข้างบน
 
 ## สิ่งที่ลดต้นทุนไปแล้ว
 

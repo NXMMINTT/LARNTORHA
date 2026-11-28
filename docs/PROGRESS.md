@@ -26,8 +26,8 @@
 | A1 | ถามยาซ้ำ → ยา 1 ครั้ง + นุ่ม ๆ อีก 1 ครั้งใกล้จบ, เช็กสุขภาพเดิม ≤ 2 ครั้ง, เพื่อนคุย, ไม่ตอบ = "ไม่ได้ยืนยันเรื่องยา" + eval | ✅ โค้ด + eval ผ่าน · รอ deploy (A6) |
 | A2 | Cost per user + `docs/COST.md` | ✅ **223 บาท/ผู้ใช้/เดือน** (7.44 บาท/สาย) · รอ deploy ให้เก็บจากสายจริง |
 | A3 | S3 TTS cache (`tts/`, 30 วัน) | ✅ bucket สร้างแล้ว (stack `larntorha-tts-cache`) · ผูกตอน deploy (A6) |
-| A4 | Rich menu "ข้อมูลผู้สูงอายุ" → LIFF + auto-link `gdn_samlee` | รอ |
-| A5 | CloudWatch log ราย request ของ Next.js | รอ |
+| A4 | Rich menu "ข้อมูลผู้สูงอายุ" → LIFF + auto-link `gdn_samlee` | ✅ มีอยู่แล้ว ตรวจบนของจริง (ไม่ต้องแก้) |
+| A5 | CloudWatch log ราย request ของ Next.js | ✅ `frontend/request-log.cjs` · รอ deploy (A6) |
 | A6 | Deploy รวม + วัด latency บนเว็บจริง | รอ |
 | A7 | `docs/M2-CHECKLIST.md` | รอ |
 | A8 | เครื่องมือวันทดสอบผู้ใช้จริง (บัญชีผู้ทดสอบ, หน้าสรุปผลทดสอบ, CSV) | รอ |
@@ -86,6 +86,18 @@
   rollback = update stack ให้ `ImageTag=b10-e748075` (task def เก่าถูก CloudFormation ลบตอนเปลี่ยน) ·
   **agent บน AgentCore ยังไม่ deploy** — `agentcore deploy` ต้อง `npm ci` ใน `agentcore/cdk` แต่ดิสก์ C: เต็ม
   ระหว่างนี้ backend เห็นว่า runtime ยังไม่ stream แล้วใช้คำตอบแบบเดิมทั้งก้อน → `/call` ทำงานเหมือนเดิม ไม่พัง
+
+### A4 Rich menu + auto-link (28 พ.ย. ค่ำ, Claude Code) — ตรวจแล้ว มีอยู่แล้ว
+- LINE OA (อ่านผ่าน Messaging API ด้วย token จาก Secrets Manager ไม่ได้แก้อะไร): rich menu ค่าเริ่มต้น `larntorha-main` 6 ปุ่ม ·
+  ปุ่ม "ข้อมูลผู้สูงอายุ" = URI `https://liff.line.me/2012737129-NzOCphou` · `/family` บน ECS ตอบ 200
+- auto-link: `link_demo_line` รันตอน seed และตอนรีเซ็ตเดโม (ไม่รันเมื่อ `ENV=production`) · ใน DynamoDB ของจริง `GUARDIAN#gdn_samlee` เชื่อม LINE แล้ว
+- สคริปต์สร้างใหม่ได้: `backend/scripts/setup_rich_menu.py --liff-id <LIFF>`
+
+### A5 CloudWatch log ราย request ของ Next.js (28 พ.ย. ค่ำ, Claude Code)
+- Next.js log request ให้เฉพาะตอน dev → `frontend/request-log.cjs` โหลดก่อน `server.js` (`node --require`, แก้ `Dockerfile`)
+- 1 บรรทัด JSON ต่อ request: method, route (ตัด query string, รวม id เป็น `:id`), status, ms, เป็น server action ไหม · **ไม่ log header, cookie, body หรือ IP**
+- อยู่ในรูป EMF จึงได้ metric `LarnTorHa/web_request_ms` และ `LarnTorHa/web_5xx` (dimension `service=web`) โดยไม่ต้องเพิ่มสิทธิ์ · ข้าม `/_next/static`
+- ทดสอบกับ standalone build ในเครื่อง: `/login?token=…` → log เป็น `/login`, `/dashboard/elders/eld_samlee` → `/dashboard/elders/:id`
 
 ### A1 ถามยาซ้ำ / เพื่อนคุย (28 พ.ย. ค่ำ, Claude Code)
 - **ตัวนับในโค้ด (ไม่ฝากกับ prompt อย่างเดียว):** `backend/app/domain/call_guide.py` + สำเนา `LarnTorHaCloud/app/LarnTorHa/agent/guide.py`

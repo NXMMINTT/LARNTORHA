@@ -11,6 +11,7 @@ Assumption from the brief: 1 call a day, 3 minutes each (30 calls a month per us
 """
 
 import argparse
+import os
 import json
 import statistics
 import sys
@@ -166,7 +167,7 @@ def main() -> int:
     src = ap.add_mutually_exclusive_group(required=True)
     src.add_argument("--measured", type=Path, help="JSON list of per-call usage counters")
     src.add_argument("--dynamo", action="store_true", help="calls with metrics in DynamoDB")
-    ap.add_argument("--table", default="larntorha")
+    ap.add_argument("--table", default=os.environ.get("DYNAMODB_TABLE", "larntorha"))
     ap.add_argument("--region", default="ap-southeast-1")
     ap.add_argument("--prices", type=Path, default=HERE / "cost_prices.json")
     ap.add_argument(

@@ -18,6 +18,8 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
 COPY --from=build --chown=node:node /app/public ./public
+COPY --from=build --chown=node:node /app/request-log.cjs ./request-log.cjs
 USER node
 EXPOSE 3000
-CMD ["node", "server.js"]
+# One JSON log line per request (CloudWatch Logs + EMF metrics), see request-log.cjs
+CMD ["node", "--require", "./request-log.cjs", "server.js"]
