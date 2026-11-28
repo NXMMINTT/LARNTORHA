@@ -18,9 +18,16 @@ Parameters:
   LineToUserIds: { Type: String, Default: "", Description: "Demo: LINE userIds that get the family card when no guardian has linked LINE" }
   LineLoginChannelId: { Type: String, Default: "", Description: "LINE Login channel that owns the LIFF app (/family), same provider as the OA" }
   LiffId: { Type: String, Default: "", Description: "LIFF ID of the family dashboard (/family)" }
+  TtsProvider: { Type: String, Default: fake, AllowedValues: [fake, elevenlabs] }
+  ElevenLabsSecretArn: { Type: String, Default: "", Description: "Secrets Manager secret (JSON key ELEVENLABS_API_KEY), created outside the template" }
+  ElevenLabsVoiceId: { Type: String, Default: "", Description: "Premade voice from the ElevenLabs library (no cloning)" }
+  ElevenLabsModelId: { Type: String, Default: eleven_v4_turbo }
+  TtsCacheBucket: { Type: String, Default: "", Description: "S3 bucket for spoken sentences (empty = in-memory cache)" }
 
 Conditions:
   HasLine: !Not [!Equals [!Ref LineSecretArn, ""]]
+  HasElevenLabs: !Not [!Equals [!Ref ElevenLabsSecretArn, ""]]
+  HasTtsCache: !Not [!Equals [!Ref TtsCacheBucket, ""]]
   HasAppBaseUrl: !Not [!Equals [!Ref AppBaseUrl, ""]]
   HasRuntime: !Not [!Equals [!Ref AgentRuntimeArn, ""]]
   HasGuardrail: !Not [!Equals [!Ref GuardrailId, ""]]
@@ -99,6 +106,7 @@ Resources:
                   - !Ref CallsApiToken
                   - !Ref InternalApiToken
                   - !If [HasLine, !Ref LineSecretArn, !Ref AWS::NoValue]
+                  - !If [HasElevenLabs, !Ref ElevenLabsSecretArn, !Ref AWS::NoValue]
 
   TaskRole:
     Type: AWS::IAM::Role
@@ -148,6 +156,13 @@ Resources:
                   Effect: Allow
                   Action: bedrock-agentcore:InvokeAgentRuntime
                   Resource: [!Ref AgentRuntimeArn, !Sub "${AgentRuntimeArn}/*"]
+                - !Ref AWS::NoValue
+              - !If
+                - HasTtsCache
+                - Sid: TtsCacheObjects
+                  Effect: Allow
+                  Action: [s3:GetObject, s3:PutObject]
+                  Resource: !Sub "arn:aws:s3:::${TtsCacheBucket}/tts/*"
                 - !Ref AWS::NoValue
               - !If
                 - HasGuardrail
@@ -237,6 +252,10 @@ Resources:
             - { Name: PYTHONUTF8, Value: "1" }
             - { Name: LINE_TO_USER_IDS, Value: !Ref LineToUserIds }
             - { Name: LINE_LOGIN_CHANNEL_ID, Value: !Ref LineLoginChannelId }
+            - { Name: TTS_PROVIDER, Value: !Ref TtsProvider }
+            - { Name: ELEVENLABS_VOICE_ID, Value: !Ref ElevenLabsVoiceId }
+            - { Name: ELEVENLABS_MODEL_ID, Value: !Ref ElevenLabsModelId }
+            - { Name: TTS_CACHE_BUCKET, Value: !Ref TtsCacheBucket }
           Secrets:
             - { Name: SESSION_SECRET, ValueFrom: !Ref SessionSecret }
             - { Name: CALLS_API_TOKEN, ValueFrom: !Ref CallsApiToken }
@@ -248,6 +267,10 @@ Resources:
             - !If
               - HasLine
               - { Name: LINE_CHANNEL_SECRET, ValueFrom: !Sub "${LineSecretArn}:LINE_CHANNEL_SECRET::" }
+              - !Ref AWS::NoValue
+            - !If
+              - HasElevenLabs
+              - { Name: ELEVENLABS_API_KEY, ValueFrom: !Sub "${ElevenLabsSecretArn}:ELEVENLABS_API_KEY::" }
               - !Ref AWS::NoValue
           LogConfiguration:
             LogDriver: awslogs
