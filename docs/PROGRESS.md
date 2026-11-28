@@ -88,6 +88,13 @@
   **agent บน AgentCore ยังไม่ deploy** — `agentcore deploy` ต้อง `npm ci` ใน `agentcore/cdk` แต่ดิสก์ C: เต็ม
   ระหว่างนี้ backend เห็นว่า runtime ยังไม่ stream แล้วใช้คำตอบแบบเดิมทั้งก้อน → `/call` ทำงานเหมือนเดิม ไม่พัง
 
+### เฟส 0: ENV=production (28 พ.ย. ค่ำ, Claude Code)
+- §00.6 ต้องการ `ENV=production` แต่ config เดิมห้าม `DEMO_MODE`/`SEED_DEMO` ใน production → แก้ตาม §6.5 (ผู้ใช้ตัดสินใจ 28 พ.ย.):
+  production เปิดเดโมได้เมื่อ `REPO_DRIVER=dynamodb` (รีเซ็ตเฉพาะบัญชีเดโม) และ `DEMO_REQUESTS_PER_MIN` 1–60 · `SEED_DEMO` ต้องมาพร้อม `DEMO_MODE` · หน้าเดโมยังต้องล็อกอิน (Next.js)
+- การ์ดสำรองไป LINE ผู้นำเสนอ (`LINE_TO_USER_IDS`) ใช้ได้เฉพาะผู้สูงอายุของบัญชีเดโม (การ์ดของผู้ทดสอบ/คนจริงไม่ไปที่นั่น)
+- ตรวจก่อน deploy: สร้าง `Settings(ENV=production)` จากค่าจริงของ task `larntorha:15` (ความลับจาก Secrets Manager, ไม่พิมพ์ค่า) → ผ่าน · เทส config 3 ข้อใหม่
+- template: `infra/deploy/app.yaml` `ENV: production` (ครั้งนี้เปลี่ยน template ด้วย นอกจาก ImageTag)
+
 ### A7 M2-CHECKLIST (28 พ.ย. ค่ำ, Claude Code)
 - `docs/M2-CHECKLIST.md`: M2 5 ข้อ + M3 5 ข้อ พร้อมหลักฐาน (task revision, env ของ ECS, ผลสแกน, เทส, commit, ไฟล์)
 - สแกน key ซ้ำ: JS ที่เว็บจริงส่ง (12 ไฟล์) + bundle ในเครื่อง (65 ไฟล์) ไม่พบ key/token

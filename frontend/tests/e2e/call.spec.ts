@@ -76,6 +76,17 @@ test("call: no mic → type instead, internet drop → retry, summary send again
   await expect(failed).toBeVisible({ timeout: 30_000 });
   await page.getByRole("button", { name: "ส่งสรุปอีกครั้ง" }).click();
   await expect(page.getByText(/ส่งสรุปแล้ว · สถานะ/)).toBeVisible({ timeout: 40_000 });
+
+  // The test report shows this call with what the page measured, and exports it as CSV.
+  await page.goto("/dashboard/test-report?days=1");
+  await expect(page.getByRole("heading", { name: "ผลการทดสอบ" })).toBeVisible();
+  await expect(page.getByText("ไมค์ใช้ไม่ได้").first()).toBeVisible();
+  await expect(page.getByText("เน็ตหลุด").first()).toBeVisible();
+  const csv = await page.request.get("/dashboard/test-report/csv?days=1");
+  expect(csv.status()).toBe(200);
+  const body = await csv.text();
+  expect(body).toContain("first_ms_avg");
+  expect(body).toMatch(/demo_call_[0-9a-f]+/);
 });
 
 test("call: silence three times → polite goodbye and hang up, not stuck", async ({ page }) => {

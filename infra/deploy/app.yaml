@@ -232,7 +232,9 @@ Resources:
             Retries: 3
             StartPeriod: 20
           Environment:
-            - { Name: ENV, Value: development }
+            # CLAUDE.md 00.6: production config checks (secrets, Bedrock + Guardrail, DynamoDB). The demo stays on
+            # under section 6.5 (own account, reset clears only it, rate limited) for mentors at the real link.
+            - { Name: ENV, Value: production }
             - { Name: DEMO_MODE, Value: "true" }
             - { Name: SEED_DEMO, Value: "true" }
             - { Name: REPO_DRIVER, Value: !Ref RepoDriver }

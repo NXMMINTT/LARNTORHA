@@ -77,10 +77,16 @@ class Settings(BaseSettings):
                 problems.append(f"{name.upper()} is required")
         if self.repo_driver == "memory":
             problems.append("REPO_DRIVER=memory is not allowed in production")
-        if self.demo_mode:
-            problems.append("DEMO_MODE must be false in production")
-        if self.seed_demo:
-            problems.append("SEED_DEMO must be false in production")
+        # §6.5 (decided 2026-11-28): mentors must try the demo at the real link, so production may
+        # run DEMO_MODE when the demo data is kept apart (its own อสม. account; the reset clears
+        # only that account, which needs DynamoDB), the pages need a login (Next.js) and every
+        # /v1/demo/* call is rate limited.
+        if self.demo_mode and self.repo_driver != "dynamodb":
+            problems.append("DEMO_MODE in production needs REPO_DRIVER=dynamodb")
+        if self.demo_mode and not 1 <= self.demo_requests_per_min <= 60:
+            problems.append("DEMO_MODE in production needs DEMO_REQUESTS_PER_MIN between 1 and 60")
+        if self.seed_demo and not self.demo_mode:
+            problems.append("SEED_DEMO in production needs DEMO_MODE (it creates the demo account)")
         if self.ai_provider != "bedrock":
             problems.append("AI_PROVIDER must be bedrock in production")
         for name in ("bedrock_model_id", "bedrock_guardrail_id", "bedrock_guardrail_version"):
