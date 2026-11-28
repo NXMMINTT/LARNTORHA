@@ -32,6 +32,7 @@ from typing import Any, Protocol
 import httpx
 
 from app import metrics
+from app.services import usage
 
 log = logging.getLogger("larntorha.tts")
 
@@ -253,6 +254,7 @@ class TtsService:
 
     def _log(self, call_id: str, chars: int, cached: bool, latency_ms: int = 0) -> None:
         total = self._add(call_id, chars)
+        usage.add(tts_requests=1, tts_cached=int(cached), tts_chars=chars)
         metrics.value("tts_chars", chars, provider=self.provider.name, cached=str(cached).lower())
         log.info(
             "tts call=%s provider=%s chars=%d cached=%s latency_ms=%d call_total=%d",

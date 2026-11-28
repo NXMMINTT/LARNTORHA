@@ -25,12 +25,14 @@ from app.ai.live_call import (
     sentences,
 )
 from app.ai.transcribe import presign_transcribe_url
-from app.domain.models import TranscriptTurn
+from app.deps import Deps
+from app.domain.models import Elder, TranscriptTurn
 from app.repo.dynamo import DynamoRepo
 from app.repo.memory import MemoryRepo
 from app.repo.osm_accounts import load_into
 from app.repo.seed import link_demo_line, seed
 from app.routers.common import DepsDep, client_key, require_internal
+from app.services import usage
 from app.services.calls import CallError, CallIn, process_call
 from app.services.calls import _context as call_context
 
@@ -71,6 +73,30 @@ def scenarios() -> dict[str, dict[str, Any]]:
     return out
 
 
+class ClientMetrics(BaseModel):
+    """What the /call page measured at hang-up: numbers only, for cost and the test report."""
+
+    duration_sec: int = Field(default=0, ge=0, le=3600)
+    stt_seconds: int = Field(default=0, ge=0, le=3600)  # time streamed to Amazon Transcribe
+    first_ms: list[int] = Field(default_factory=list, max_length=60)  # first sentence, per turn
+    full_ms: list[int] = Field(default_factory=list, max_length=60)  # whole reply, per turn
+    errors: dict[str, int] = Field(default_factory=dict, max_length=12)  # kind -> count
+
+
+def summarize(c: ClientMetrics) -> dict[str, int]:
+    out = {"duration_sec": c.duration_sec, "stt_seconds": c.stt_seconds, "turns": len(c.full_ms)}
+    for name, values in (("first_ms", c.first_ms), ("full_ms", c.full_ms)):
+        vals = sorted(v for v in values if 0 <= v <= 120_000)
+        if vals:
+            out[f"{name}_avg"] = round(sum(vals) / len(vals))
+            out[f"{name}_p90"] = vals[min(len(vals) - 1, int(len(vals) * 0.9))]
+            out[f"{name}_max"] = vals[-1]
+    for kind, n in c.errors.items():
+        if kind.replace("_", "").isalnum() and len(kind) <= 24:
+            out[f"err_{kind}"] = max(0, min(int(n), 999))
+    return out
+
+
 class DemoCallIn(BaseModel):
     elder_id: str
     scenario_id: str | None = None
@@ -80,6 +106,8 @@ class DemoCallIn(BaseModel):
     call_id: str | None = Field(
         default=None, min_length=8, max_length=48, pattern=r"^[A-Za-z0-9_-]+$"
     )
+
+    client: ClientMetrics | None = None
 
     @model_validator(mode="after")
     def _one(self) -> "DemoCallIn":
@@ -112,20 +140,26 @@ def demo_call(body: DemoCallIn, deps: DepsDep) -> dict[str, Any]:
     else:
         turns = body.transcript or []
     now = datetime.now(UTC)
+    raw_id = body.call_id or secrets.token_hex(8)
+    duration = body.client.duration_sec if body.client and body.client.duration_sec else 0
     req = CallIn(
-        call_id=f"demo_{body.call_id or secrets.token_hex(8)}",
+        call_id=f"demo_{raw_id}",
         elder_id=body.elder_id,
         started_at=now,
-        duration_sec=min(3600, 30 * len(turns)),
+        duration_sec=min(3600, duration or 30 * len(turns)),
         outcome="answered",
         transcript=turns,
     )
     try:
-        result = process_call(deps, req, now)
+        with usage.recording(deps.repo, raw_id):
+            if body.client:
+                usage.add(stt_seconds=body.client.stt_seconds)
+            result = process_call(deps, req, now)
     except CallError as e:
         raise HTTPException(e.status, e.code) from e
     if result.get("duplicate"):
         raise HTTPException(409, "already_sent")
+    attach_metrics(deps, body.elder_id, req.call_id, raw_id, body.client)
     analysis = result.pop("_analysis")
     cards = result.pop("_cards")
     return {
@@ -137,7 +171,26 @@ def demo_call(body: DemoCallIn, deps: DepsDep) -> dict[str, Any]:
     }
 
 
+def attach_metrics(
+    deps: Deps, elder_id: str, call_id: str, raw_id: str, client: ClientMetrics | None
+) -> None:
+    """Usage counters of the whole call (all its turns) + the page's measurements, on the call."""
+    call = deps.repo.get_call(elder_id, call_id)
+    if call is None:
+        return
+    found = {f"u_{k}": int(v) for k, v in deps.repo.get_usage(raw_id).items()}
+    if client:
+        found.update(summarize(client))
+    if found:
+        call.metrics = found
+        deps.repo.put_call(call)
+
+
+CALL_ID = Field(default=None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+
+
 class LiveTurnIn(BaseModel):
+    call_id: str | None = CALL_ID  # the /call page's id: usage is counted per call
     elder_id: str = Field(min_length=1, max_length=64)
     role: Literal["ai", "elder"]
     scenario_id: str | None = Field(default=None, max_length=64)
@@ -159,6 +212,13 @@ def live_turn(body: LiveTurnIn, deps: DepsDep) -> dict[str, Any]:
             title=sc["title"],
             elder_lines=[t["text"] for t in sc["transcript"] if t["speaker"] == "elder"],
         )
+    with usage.recording(deps.repo, body.call_id):
+        return _live_turn(body, deps, elder, brief)
+
+
+def _live_turn(
+    body: LiveTurnIn, deps: Deps, elder: Elder, brief: ScenarioBrief | None
+) -> dict[str, Any]:
     if body.role == "ai" and deps.agent_runtime is not None:
         # น้องหลาน on AgentCore Runtime; on any failure the in-process path below answers instead.
         ctx = call_context(deps, elder)
@@ -185,6 +245,7 @@ def live_turn(body: LiveTurnIn, deps: DepsDep) -> dict[str, Any]:
 
 
 class LiveStreamIn(BaseModel):
+    call_id: str | None = CALL_ID
     elder_id: str = Field(min_length=1, max_length=64)
     history: list[TranscriptTurn] = Field(default_factory=list, max_length=60)
 
@@ -249,7 +310,8 @@ class TtsIn(BaseModel):
 @router.post("/tts", response_model=None)
 def tts(body: TtsIn, deps: DepsDep) -> Response:
     """One sentence of น้องหลาน as audio. 204 = say it as text (the call never waits on TTS)."""
-    speech = deps.tts.speak(body.call_id, body.text)
+    with usage.recording(deps.repo, body.call_id):
+        speech = deps.tts.speak(body.call_id, body.text)
     if speech.audio is None:
         return Response(status_code=204, headers={"X-TTS-Reason": speech.reason})
     return Response(

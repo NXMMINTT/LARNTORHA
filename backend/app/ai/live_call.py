@@ -19,8 +19,10 @@ from typing import Any, Literal
 from app.ai.agentcore import AgentRuntime
 from app.ai.analyzer import AnalysisContext
 from app.ai.bedrock_client import ConverseClient
+from app.domain.call_guide import guide_note
 from app.domain.models import TranscriptTurn
 from app.domain.red_flags import check_transcript
+from app.services import usage
 
 log = logging.getLogger("larntorha.live_call")
 
@@ -60,8 +62,12 @@ class LiveTurn:
 
 
 def _grandchild_prompt(
-    ctx: AnalysisContext, n_turns: int, urgent: str | None, self_harm: bool
+    ctx: AnalysisContext,
+    history: Sequence[TranscriptTurn],
+    urgent: str | None,
+    self_harm: bool,
 ) -> str:
+    n_turns = len(history)
     # §00.2: น้องหลาน never says a medicine name, so the model does not get them at all.
     meds = f"มียาตามตาราง {len(ctx.medications)} รายการ" if ctx.medications else "ไม่มีในตาราง"
     topics = ", ".join(ctx.recent_topics) or "ไม่มี"
@@ -73,8 +79,11 @@ def _grandchild_prompt(
         f"ผู้สูงอายุ: {ctx.name} อายุ {ctx.age} ปี · ยาตามตาราง: {meds} · เรื่องที่เคยคุย: {topics}\n"
         "ลำดับสาย: ประโยคแรกทักทายด้วยชื่อ และบอกว่าเป็นผู้ช่วย AI ที่ลูกหลานสมัครไว้ "
         "ถามต่อจากเรื่องที่เคยคุยถ้ามี ถ้าไม่มีอย่าแต่งเรื่องขึ้นมา "
-        "เตือนยาตามตารางและถามว่ากินแล้วหรือยัง โดยพูดแค่ว่า 'ยา' ห้ามพูดชื่อยา โรค ขนาดยา หรือจำนวนเม็ด "
-        "ฟังเรื่องที่เล่าแล้วถามต่อสั้น ๆ\n"
+        "เป็นเพื่อนคุย ไม่ใช่พยาบาล: ชวนคุยเรื่องที่ผู้สูงอายุสนใจก่อน ฟังแล้วถามต่อจากเรื่องที่เล่า "
+        "แทรกเรื่องยาแบบเป็นธรรมชาติหลังคุยเล่นแล้ว ถามว่ากินแล้วหรือยังได้ 1 ครั้ง "
+        "ถ้ายังไม่ได้คำตอบ ถามซ้ำแบบนุ่ม ๆ ได้อีกครั้งเดียวตอนใกล้ลา แล้วห้ามถามอีก "
+        "เรื่องการนอนหรือการกินถามได้ไม่เกิน 2 ครั้งต่อสาย "
+        "พูดแค่ว่า 'ยา' ห้ามพูดชื่อยา โรค ขนาดยา หรือจำนวนเม็ด\n"
         "กฎ: ถ้าถูกถามว่าเป็นคนจริงไหม ตอบตามจริงว่าเป็น AI "
         "ห้ามแนะนำยา ขนาดยา หรือการรักษาทุกกรณี รวมถึงคำแนะนำให้พัก ดื่มน้ำ หรือทำอะไรกับร่างกาย "
         "ถ้าถูกถามเรื่องยาหรือพูดถึงอาการ ให้ปฏิเสธเรื่องยาอย่างสุภาพ แล้วถามว่ามีเวียนหัวมาก ปวดหัวรุนแรง "
@@ -91,6 +100,9 @@ def _grandchild_prompt(
         )
         if self_harm:
             p += " และบอกว่าโทรคุยกับสายด่วนสุขภาพจิต 1323 ได้ตลอด 24 ชั่วโมง พูดอย่างอ่อนโยน"
+    note = None if urgent else guide_note(history)
+    if note:
+        p += f"\nตอนนี้: {note}"
     if n_turns >= MAX_TURNS:
         p += f"\nสายนี้ยาวพอแล้ว ให้ลาสุภาพตอนนี้ แล้วต่อท้ายด้วย {END_MARK}"
     return p
@@ -194,6 +206,7 @@ def _converse(
             "guardrailVersion": guardrail[1],
         }
     resp = client.converse(**req)
+    usage.add_converse("live", resp, guardrail=guardrail is not None)
     if resp.get("stopReason") == "guardrail_intervened":
         return None
     for block in resp.get("output", {}).get("message", {}).get("content", []):
@@ -384,7 +397,7 @@ def next_turn(
     try:
         if role == "ai":
             guard = (s.guardrail_id, s.guardrail_version) if s.guardrail_id else None
-            system = _grandchild_prompt(ctx, len(history), urgent, self_harm)
+            system = _grandchild_prompt(ctx, history, urgent, self_harm)
             raw = _converse(client, s.model_id, system, _messages(history, "ai"), guard)
         else:
             raw = _converse(

@@ -115,6 +115,8 @@ class CallResult(BaseModel):
     resolve_note: str | None = None
     family_requested_osm_at: datetime | None = None
     osm_request_notified_at: datetime | None = None  # notify_osm push sent once
+    # Demo/test calls: usage counters (u_*) and what the /call page measured. Numbers only.
+    metrics: dict[str, int] | None = None
 
 
 class NineQTask(BaseModel):

@@ -14,6 +14,7 @@ import {
   runDemoCall,
   runLiveTurn,
 } from "@/lib/api";
+import type { ClientMetrics } from "@/lib/api";
 import type { DemoCallResult, LiveTurn } from "@/lib/types";
 
 const RATE_LIMITED = "ใช้งานถี่เกินไป กรุณารอประมาณ 1 นาทีแล้วลองใหม่";
@@ -28,6 +29,34 @@ function failMessage(e: unknown, what: string): string {
 }
 
 const CALL_ID = /^[A-Za-z0-9_-]{8,48}$/;
+
+/** The page's measurements, clamped to what the backend accepts (numbers only). */
+function parseClientMetrics(raw: FormDataEntryValue | null): ClientMetrics | null {
+  let v: unknown;
+  try {
+    v = JSON.parse(String(raw ?? ""));
+  } catch {
+    return null;
+  }
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const int = (x: unknown, max: number) =>
+    typeof x === "number" && Number.isFinite(x) ? Math.min(max, Math.max(0, Math.round(x))) : 0;
+  const list = (x: unknown) => (Array.isArray(x) ? x : []).slice(-60).map((n) => int(n, 120_000));
+  const errors: Record<string, number> = {};
+  if (o.errors && typeof o.errors === "object") {
+    for (const [k, n] of Object.entries(o.errors as Record<string, unknown>).slice(0, 12)) {
+      if (/^[a-z_]{1,24}$/.test(k)) errors[k] = int(n, 999);
+    }
+  }
+  return {
+    duration_sec: int(o.duration_sec, 3600),
+    stt_seconds: int(o.stt_seconds, 3600),
+    first_ms: list(o.first_ms),
+    full_ms: list(o.full_ms),
+    errors,
+  };
+}
 
 export type DemoState =
   | { kind: "idle" }
@@ -91,7 +120,13 @@ export async function runDemoAction(_prev: DemoState, fd: FormData): Promise<Dem
       return { kind: "error", message: "ยังไม่มีคำพูดของผู้สูงอายุในสายนี้" };
     }
     const callId = String(fd.get("call_id") ?? "");
-    body = { elder_id: elderId, transcript, ...(CALL_ID.test(callId) ? { call_id: callId } : {}) };
+    const client = parseClientMetrics(fd.get("client"));
+    body = {
+      elder_id: elderId,
+      transcript,
+      ...(CALL_ID.test(callId) ? { call_id: callId } : {}),
+      ...(client ? { client } : {}),
+    };
   } else if (fd.get("mode") === "typed") {
     const transcript = parseTranscript(String(fd.get("transcript") ?? ""));
     if (!transcript.some((t) => t.speaker === "elder")) {
@@ -135,6 +170,7 @@ export async function liveTurnAction(
   role: "ai" | "elder",
   scenarioId: string | null,
   history: { speaker: string; text: string }[],
+  callId?: string,
 ): Promise<LiveTurnResult> {
   if (!isDemoMode()) return { ok: false, message: "โหมดเดโมปิดอยู่" };
   if (role !== "ai" && role !== "elder") return { ok: false, message: "role ไม่ถูกต้อง" };
@@ -150,6 +186,7 @@ export async function liveTurnAction(
     .slice(-60); // backend LiveTurnIn limit
   try {
     const turn = await runLiveTurn({
+      ...(typeof callId === "string" && CALL_ID.test(callId) ? { call_id: callId } : {}),
       elder_id: elderId,
       role,
       scenario_id: typeof scenarioId === "string" ? scenarioId : null,

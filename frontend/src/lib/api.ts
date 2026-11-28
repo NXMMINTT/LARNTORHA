@@ -162,13 +162,23 @@ export const getSttSession = () =>
     "/v1/demo/stt/session",
   );
 
+/** What the /call page measured, sent with the summary (cost per user, test report). */
+export interface ClientMetrics {
+  duration_sec: number;
+  stt_seconds: number;
+  first_ms: number[];
+  full_ms: number[];
+  errors: Record<string, number>;
+}
+
 export const runDemoCall = (
-  body: { elder_id: string; call_id?: string } & (
+  body: { elder_id: string; call_id?: string; client?: ClientMetrics } & (
     { scenario_id: string } | { transcript: { speaker: "ai" | "elder"; text: string }[] }
   ),
 ) => call<DemoCallResult>("POST", "/v1/demo/calls", { body });
 
 export const runLiveTurn = (body: {
+  call_id?: string;
   elder_id: string;
   role: "ai" | "elder";
   scenario_id: string | null;
@@ -180,6 +190,7 @@ export const runLiveTurn = (body: {
  * Returns the backend's body stream so the page can speak the first sentence early.
  */
 export async function streamLiveTurn(body: {
+  call_id?: string;
   elder_id: string;
   history: { speaker: "ai" | "elder"; text: string }[];
 }): Promise<ReadableStream<Uint8Array>> {

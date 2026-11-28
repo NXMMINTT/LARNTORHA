@@ -1,0 +1,94 @@
+{
+  "_note": "Unit prices in USD used by scripts/cost_report.py. 'verify' = list price or assumption to check against the AWS bill (Cost Explorer) and the vendor plan. Update here, not in code.",
+  "usd_to_thb": {
+    "value": 33.0,
+    "source": "assumption 28 Nov 2026, update from Bank of Thailand rate"
+  },
+  "bedrock_sonnet5_input_per_mtok": {
+    "value": 2.2,
+    "source": "AWS bill (Cost Explorer) Nov 2026: APS1 input_tokens_standard = $2.20 per 1M"
+  },
+  "bedrock_sonnet5_output_per_mtok": {
+    "value": 11.0,
+    "source": "AWS bill (Cost Explorer) Nov 2026: APS1 output_tokens_standard = $11.00 per 1M"
+  },
+  "bedrock_cache_read_multiplier": {
+    "value": 0.1,
+    "source": "prompt cache read = 0.1x input"
+  },
+  "bedrock_cache_write_multiplier": {
+    "value": 1.25,
+    "source": "prompt cache write (5 min) = 1.25x input"
+  },
+  "agentcore_vcpu_hour": {
+    "value": 0.0895,
+    "source": "AgentCore Runtime, active CPU only",
+    "verify": true
+  },
+  "agentcore_gb_hour": {
+    "value": 0.00945,
+    "source": "AgentCore Runtime, memory while the session lives",
+    "verify": true
+  },
+  "agentcore_cpu_active_share": {
+    "value": 0.1,
+    "source": "assumption: CPU busy ~10% of a turn's wall time (the rest is waiting for Bedrock)"
+  },
+  "agentcore_memory_gb": {
+    "value": 2.0,
+    "source": "assumption: runtime microVM memory"
+  },
+  "agentcore_idle_minutes_after_call": {
+    "value": 15,
+    "source": "default session idle timeout; memory is billed until then"
+  },
+  "guardrail_per_1k_text_units": {
+    "value": 0.15,
+    "source": "content filters + denied topics, per 1,000 text units (1 unit = 1,000 chars), per policy",
+    "verify": true
+  },
+  "guardrail_policies_billed": {
+    "value": 2,
+    "source": "denied topics + content filters (regex sensitive info is not billed)",
+    "verify": true
+  },
+  "transcribe_streaming_per_min": {
+    "value": 0.024,
+    "source": "Amazon Transcribe streaming tier 1",
+    "verify": true
+  },
+  "transcribe_min_seconds_per_request": {
+    "value": 15,
+    "source": "streaming has a 15 s minimum per request; the browser opens one per utterance"
+  },
+  "elevenlabs_per_char": {
+    "value": 0.00018,
+    "source": "assumption from a paid plan's per-character rate; depends on plan and model",
+    "verify": true
+  },
+  "dynamodb_per_call": {
+    "value": 2e-05,
+    "source": "on-demand: ~10 writes + ~30 reads per call",
+    "verify": true
+  },
+  "line_push_per_message": {
+    "value": 0.0,
+    "source": "LINE OA free tier / plan quota; set if over quota"
+  },
+  "fixed_monthly": {
+    "value": {
+      "ecs_fargate_1task_1vcpu_2gb": 45.0,
+      "alb_express_gateway": 22.0,
+      "cloudwatch_logs_metrics": 5.0,
+      "secrets_manager_4": 1.6,
+      "cloudfront_s3_microsite": 1.0,
+      "vpc_public_ipv4": 7.3
+    },
+    "source": "ap-southeast-1 list prices, one ECS task running 24/7",
+    "verify": true
+  },
+  "users_per_task": {
+    "value": 2000,
+    "source": "assumption: calls spread 07:00-18:00; one task serves ~2,000 users"
+  }
+}

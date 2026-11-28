@@ -1,5 +1,6 @@
 """Repository interface shared by memory (dev/test) and dynamo (production) drivers."""
 
+from collections.abc import Mapping
 from typing import Protocol
 
 from app.domain.models import CallResult, Elder, Guardian, NineQTask, NotificationLog, Osm
@@ -37,3 +38,7 @@ class Repo(Protocol):
 
     # Notifications
     def add_notification(self, log: NotificationLog) -> None: ...
+
+    # Usage per call (services/usage.py)
+    def add_usage(self, call_id: str, counters: Mapping[str, float]) -> None: ...
+    def get_usage(self, call_id: str) -> dict[str, float]: ...

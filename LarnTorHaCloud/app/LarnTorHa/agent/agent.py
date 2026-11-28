@@ -8,6 +8,7 @@ import sys
 
 from strands import Agent
 from strands.models import BedrockModel
+from strands.models.model import CacheConfig
 
 from agent import tools
 from agent.prompts import DEFAULT_VOICE, system_prompt
@@ -22,6 +23,9 @@ def build_agent(voice: str = DEFAULT_VOICE, quiet: bool = False, messages: list 
     model = BedrockModel(
         model_id="anthropic.claude-sonnet-5",
         region_name="ap-southeast-1",
+        # The system prompt + tools (~6.5k tokens) are the same every turn: caching them is the
+        # biggest cost lever (docs/COST.md). "auto" places the cache points.
+        cache_config=CacheConfig(strategy="auto"),
     )
     quiet_kwargs = {"callback_handler": None} if quiet else {}  # quiet: the scenario runner prints its own report
     return Agent(

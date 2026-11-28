@@ -34,7 +34,7 @@ inclusion: always
 
 - push ขึ้น CodeCommit (remote ที่ชี้ไป CodeCommit) ทุกครั้ง ส่วน GitHub มายมิ้น push เอง
 
-- deploy ด้วยวิธีเดิมเท่านั้น: git archive → S3 → CodeBuild → update stack larntorha-app เปลี่ยนแค่ ImageTag (ดูวิธีจาก README/docs และ commit ก่อนหน้า) วันละไม่เกิน 2–3 รอบ
+- deploy ด้วยวิธีเดิมเท่านั้น: git archive → S3 → CodeBuild → update stack larntorha-app เปลี่ยนแค่ ImageTag (ดูวิธีจาก README/docs และ commit ก่อนหน้า) วันละไม่เกิน 5 รอบ (มายมิ้นปรับ 28 พ.ย.) และรวมงานหลายชิ้นต่อรอบให้มากที่สุด
 
 - หลัง deploy ต้องเช็ก /login (200), /demo และ /call (307 → /login) ถ้าพังให้ rollback ไป task definition ก่อนหน้าทันที
 

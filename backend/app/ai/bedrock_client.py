@@ -7,6 +7,7 @@ import boto3
 from botocore.config import Config
 
 from app.ai.prompts import SYSTEM_PROMPT, TOOL_CONFIG, TOOL_NAME
+from app.services import usage
 
 
 class ConverseClient(Protocol):
@@ -62,7 +63,9 @@ def build_request(s: BedrockSettings, user_text: str) -> dict[str, Any]:
 
 def invoke_tool(client: ConverseClient, s: BedrockSettings, user_text: str) -> dict[str, Any]:
     """Call Converse and return the tool input dict. Raises on guardrail or malformed output."""
-    resp = client.converse(**build_request(s, user_text))
+    req = build_request(s, user_text)
+    resp = client.converse(**req)
+    usage.add_converse("analysis", resp, guardrail="guardrailConfig" in req)
     if resp.get("stopReason") == "guardrail_intervened":
         raise GuardrailBlocked
     for block in resp.get("output", {}).get("message", {}).get("content", []):

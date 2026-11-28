@@ -1,0 +1,19 @@
+[
+  {
+    "_what": "28 Nov 2026: one scripted 3-minute call, real Bedrock (Sonnet 5) via the AgentCore agent code with prompt caching, real post-call analysis with Guardrail v2; TTS chars = what น้องหลาน said; STT = elder speech (~35 s)",
+    "duration_sec": 180,
+    "agent_calls": 7,
+    "agent_ms": 25030,
+    "agent_in": 24,
+    "agent_out": 1560,
+    "agent_cache_read": 75017,
+    "agent_cache_write": 9471,
+    "analysis_calls": 1,
+    "analysis_in": 4274,
+    "analysis_out": 815,
+    "guardrail_calls": 1,
+    "guardrail_chars": 821,
+    "tts_chars": 590,
+    "stt_seconds": 35
+  }
+]

@@ -1,6 +1,6 @@
 """DynamoDB single-table repository (CLAUDE.md §9)."""
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -402,3 +402,32 @@ class DynamoRepo:
             ttl=int((log.at + timedelta(days=180)).timestamp()),
         )
         self.client.put_item(TableName=self.table_name, Item=_encode(item))
+
+    # Usage per call (cost per user, services/usage.py): counters added with ADD, so the turns of
+    # one call add up across requests and ECS tasks. Kept 180 days like notification logs.
+    def add_usage(self, call_id: str, counters: Mapping[str, float]) -> None:
+        names = sorted(n for n in counters if counters[n])
+        if not names:
+            return
+        values: dict[str, Any] = {
+            f":v{i}": {"N": str(round(counters[n]))} for i, n in enumerate(names)
+        }
+        values[":ttl"] = {"N": str(int((datetime.now(UTC) + timedelta(days=180)).timestamp()))}
+        self.client.update_item(
+            TableName=self.table_name,
+            Key=_encode(_key(f"USAGE#{call_id}", "USAGE")),
+            UpdateExpression="ADD "
+            + ", ".join(f"#n{i} :v{i}" for i in range(len(names)))
+            + " SET #ttl = :ttl",
+            ExpressionAttributeNames={
+                **{f"#n{i}": f"u_{n}" for i, n in enumerate(names)},
+                "#ttl": "ttl",
+            },
+            ExpressionAttributeValues=values,
+        )
+
+    def get_usage(self, call_id: str) -> dict[str, float]:
+        item = self._get(f"USAGE#{call_id}", "USAGE")
+        if not item:
+            return {}
+        return {k[2:]: float(v) for k, v in item.items() if k.startswith("u_")}

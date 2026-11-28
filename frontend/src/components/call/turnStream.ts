@@ -11,13 +11,14 @@ export async function streamTurn(
   history: { speaker: "ai" | "elder"; text: string }[],
   onSentence: (text: string) => void,
   signal?: AbortSignal,
+  callId?: string,
 ): Promise<StreamResult> {
   const said: string[] = [];
   try {
     const res = await fetch("/call/turn", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ elder_id: elderId, history }),
+      body: JSON.stringify({ elder_id: elderId, history, call_id: callId }),
       signal,
     });
     if (!res.ok || !res.body) return { ok: false, said, rateLimited: res.status === 429 };

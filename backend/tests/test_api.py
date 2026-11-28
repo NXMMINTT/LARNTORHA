@@ -714,3 +714,40 @@ def test_demo_is_rate_limited_per_user(env: dict[str, Any]) -> None:
     assert over.status_code == 429 and over.json()["error"] == "rate_limited"
     # another user (or the same IP without a key) still has its own budget
     assert c.get("/v1/demo/scenarios", headers={**H, "X-Client-Key": "bob-hash"}).status_code == 200
+
+
+def test_call_usage_adds_up_across_requests_and_lands_on_the_call(env: dict[str, Any]) -> None:
+    """Cost per user (M3): TTS, STT and the page's latencies of one call end up on that call."""
+    c, repo = env["client"], env["repo"]
+    cid = "call_usage0123456789"
+    for text in ("สวัสดีครับ", "วันนี้เป็นยังไงบ้างครับ"):
+        assert c.post(
+            "/v1/demo/tts", json={"call_id": cid, "text": text}, headers=H
+        ).status_code in (
+            200,
+            204,
+        )
+    body = {
+        "elder_id": "eld_somsri",
+        "call_id": cid,
+        "transcript": [
+            {"speaker": "ai", "text": "สวัสดีครับ ผมน้องหลาน ผู้ช่วย AI ครับ"},
+            {"speaker": "elder", "text": "สบายดีจ้า"},
+        ],
+        "client": {
+            "duration_sec": 185,
+            "stt_seconds": 42,
+            "first_ms": [1200, 1800, 900],
+            "full_ms": [2000, 2600, 1500],
+            "errors": {"mic": 1, "bad key!": 3},
+        },
+    }
+    r = c.post("/v1/demo/calls", json=body, headers=H)
+    assert r.status_code == 200, r.text
+    call = repo.get_call("eld_somsri", f"demo_{cid}")
+    assert call is not None and call.metrics is not None
+    m = call.metrics
+    assert m["u_tts_requests"] == 2 and m["u_stt_seconds"] == 42
+    assert m["duration_sec"] == 185 and call.duration_sec == 185
+    assert m["first_ms_avg"] == 1300 and m["full_ms_max"] == 2600 and m["turns"] == 3
+    assert m["err_mic"] == 1 and not any("bad" in k for k in m)

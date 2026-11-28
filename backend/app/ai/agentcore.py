@@ -14,6 +14,7 @@ forces 1669.
 import hashlib
 import json
 import logging
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -23,6 +24,7 @@ import boto3
 from botocore.config import Config
 
 from app.domain.models import CallResult, Elder, NineQTask, TranscriptTurn
+from app.services import usage
 
 log = logging.getLogger("larntorha.agentcore")
 
@@ -98,6 +100,20 @@ def lines_as_they_come(body: Any) -> Iterator[bytes]:
         yield pending.rstrip(b"\r")
 
 
+def _count_turn(reply: Any, started: float) -> None:
+    """Cost bookkeeping: one AgentCore turn, its wall time, and tokens if the agent reports them."""
+    u = reply.get("usage") if isinstance(reply, dict) else None
+    u = u if isinstance(u, dict) else {}
+    usage.add(
+        agent_calls=1,
+        agent_ms=int((time.perf_counter() - started) * 1000),
+        agent_in=int(u.get("inputTokens") or 0),
+        agent_out=int(u.get("outputTokens") or 0),
+        agent_cache_read=int(u.get("cacheReadInputTokens") or 0),
+        agent_cache_write=int(u.get("cacheWriteInputTokens") or 0),
+    )
+
+
 @dataclass
 class AgentRuntime:
     client: InvokeClient
@@ -112,12 +128,14 @@ class AgentRuntime:
             if t.speaker in ("ai", "elder") and t.text.strip()
         ]
         payload = {"action": "live_turn", "profile": profile, "history": chat}
+        started = time.perf_counter()
         res = self.client.invoke_agent_runtime(
             agentRuntimeArn=self.runtime_arn,
             runtimeSessionId=session_id(elder_id),
             payload=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
         )
         data = json.loads(res["response"].read())
+        _count_turn(data, started)
         if not isinstance(data, dict) or "error" in data or not isinstance(data.get("text"), str):
             raise AgentError(str(data.get("error") if isinstance(data, dict) else "bad reply"))
         text = data["text"].strip()
@@ -137,6 +155,7 @@ class AgentRuntime:
             if t.speaker in ("ai", "elder") and t.text.strip()
         ]
         payload = {"action": "live_turn", "stream": True, "profile": profile, "history": chat}
+        started = time.perf_counter()
         res = self.client.invoke_agent_runtime(
             agentRuntimeArn=self.runtime_arn,
             runtimeSessionId=session_id(elder_id),
@@ -156,7 +175,9 @@ class AgentRuntime:
                 raise AgentError(
                     str(event.get("error") if isinstance(event, dict) else "bad event")
                 )
-            done = done or event.get("type") == "done"
+            if event.get("type") == "done":
+                done = True
+                _count_turn(event, started)
             yield event
         if not done:
             raise AgentError("stream ended without done")

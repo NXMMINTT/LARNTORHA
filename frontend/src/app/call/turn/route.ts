@@ -13,8 +13,13 @@ export async function POST(request: NextRequest) {
   if (!isDemoMode()) return NextResponse.json({ error: "not_found" }, { status: 404 });
   const body = (await request.json().catch(() => null)) as {
     elder_id?: unknown;
+    call_id?: unknown;
     history?: unknown;
   } | null;
+  const callId =
+    typeof body?.call_id === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(body.call_id)
+      ? body.call_id
+      : undefined;
   const elderId = typeof body?.elder_id === "string" ? body.elder_id : "";
   // getDashboard redirects to /login when the session is missing or expired.
   if (!elderId || !(await getDashboard()).rows.some((r) => r.elder_id === elderId)) {
@@ -33,7 +38,7 @@ export async function POST(request: NextRequest) {
     .map((t) => ({ speaker: t.speaker, text: t.text.slice(0, MAX_TEXT) }))
     .slice(-MAX_HISTORY);
   try {
-    const stream = await streamLiveTurn({ elder_id: elderId, history });
+    const stream = await streamLiveTurn({ elder_id: elderId, history, call_id: callId });
     return new Response(stream, {
       headers: {
         "Content-Type": "application/x-ndjson; charset=utf-8",

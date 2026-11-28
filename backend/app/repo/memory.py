@@ -1,6 +1,7 @@
 """In-memory repository for dev/test (production refuses REPO_DRIVER=memory)."""
 
 import threading
+from collections.abc import Mapping
 
 from app.domain.models import CallResult, Elder, Guardian, NineQTask, NotificationLog, Osm
 
@@ -14,6 +15,7 @@ class MemoryRepo:
         self.calls: dict[str, CallResult] = {}  # by call_id (globally unique, idempotency key)
         self.tasks: dict[str, NineQTask] = {}
         self.notifications: list[NotificationLog] = []
+        self.usage: dict[str, dict[str, float]] = {}  # by call_id
 
     def clear(self) -> None:
         with self._lock:
@@ -129,3 +131,13 @@ class MemoryRepo:
     def add_notification(self, log: NotificationLog) -> None:
         with self._lock:
             self.notifications.append(log)
+
+    # Usage per call (cost per user, services/usage.py)
+    def add_usage(self, call_id: str, counters: Mapping[str, float]) -> None:
+        with self._lock:
+            row = self.usage.setdefault(call_id, {})
+            for name, amount in counters.items():
+                row[name] = row.get(name, 0) + round(amount)
+
+    def get_usage(self, call_id: str) -> dict[str, float]:
+        return dict(self.usage.get(call_id, {}))

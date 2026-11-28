@@ -11,20 +11,28 @@
 | 28 พ.ย. | `b10-e748075` (เดิม) | `larntorha:12` | เปิด Guardrail v2 (ข้อ 3) — เปลี่ยนแค่ `GuardrailId`/`GuardrailVersion` |
 | 28 พ.ย. | `b11-307c27d` | `larntorha:14` | ข้อ 4: prompt ห้ามชื่อยา/ห้ามเดา + `/call` แบบ stream (รอบแรก rollback เอง ดู "ติดปัญหา") |
 
-## งานรอบ M2–M3 (สั่งโดยมายมิ้น 28 พ.ย.)
+## งานรอบ M2–M3 รอบแรก (สั่งโดยมายมิ้น 28 พ.ย.)
 | ข้อ | งาน | สถานะ |
 |---|---|---|
-| 1 | Request limit (30 ครั้ง/นาที/ผู้ใช้ บน `/v1/demo/*`, สายยาวสุด 10 นาที) | ✅ เสร็จ, deploy `b10-e748075` (task `larntorha:11`) — Claude Code |
-| 2 | สแกน key ในหน้าเว็บ (bundle ฝั่ง client) | ✅ ไม่พบ key — Claude Code |
-| 3 | Bedrock Guardrail | ✅ เสร็จ, deploy task `larntorha:12` (Guardrail v2) — Kiro |
-| 4 | AgentCore streaming + prompt fix (ห้ามบอกชื่อยา, ห้ามเดาข้อมูลสุขภาพใน `summary_family`) + eval case | ⏳ เว็บ `b11-307c27d` (task `larntorha:14`) · agent deploy แล้ว 28 พ.ย. ค่ำ (Claude Code) · แก้ backend อ่าน stream ช้า (commit นี้) **รอ deploy เว็บรอบถัดไป** |
-| 5 | Error handling (ไมค์ไม่อนุญาต / เน็ตหลุด / Bedrock หรือ ElevenLabs ล่ม → ข้อความไทย + fallback Polly หรือข้อความ ไม่ค้าง) | ✅ โค้ดเสร็จ (Claude Code) · **รอ deploy เว็บ** (พร้อมแก้ stream ข้อ 4) |
-| 6 | Cost per user (log token, ตัวอักษร ElevenLabs, นาที Transcribe ต่อสาย + สรุปต้นทุน/ผู้ใช้/เดือน ที่ 1 สาย/วัน สายละ 3 นาที) | รอ |
-| 7 | S3 TTS cache (prefix `tts/`, lifecycle 30 วัน) | รอ (อนุมัติแล้ว) |
-| 8 | Rich menu ปุ่ม "ข้อมูลผู้สูงอายุ" → LIFF + auto-link `gdn_samlee` ตอน seed | รอ |
-| 9 | CloudWatch log ราย request ของ Next.js | รอ |
+| 1 | Request limit | ✅ deploy `b10-e748075` |
+| 2 | สแกน key ในหน้าเว็บ | ✅ ไม่พบ key |
+| 3 | Bedrock Guardrail v2 | ✅ task `larntorha:12` (Kiro) |
+| 4 | AgentCore streaming + prompt fix | ✅ agent deploy แล้ว · แก้ backend อ่าน stream (`4903730`) **รอ deploy เว็บ (A6)** |
+| 5–9 | ย้ายไปเป็น A2–A5 ด้านล่าง (error handling เสร็จแล้ว `afd1831` รอ deploy) | — |
 
-จากนั้นทำตามเฟสใน CLAUDE.md §00.3 / §00.7: ความจำ + ไอเดียจากต่างประเทศ → ภาษาถิ่น → โทรเข้ามือถือจริง
+## งานรอบ 2: โหมดทำงานยาว (สั่งโดยมายมิ้น 28 พ.ย. ค่ำ) — ลำดับห้ามข้าม
+| ข้อ | งาน | สถานะ |
+|---|---|---|
+| A1 | ถามยาซ้ำ → ยา 1 ครั้ง + นุ่ม ๆ อีก 1 ครั้งใกล้จบ, เช็กสุขภาพเดิม ≤ 2 ครั้ง, เพื่อนคุย, ไม่ตอบ = "ไม่ได้ยืนยันเรื่องยา" + eval | ✅ โค้ด + eval ผ่าน · รอ deploy (A6) |
+| A2 | Cost per user + `docs/COST.md` | ✅ **223 บาท/ผู้ใช้/เดือน** (7.44 บาท/สาย) · รอ deploy ให้เก็บจากสายจริง |
+| A3 | S3 TTS cache (`tts/`, 30 วัน) | ✅ bucket สร้างแล้ว (stack `larntorha-tts-cache`) · ผูกตอน deploy (A6) |
+| A4 | Rich menu "ข้อมูลผู้สูงอายุ" → LIFF + auto-link `gdn_samlee` | รอ |
+| A5 | CloudWatch log ราย request ของ Next.js | รอ |
+| A6 | Deploy รวม + วัด latency บนเว็บจริง | รอ |
+| A7 | `docs/M2-CHECKLIST.md` | รอ |
+| A8 | เครื่องมือวันทดสอบผู้ใช้จริง (บัญชีผู้ทดสอบ, หน้าสรุปผลทดสอบ, CSV) | รอ |
+| B | เฟสตาม §00.3/§00.7: ความจำ → ไอเดียต่างประเทศ 8 ข้อ → mascot + ตอบสุขภาพ (KB) → barge-in VAD → ภาษาถิ่น 4 ภาค → โทรมือถือจริง | รอ |
+| C | README + Mermaid, MVP-PACK, DEMO-SCRIPT, ตรวจความปลอดภัยรอบสุดท้าย | รอ |
 
 ## งานที่อนุมัติแล้ว (สร้าง/แก้ resource AWS ได้โดยไม่ต้องถามซ้ำ)
 - **ข้อ 3 Guardrail** (มายมิ้นอนุมัติ 28 พ.ย.):
@@ -33,6 +41,7 @@
   update stack ใส่ `GuardrailId`/`GuardrailVersion` ·
   รัน eval 24 ชุดก่อนและหลังเปิด: recall 🔴 ต้อง 100% และเคสฉุกเฉินต้องไม่ถูกบล็อก — ถ้าไม่ผ่านห้าม deploy แล้วกลับมาแจ้ง
 - **ข้อ 7 S3 TTS cache** (prefix `tts/`, lifecycle 30 วัน)
+- **กฎ deploy ใหม่ (28 พ.ย. ค่ำ):** วันละไม่เกิน 5 รอบ รวมงานหลายชิ้นต่อรอบ (แก้ใน `.kiro/steering/working-rules.md` แล้ว)
 
 ## บันทึกรายข้อ
 
@@ -77,6 +86,30 @@
   rollback = update stack ให้ `ImageTag=b10-e748075` (task def เก่าถูก CloudFormation ลบตอนเปลี่ยน) ·
   **agent บน AgentCore ยังไม่ deploy** — `agentcore deploy` ต้อง `npm ci` ใน `agentcore/cdk` แต่ดิสก์ C: เต็ม
   ระหว่างนี้ backend เห็นว่า runtime ยังไม่ stream แล้วใช้คำตอบแบบเดิมทั้งก้อน → `/call` ทำงานเหมือนเดิม ไม่พัง
+
+### A1 ถามยาซ้ำ / เพื่อนคุย (28 พ.ย. ค่ำ, Claude Code)
+- **ตัวนับในโค้ด (ไม่ฝากกับ prompt อย่างเดียว):** `backend/app/domain/call_guide.py` + สำเนา `LarnTorHaCloud/app/LarnTorHa/agent/guide.py`
+  นับคำถามของน้องหลานต่อหมวด (ยา / การนอน / การกิน) แล้วใส่คำกำกับ `[ระบบ]` ในรอบถัดไป:
+  ถามยา 1 ครั้ง → "ห้ามถามซ้ำตอนนี้ คุยเรื่องที่ผู้สูงอายุเล่าต่อ" · ตั้งแต่รอบที่ 6 → "ถามซ้ำนุ่ม ๆ ได้อีกครั้งเดียว" · ครบ 2 → "ห้ามถามอีก ถือว่าไม่ได้ยืนยัน (unsure)" ·
+  การนอน/การกิน ≥ 2 → ห้ามถามอีก · **คำถามอาการอันตรายไม่ถูกจำกัด** และถ้ามีคำเร่งด่วนในรอบนั้นไม่ใส่คำกำกับ
+- **เจอบั๊กระหว่างทดสอบ:** regex "ยา" ไปจับ "ยาย" → เปลี่ยนเป็นวลีเรื่องยา (กินยา, ทานยา, ยาตาม…, …) + เทส
+- **prompt:** agent (`prompts.py`) + Converse สำรอง (`live_call.py`): "เป็นเพื่อนคุย ไม่ใช่พยาบาล", ถามยาหลังคุยเล่น, แก้กฎ "ฟังไม่ชัดให้เปลี่ยนเป็นคำถามเรื่องยา" เป็น "ถามเรื่องเดิมให้สั้นลง" ·
+  สรุปหลังวางสาย (`prompts.py` → `2026-11-28.2`): ถามแล้วไม่ตอบ = `med_taken: null` + "ไม่ได้ยืนยันเรื่องยา" ใน summary_osm (การ์ดแสดง "ยา: ไม่ได้ยืนยัน") และไม่ใช่เหตุผลให้เป็นเหลือง
+- **เทส:** `tests/test_call_guide.py` 10 เทส · agent จริงในเครื่อง (Bedrock จริง) ผู้สูงอายุเลี่ยงเรื่องยา 2 ครั้ง → ถามยา 2 ครั้งพอดี (ครั้งที่ 2 ใกล้จบ) คุยเรื่องไก่/วัดแบบเพื่อน ·
+  eval 26 ชุด (Bedrock จริง + Guardrail v2): **recall 🔴 10/10, accuracy 96.2%**, เคสใหม่ `green-med-unconfirmed` ✓ (green, ยา = null)
+
+### A2 Cost per user (28 พ.ย. ค่ำ, Claude Code)
+- **นับต่อสาย:** `backend/app/services/usage.py` (contextvar) — token Bedrock (สรุป/สำรอง/AgentCore + cache read/write), จำนวนและเวลา AgentCore, Guardrail, ตัวอักษร TTS ที่คิดเงิน, วินาที STT จากเบราว์เซอร์ ·
+  เก็บ DynamoDB `USAGE#<call_id>` (ADD, TTL 180 วัน) + metric `LarnTorHa/usage_*` · ตอนวางสายติดไปกับสายเป็น `CallResult.metrics` (u_* + ค่าที่หน้า `/call` วัด: ระยะเวลา, latency ชิ้นแรก/เต็ม avg/p90/max, error แยกชนิด)
+- **หน้า `/call`** ส่ง `call_id` กับทุกรอบคุยและ TTS แล้ว และส่งค่าที่วัดได้ตอนวางสาย · agent คืน `usage` (token) ทุกรอบ
+- **ลดต้นทุน:** เปิด prompt caching ของ agent (`CacheConfig(strategy="auto")`) → Bedrock คุยสดลด 70%, รวมลดจาก 354 → 223 บาท/ผู้ใช้/เดือน
+- **ราคา Bedrock จากบิลจริง:** ap-southeast-1 $2.20/$11.00 ต่อ 1M token (Cost Explorer) · ราคาอื่นใน `backend/scripts/cost_prices.json` (ช่อง verify = ต้องยืนยัน)
+- **ผล:** `docs/COST.md` — 7.44 บาท/สาย · 223 บาท/ผู้ใช้/เดือน (ค่าผันแปร) · รวมค่าคงที่ 250 / 226 / 224 บาท ที่ 100 / 1,000 / 10,000 ผู้ใช้ · ก้อนใหญ่สุด ElevenLabs (~47%, ราคาต่อตัวอักษรต้องยืนยันจากแพ็กเกจ)
+- **เทส:** `tests/test_usage.py` + เทส API (memory + DynamoDB/moto) ว่าตัวนับรวมข้ามหลาย request แล้วไปอยู่บนสาย · ทั้งชุดผ่าน
+
+### A3 S3 TTS cache (28 พ.ย. ค่ำ, Claude Code)
+- `infra/deploy/tts-cache.yaml` → stack `larntorha-tts-cache` (bucket ส่วนตัว, SSE-S3, บังคับ TLS, lifecycle `tts/` 30 วัน, Retain) · โค้ด cache (`TtsS3Cache`, prefix `tts/`) และ IAM (Get/Put เฉพาะ `tts/*`) มีอยู่แล้ว ·
+  ผูกโดยใส่ชื่อ bucket ใน stack parameter `TtsCacheBucket` ตอน deploy A6
 
 ### ตรวจงาน Kiro + ข้อ 4 ต่อ (28 พ.ย. ค่ำ, Claude Code)
 - **ตรวจงาน Kiro (6b0edb1..89820f3):** backend ruff/mypy/pytest ผ่านทั้งหมด · frontend tsc/eslint/vitest 65 ผ่าน ·
@@ -128,4 +161,4 @@
 - ECS `ModifyRule`: เลือก (ก) ไม่แก้ หรือ (ข) เพิ่ม inline policy
 
 ## ไอเดีย
-- น้องหลานถามเรื่องยาซ้ำทุกรอบถ้ายังไม่ได้คำตอบ → ใน prompt ของ AgentCore ให้ถามซ้ำได้ไม่เกิน 1 ครั้ง แล้วไปเรื่องอื่น
+- ~~น้องหลานถามเรื่องยาซ้ำทุกรอบ~~ → ทำแล้วใน A1

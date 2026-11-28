@@ -10,6 +10,7 @@ import time
 from agent import memory as elder_memory
 from agent import tools
 from agent.agent import CALL_STARTS, build_agent, prepare_turn
+from agent.guide import guide_note
 from agent.prompts import DEFAULT_VOICE
 
 ACTIONS = ("start", "say", "hangup")
@@ -146,6 +147,9 @@ def _replay(history: list) -> tuple[list[dict], str]:
     if not turns:  # น้องหลาน has not spoken yet: a fresh call, she reads the profile herself
         return [], CALL_STARTS + ("\n" + prepare_turn(" ".join(said)) if said else "")
     prompt = prepare_turn(" ".join(said)) if said else f"{tools.SYSTEM_TAG} พูดต่อ"
+    note = None if tools.CALL["urgent"] else guide_note(turns)  # urgent: safety questions come first
+    if note:
+        prompt += f"\n{tools.SYSTEM_TAG} {note}"
     messages: list[dict] = [
         {"role": "user", "content": [{"text": CALL_STARTS}]},
         {"role": "assistant", "content": [{"toolUse": {"toolUseId": PROFILE_TOOL_ID, "name": "get_elder_profile",
@@ -167,6 +171,16 @@ def _replay(history: list) -> tuple[list[dict], str]:
     return messages, prompt  # turns ends with an ai line, so the replay ends on the agent
 
 
+def _usage(result: object) -> dict:
+    """Tokens of this turn (all model calls, tool rounds included) for the website's cost report."""
+    try:
+        u = result.metrics.accumulated_usage  # type: ignore[attr-defined]
+        keys = ("inputTokens", "outputTokens", "cacheReadInputTokens", "cacheWriteInputTokens")
+        return {k: int(u.get(k, 0) or 0) for k in keys}
+    except Exception:
+        return {}
+
+
 def live_turn(payload: dict, agent_factory=build_agent) -> dict:
     """One reply of น้องหลาน for a call the LarnTorHa website runs (stateless: the website sends the profile and
     the whole chat every turn, and keeps the transcript, the analysis and the history).
@@ -180,9 +194,11 @@ def live_turn(payload: dict, agent_factory=build_agent) -> dict:
     tools.start_call_with_profile(elder)
     messages, prompt = _replay(history)
     agent = agent_factory(elder["voice"], quiet=True, messages=messages)
-    reply = str(agent(prompt)).strip()
+    result = agent(prompt)
+    reply = str(result).strip()
     urgent = tools.CALL["urgent"][0] if tools.CALL["urgent"] else None
-    return {"text": reply, "end": call_over(), "urgent": urgent, "agent_ms": _ms(started)}
+    return {"text": reply, "end": call_over(), "urgent": urgent, "agent_ms": _ms(started),
+            "usage": _usage(result)}
 
 
 async def live_turn_stream(payload: dict, agent_factory=build_agent):
@@ -216,7 +232,7 @@ async def live_turn_stream(payload: dict, agent_factory=build_agent):
     text = "".join(parts).strip() or (str(result).strip() if result is not None else "")
     urgent = tools.CALL["urgent"][0] if tools.CALL["urgent"] else None
     yield {"type": "done", "text": text, "end": call_over(), "urgent": urgent, "agent_ms": _ms(started),
-           "first_ms": first_ms}
+           "first_ms": first_ms, "usage": _usage(result)}
 
 
 async def handle_stream(payload: object, session_id: str, agent_factory=build_agent):
