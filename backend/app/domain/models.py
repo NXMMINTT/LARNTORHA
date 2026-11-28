@@ -146,6 +146,20 @@ class UrgentAlert(BaseModel):
     escalated_at: datetime | None = None  # set by the 5-minute check (EventBridge Scheduler)
 
 
+TESTER_PHONE_PREFIX = "09900000"  # scripts/create_testers.py (made-up numbers)
+TESTER_CONSENT_VERSION = "2026-11-29"
+
+
+class TesterConsent(BaseModel):
+    """PDPA consent of a person trying the system on the user-test days (§00.3 phase 5)."""
+
+    osm_id: str
+    version: str = TESTER_CONSENT_VERSION
+    contact_ok: bool = False  # may the team contact them about the test
+    given_at: datetime
+    withdrawn_at: datetime | None = None
+
+
 class CallResult(BaseModel):
     id: str
     elder_id: str

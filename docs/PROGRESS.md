@@ -43,7 +43,8 @@
 | C | README + Mermaid, MVP-PACK, DEMO-SCRIPT, ตรวจความปลอดภัยรอบสุดท้าย | ✅ `README.md`, `docs/MVP-PACK.md`, `docs/DEMO-SCRIPT.md`, `docs/SECURITY-REVIEW.md` · ช่อง [ทีมเติม] ใน MVP pack รอผลวันทดสอบ |
 | D1 | การ์ดแดงระหว่างสาย + รอรับทราบ 5 นาที → รพ.สต. (เฟส 2) | ✅ โค้ด + เทส · stack `larntorha-escalation` สร้างแล้ว (Lambda ทดสอบกับตารางจริงผ่าน) · รอ deploy |
 | D2 | สลับภาษาอังกฤษทั้งเว็บ (เฟส 4) | ✅ โค้ด + เทส · รอ deploy · ควรให้ทีมไล่ตรวจคำแปลใน `frontend/src/i18n/en.json` |
-| D3–D4 | consent ผู้ทดสอบ + ลบข้อมูลคำสั่งเดียว (เฟส 5) · `/call` ใน LIFF (เฟส 1) | รอ |
+| D3 | consent ผู้ทดสอบ + ลบข้อมูลคำสั่งเดียว (เฟส 5) | ✅ โค้ด + เทส · รอ deploy |
+| D4 | `/call` ใน LIFF สำหรับผู้สูงอายุ (เฟส 1) | รอ |
 
 ## งานที่อนุมัติแล้ว (สร้าง/แก้ resource AWS ได้โดยไม่ต้องถามซ้ำ)
 - **ข้อ 3 Guardrail** (มายมิ้นอนุมัติ 28 พ.ย.):
@@ -97,6 +98,13 @@
   rollback = update stack ให้ `ImageTag=b10-e748075` (task def เก่าถูก CloudFormation ลบตอนเปลี่ยน) ·
   **agent บน AgentCore ยังไม่ deploy** — `agentcore deploy` ต้อง `npm ci` ใน `agentcore/cdk` แต่ดิสก์ C: เต็ม
   ระหว่างนี้ backend เห็นว่า runtime ยังไม่ stream แล้วใช้คำตอบแบบเดิมทั้งก้อน → `/call` ทำงานเหมือนเดิม ไม่พัง
+
+### D3 consent ผู้ทดสอบ + ลบข้อมูลคำสั่งเดียว (29 พ.ย., Claude Code)
+- หน้า `/dashboard/consent` (PDPA ของผู้ทดสอบ: ข้อมูลสมมติเท่านั้น, เสียงถูกแปลงเป็นข้อความไม่เก็บไฟล์, เก็บสรุป + ตัวเลขการใช้งาน, ประมวลผลที่ AWS สิงคโปร์ + ElevenLabs, ถอนได้) · บัญชีผู้ทดสอบ (`09900000NN`) ที่ยังไม่ยินยอมเห็นแถบเตือนบน Dashboard ·
+  backend `GET/POST/DELETE /v1/osm/tester-consent` เก็บ `OSM#…/TESTERCONSENT` (ฉบับ `2026-11-29`)
+- `backend/scripts/delete_tester.py --table <ตาราง> --phone 09900000NN [--memory-id <ElderMemory>] --yes` (หรือ `--all-testers`): ลบบัญชี, consent, ผู้สูงอายุสมมติและทุก item ใต้นั้น, lookup, ตัวนับต้นทุน, ความจำใน AgentCore Memory และรหัสผ่านใน Secrets Manager ·
+  ค่าเริ่มต้นเป็นโหมดแสดงรายการ (ต้องใส่ `--yes`) · ลบได้เฉพาะบัญชีที่ขึ้นต้นด้วย `09900000` · ทดสอบ dry run กับระบบจริงแล้ว (5 บัญชี × 2 ผู้สูงอายุ) ยังไม่ได้ลบจริง
+- เทส `tests/test_tester_tools.py` (ให้/ถอน consent, ลบแค่ผู้ทดสอบคนนั้น ไม่กระทบคนอื่นและเดโม, moto DynamoDB + Secrets Manager)
 
 ### D2 ภาษาอังกฤษทั้งเว็บ (29 พ.ย., Claude Code)
 - `frontend/scripts/i18n_build.py`: ดึงข้อความไทยทุกข้อความจากโค้ดหน้าเว็บ (917 ข้อความ, ~28k ตัวอักษร) → แปลครั้งเดียวด้วย **Amazon Translate** (~$0.42) → `src/i18n/en.json` ·

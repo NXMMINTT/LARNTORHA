@@ -18,6 +18,7 @@ from app.domain.models import (
     NineQTask,
     NotificationLog,
     Osm,
+    TesterConsent,
     TranscriptTurn,
     UrgentAlert,
 )
@@ -572,3 +573,12 @@ class DynamoRepo:
                 a.escalated_at = datetime.fromisoformat(str(item["escalated_at"]))
             out.append(a)
         return sorted(out, key=lambda a: a.at, reverse=True)
+
+    # Tester PDPA consent (§00.3 phase 5): OSM#id / TESTERCONSENT (goes with the account)
+    def get_tester_consent(self, osm_id: str) -> TesterConsent | None:
+        item = self._get(f"OSM#{osm_id}", "TESTERCONSENT")
+        return TesterConsent.model_validate(item["data"]) if item else None
+
+    def put_tester_consent(self, consent: TesterConsent) -> None:
+        item = _model_item(f"OSM#{consent.osm_id}", "TESTERCONSENT", consent)
+        self.client.put_item(TableName=self.table_name, Item=_encode(item))

@@ -8,6 +8,8 @@ import {
   createLineLinkCode,
   resolveCall,
   sendAiFeedback,
+  giveTesterConsent,
+  withdrawTesterConsent,
 } from "@/lib/api";
 import type { FeedbackReason, FollowUpKind } from "@/lib/types";
 
@@ -48,5 +50,17 @@ export async function followUpAction(elderId: string, fd: FormData) {
   const kind = String(fd.get("kind") ?? "") as FollowUpKind;
   if (!KINDS.includes(kind)) return;
   await addFollowUp(elderId, kind, note(fd, 300));
+  revalidatePath("/dashboard", "layout");
+}
+
+/** Tester PDPA consent (§00.3 phase 5). */
+export async function testerConsentAction(fd: FormData) {
+  if (fd.get("agree") !== "on") return;
+  await giveTesterConsent(fd.get("contact_ok") === "on");
+  revalidatePath("/dashboard", "layout");
+}
+
+export async function withdrawTesterConsentAction() {
+  await withdrawTesterConsent();
   revalidatePath("/dashboard", "layout");
 }

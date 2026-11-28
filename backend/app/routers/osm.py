@@ -9,7 +9,15 @@ from pydantic import BaseModel, Field
 
 from app import metrics
 from app.auth import DUMMY_HASH, issue_session, verify_password
-from app.domain.models import AiFeedback, FeedbackReason, FollowUp, FollowUpKind
+from app.domain.models import (
+    TESTER_CONSENT_VERSION,
+    TESTER_PHONE_PREFIX,
+    AiFeedback,
+    FeedbackReason,
+    FollowUp,
+    FollowUpKind,
+    TesterConsent,
+)
 from app.routers.common import DepsDep, OsmDep, client_ip, require_internal
 from app.services import dashboard as dash
 from app.services import test_report as report
@@ -228,3 +236,50 @@ def weekly_followups(osm: OsmDep, deps: DepsDep) -> dict[str, Any]:
         "last_week": last_week,
         "ai_feedback_this_week": feedback,
     }
+
+
+# ---------------------------------------------------------------- tester consent (§00.3 phase 5)
+
+
+class TesterConsentIn(BaseModel):
+    agree: bool
+    contact_ok: bool = False
+
+
+def is_tester(osm: Any) -> bool:
+    return str(osm.phone).startswith(TESTER_PHONE_PREFIX)
+
+
+@router.get("/tester-consent")
+def get_tester_consent(osm: OsmDep, deps: DepsDep) -> dict[str, Any]:
+    c = deps.repo.get_tester_consent(osm.id)
+    active = c is not None and c.withdrawn_at is None and c.version == TESTER_CONSENT_VERSION
+    return {
+        "is_tester": is_tester(osm),
+        "version": TESTER_CONSENT_VERSION,
+        "consented": active,
+        "given_at": c.given_at.isoformat() if c and active else None,
+        "contact_ok": bool(c and active and c.contact_ok),
+    }
+
+
+@router.post("/tester-consent")
+def post_tester_consent(body: TesterConsentIn, osm: OsmDep, deps: DepsDep) -> dict[str, bool]:
+    if not body.agree:
+        raise HTTPException(422, "consent_required")
+    deps.repo.put_tester_consent(
+        TesterConsent(osm_id=osm.id, contact_ok=body.contact_ok, given_at=datetime.now(UTC))
+    )
+    return {"ok": True}
+
+
+@router.delete("/tester-consent")
+def withdraw_tester_consent(osm: OsmDep, deps: DepsDep) -> dict[str, bool]:
+    """Withdraw: recorded here; the team then deletes the tester's data with
+    scripts/delete_tester.py (one command)."""
+    c = deps.repo.get_tester_consent(osm.id)
+    if c is not None and c.withdrawn_at is None:
+        c.withdrawn_at = datetime.now(UTC)
+        deps.repo.put_tester_consent(c)
+        metrics.count("tester_consent_withdrawn")
+    return {"ok": True}

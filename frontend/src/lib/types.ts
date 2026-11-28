@@ -406,3 +406,11 @@ export interface CallTranscript {
   retain_days: number;
   turns: { speaker: "ai" | "elder" | "other"; text: string }[];
 }
+
+export interface TesterConsentState {
+  is_tester: boolean;
+  version: string;
+  consented: boolean;
+  given_at: string | null;
+  contact_ok: boolean;
+}

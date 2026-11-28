@@ -13,6 +13,7 @@ from app.domain.models import (
     NineQTask,
     NotificationLog,
     Osm,
+    TesterConsent,
     TranscriptTurn,
     UrgentAlert,
 )
@@ -32,6 +33,7 @@ class MemoryRepo:
         self.assistant_settings: dict[str, AssistantSettings] = {}
         self.followups: list[FollowUp] = []
         self.alerts: dict[tuple[str, str], UrgentAlert] = {}
+        self.tester_consents: dict[str, TesterConsent] = {}
         self.transcripts: dict[tuple[str, str], list[TranscriptTurn]] = {}
 
     def clear_demo(self, osm_id: str) -> int:
@@ -40,6 +42,7 @@ class MemoryRepo:
             elders = {e for e, x in self.elders.items() if x.osm_id == osm_id}
             before = len(self.elders) + len(self.guardians) + len(self.calls) + len(self.tasks)
             self.osms.pop(osm_id, None)
+            self.tester_consents.pop(osm_id, None)
             for e in elders:
                 self.elders.pop(e, None)
             self.guardians = {k: g for k, g in self.guardians.items() if g.elder_id not in elders}
@@ -239,3 +242,11 @@ class MemoryRepo:
     def list_alerts(self, elder_id: str) -> list[UrgentAlert]:
         rows = [a for (e, _), a in self.alerts.items() if e == elder_id]
         return sorted((a.model_copy(deep=True) for a in rows), key=lambda a: a.at, reverse=True)
+
+    def get_tester_consent(self, osm_id: str) -> TesterConsent | None:
+        c = self.tester_consents.get(osm_id)
+        return c.model_copy() if c else None
+
+    def put_tester_consent(self, consent: TesterConsent) -> None:
+        with self._lock:
+            self.tester_consents[consent.osm_id] = consent.model_copy()

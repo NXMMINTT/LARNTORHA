@@ -20,17 +20,24 @@ import {
 import { PageHeader, StatusDisclaimer, pageWrap } from "@/components/console/PageHeader";
 import { LiveAlerts } from "@/components/osm/LiveAlerts";
 import { WeeklyFollowUpsPanel } from "@/components/osm/WeeklyFollowUps";
-import { getDailyDigest, getDashboard, getMe, getWeeklyFollowUps } from "@/lib/api";
+import {
+  getDailyDigest,
+  getDashboard,
+  getMe,
+  getTesterConsent,
+  getWeeklyFollowUps,
+} from "@/lib/api";
 import { formatThaiDateTime } from "@/lib/format";
 
 import { createLineLinkCodeAction } from "./actions";
 
 export default async function DashboardPage() {
-  const [me, data, digest, weekly] = await Promise.all([
+  const [me, data, digest, weekly, consent] = await Promise.all([
     getMe(),
     getDashboard(),
     getDailyDigest(),
     getWeeklyFollowUps().catch(() => null),
+    getTesterConsent().catch(() => null),
   ]);
   const c = data.counts;
   const unresolved = new Set(data.rows.filter((r) => !r.resolved).map((r) => r.elder_id));
@@ -108,6 +115,15 @@ export default async function DashboardPage() {
       />
 
       {/* §7.3.2 "สรุปวันนี้" */}
+      {consent?.is_tester && !consent.consented && (
+        <Link
+          href="/dashboard/consent"
+          className="rounded-2xl border-2 border-brand-600 bg-brand-50 p-4 text-[17px] font-semibold text-brand-900 underline"
+        >
+          บัญชีผู้ทดสอบ: กรุณาอ่านและให้ความยินยอม (PDPA) ก่อนเริ่มทดสอบ →
+        </Link>
+      )}
+
       <LiveAlerts items={data.alerts ?? []} />
 
       <section aria-label="สรุปวันนี้" className="flex flex-col gap-3">

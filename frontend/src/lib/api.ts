@@ -31,6 +31,7 @@ import type {
   FollowUp,
   FollowUpKind,
   WeeklyFollowUps,
+  TesterConsentState,
 } from "./types";
 
 export class ApiError extends Error {
@@ -178,6 +179,19 @@ export const getCallTranscript = (elderId: string, callId: string) =>
       auth: true,
     }),
   );
+
+// Tester PDPA consent (§00.3 phase 5)
+export const getTesterConsent = () =>
+  osm(() => call<TesterConsentState>("GET", "/v1/osm/tester-consent", { auth: true }));
+export const giveTesterConsent = (contactOk: boolean) =>
+  osm(() =>
+    call("POST", "/v1/osm/tester-consent", {
+      auth: true,
+      body: { agree: true, contact_ok: contactOk },
+    }),
+  );
+export const withdrawTesterConsent = () =>
+  osm(() => call("DELETE", "/v1/osm/tester-consent", { auth: true }));
 
 export const resolveCall = (elderId: string, callId: string, note: string | null) =>
   osm(() =>
