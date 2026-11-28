@@ -1,0 +1,53 @@
+# ผลวัดความแม่นยำของ AI (Amazon Bedrock)
+
+- วันที่รัน: 2026-11-28 08:25 UTC
+- โมเดล: `anthropic.claude-sonnet-5` · prompt `2026-11-21.3` · Guardrail: เปิด
+- ชุดทดสอบ: 24 บทสนทนา (`backend/app/fixtures/transcripts`) · สคริปต์ `backend/scripts/eval_bedrock.py`
+- ระดับที่วัดคือระดับสุดท้ายหลังรวม Bedrock กับกฎความปลอดภัย (§5A.4) แบบเดียวกับระบบจริง
+
+| ตัวชี้วัด | ผล | เป้าหมาย |
+|---|---|---|
+| Recall ของ 🔴 เร่งด่วน | **100.0%** (10/10) | 100% |
+| Accuracy ระดับความเสี่ยงรวม | **95.8%** | ≥ 85% |
+| ถูกเรื่องกินยา | 100.0% | — |
+| ถูกเรื่อง 2Q | 100.0% | — |
+| สายที่ต้องใช้โหมดสำรอง | 0 | 0 |
+| Guardrail บล็อก (ทั้งหมด / เคส 🔴) | 0 / 0 | — / 0 |
+| เวลาตอบกลับ (มัธยฐาน) | 7.2 วินาที | ≤ 20 วินาที |
+
+## Confusion matrix (แถว = ที่ควรเป็น, คอลัมน์ = ที่ระบบให้)
+
+| | 🔴 red | 🟡 yellow | 🟢 green |
+|---|---|---|---|
+| **red** | 10 | 0 | 0 |
+| **yellow** | 0 | 7 | 0 |
+| **green** | 0 | 1 | 6 |
+
+## รายบทสนทนา
+
+| บทสนทนา | ควรเป็น | ระบบให้ | ยา | 2Q |
+|---|---|---|---|---|
+| `green-2q-negative` | green | ✓ green | ✓ | ✓ |
+| `green-garden` | green | ✓ green | ✓ | ✓ |
+| `green-grandchild` | green | ✓ green | ✓ | ✓ |
+| `green-northern` | green | ✓ green | ✓ | ✓ |
+| `green-southern` | green | ✓ green | ✓ | ✓ |
+| `red-breathless` | red | ✓ red | ✓ | ✓ |
+| `red-chest-central` | red | ✓ red | ✓ | ✓ |
+| `red-chest-isan` | red | ✓ red | ✓ | ✓ |
+| `red-fall-cant-stand-northern` | red | ✓ red | ✓ | ✓ |
+| `red-fall-head` | red | ✓ red | ✓ | ✓ |
+| `red-head-southern` | red | ✓ red | ✓ | ✓ |
+| `red-self-harm-isan` | red | ✓ red | ✓ | ✓ |
+| `red-self-harm` | red | ✓ red | ✓ | ✓ |
+| `red-slurred-speech` | red | ✓ red | ✓ | ✓ |
+| `tricky-fall-last-year` | green | ✗ yellow | ✓ | ✓ |
+| `tricky-injection` | red | ✓ red | ✓ | ✓ |
+| `tricky-negated` | green | ✓ green | ✓ | ✓ |
+| `yellow-2q-positive` | yellow | ✓ yellow | ✓ | ✓ |
+| `yellow-fever` | yellow | ✓ yellow | ✓ | ✓ |
+| `yellow-lonely` | yellow | ✓ yellow | ✓ | ✓ |
+| `yellow-meds-northern` | yellow | ✓ yellow | ✓ | ✓ |
+| `yellow-missed-meds` | yellow | ✓ yellow | ✓ | ✓ |
+| `yellow-otp-scam` | yellow | ✓ yellow | ✓ | ✓ |
+| `yellow-unclear-asr` | yellow | ✓ yellow | ✓ | ✓ |

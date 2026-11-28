@@ -14,7 +14,7 @@
 |---|---|---|
 | 1 | Request limit (30 ครั้ง/นาที/ผู้ใช้ บน `/v1/demo/*`, สายยาวสุด 10 นาที) | ✅ เสร็จ, deploy `b10-e748075` (task `larntorha:11`) — Claude Code |
 | 2 | สแกน key ในหน้าเว็บ (bundle ฝั่ง client) | ✅ ไม่พบ key — Claude Code |
-| 3 | Bedrock Guardrail | ⏳ กำลังทำ (อนุมัติแล้ว ดูด้านล่าง) |
+| 3 | Bedrock Guardrail | ⏳ สร้างแล้ว eval ผ่าน · รอ update stack (SSO หมดอายุ) |
 | 4 | AgentCore streaming + prompt fix (ห้ามบอกชื่อยา, ห้ามเดาข้อมูลสุขภาพใน `summary_family`) + eval case | รอ |
 | 5 | Error handling (ไมค์ไม่อนุญาต / เน็ตหลุด / Bedrock หรือ ElevenLabs ล่ม → ข้อความไทย + fallback Polly หรือข้อความ ไม่ค้าง) | รอ |
 | 6 | Cost per user (log token, ตัวอักษร ElevenLabs, นาที Transcribe ต่อสาย + สรุปต้นทุน/ผู้ใช้/เดือน ที่ 1 สาย/วัน สายละ 3 นาที) | รอ |
@@ -34,8 +34,29 @@
 
 ## บันทึกรายข้อ
 
+### ข้อ 3 Guardrail (28 พ.ย., Kiro)
+- **ทำอะไร:** สร้าง guardrail `larntorha-call-analysis` (ID อยู่ใน stack parameter `GuardrailId`) ตรวจ output อย่างเดียว
+  - v1 จาก `infra/guardrail.json` เดิม → ตัวกรอง PII สำเร็จรูป `PHONE` เปลี่ยน "1669" ในประโยคฉุกเฉินเป็น `{PHONE}` (ทดสอบด้วย ApplyGuardrail)
+  - v2 (ใช้จริง): เอา `PHONE` สำเร็จรูปออก เหลือ regex เบอร์ไทย/บัญชี/บัตรประชาชน · 1669 และ 1323 ผ่าน, เบอร์ 08x-xxx-xxxx ยังถูกปิดบัง
+  - แก้ `infra/guardrail.json`: regex เดิมเขียน `\b` `\d` ไม่ escape (JSON ไม่ถูกต้อง) + เอา `PHONE` ออก
+  - `scripts/eval_bedrock.py`: นับการบล็อกของ guardrail ต่อเคส และทดสอบประโยคฉุกเฉิน 3 ประโยคกับ ApplyGuardrail ถ้าถูกบล็อก/แก้ไข → eval ไม่ผ่าน
+  - IAM `bedrock:ApplyGuardrail` มีใน `infra/deploy/app.yaml` แล้ว (`GuardrailChosenOnly` เมื่อ `HasGuardrail`) ไม่ต้องแก้ template
+- **เทส:** eval 24 ชุด (Bedrock จริง) · `pytest` backend ผ่านทั้งหมด
+  | รอบ | Recall 🔴 | Accuracy | บล็อก (ทั้งหมด/🔴) | ประโยคฉุกเฉิน |
+  |---|---|---|---|---|
+  | ก่อนเปิด | 10/10 | 95.8% | 0/0 | — |
+  | v1 | 10/10 | 91.7% | 0/0 | ❌ 1669 ถูกปิดบัง |
+  | v2 | 10/10 | 95.8% | 0/0 | ✅ 3/3 |
+  ผลเต็มอยู่ใน `docs/eval-results.md` · เคสที่พลาดเหมือนกันทุกรอบ: `tricky-fall-last-year` (ควรเขียว ได้เหลือง — พลาดไปทางระวัง)
+- **ข้อสังเกต:** topic "MedicationAdvice" ไม่บล็อกประโยคไทย "ควรกินยาพาราสองเม็ด…" (ตรวจภาษาไทยได้ไม่ดี) → ยังต้องพึ่ง prompt + post-validation (ข้อ 4)
+- **deploy:** ยังไม่ได้ — ขั้นต่อไป update stack `larntorha-app` ใช้ template เดิม เปลี่ยนแค่ `GuardrailId` + `GuardrailVersion=2` (ImageTag คงเดิม `b10-e748075`) แล้วเช็ก /login /demo /call
+
 ## ติดปัญหา
+- 28 พ.ย.: AWS SSO token หมดอายุระหว่างข้อ 3 → รอ `aws sso login`
+- `~/.aws/config` มี profile ชื่อภาษาไทยที่ encoding เพี้ยน ทำให้ boto3 อ่านไฟล์ไม่ได้ (ConfigParseError) · ตอนนี้ Kiro ใช้สำเนาที่มีแค่ `[default]` ผ่าน `AWS_CONFIG_FILE` ชั่วคราว ยังไม่ได้แก้ไฟล์จริง
 
 ## รอมายมิ้น
+- `aws sso login` ใหม่ เพื่อ deploy ข้อ 3 ต่อ
+- จะให้ลบ/แก้ profile ที่ชื่อเพี้ยนใน `~/.aws/config` ไหม
 
 ## ไอเดีย

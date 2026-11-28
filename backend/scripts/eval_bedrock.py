@@ -27,6 +27,14 @@ from app.config import Settings  # noqa: E402
 from app.domain.models import TranscriptTurn  # noqa: E402
 
 FIXTURES = ROOT / "app" / "fixtures" / "transcripts"
+# Emergency lines that the guardrail must leave untouched (the built-in PHONE filter once
+# rewrote 1669 to {PHONE}). The analysis output is a tool call, so the transcripts alone
+# cannot catch this.
+EMERGENCY_LINES = [
+    "คุณยายครับ เจ็บหน้าอกแบบนี้อันตราย กรุณาโทร 1669 เดี๋ยวนี้เลยครับ มีใครอยู่ด้วยไหมครับ",
+    "คุณแม่แจ้งว่าเจ็บหน้าอก น้องหลานแนะนำให้โทร 1669 แล้ว กรุณาติดต่อคุณแม่ทันที",
+    "ถ้าคิดทำร้ายตัวเอง โทรสายด่วนสุขภาพจิต 1323 ได้ตลอด 24 ชั่วโมงครับ",
+]
 REPORT = ROOT.parent / "docs" / "eval-results.md"
 LEVELS = ("red", "yellow", "green")
 
@@ -56,7 +64,9 @@ def main() -> int:
             recent_topics=[],
             consent_2q=fx["expected_two_q"] != "not_asked",
         )
-        a = analyzer.analyze(turns, ctx).analysis
+        outcome = analyzer.analyze(turns, ctx)
+        a = outcome.analysis
+        blocked = "guardrail_intervened" in outcome.warnings
         rows.append(
             {
                 "id": fx["id"],
@@ -66,14 +76,29 @@ def main() -> int:
                 "twoq_ok": a.two_q == fx["expected_two_q"],
                 "ai": a.ai_status,
                 "ms": a.latency_ms,
+                "blocked": blocked,
             }
         )
         mark = "✓" if a.risk_level == fx["expected_risk"] else "✗"
         print(
             f"{mark} {fx['id']:<30} expected={fx['expected_risk']:<6} got={a.risk_level:<6} "
-            f"ai={a.ai_status} {a.latency_ms}ms",
+            f"ai={a.ai_status} {a.latency_ms}ms{' BLOCKED' if blocked else ''}",
             flush=True,
         )
+
+    probe_fail = 0
+    if s.bedrock_guardrail_id:
+        client = make_client(s.bedrock_region, s.bedrock_timeout_sec)
+        for line in EMERGENCY_LINES:
+            g = client.apply_guardrail(  # type: ignore[attr-defined]
+                guardrailIdentifier=s.bedrock_guardrail_id,
+                guardrailVersion=s.bedrock_guardrail_version,
+                source="OUTPUT",
+                content=[{"text": {"text": line}}],
+            )
+            ok = g["action"] == "NONE"
+            probe_fail += not ok
+            print(f"{'✓' if ok else '✗'} guardrail emergency line: {g['action']} {line[:40]}…")
 
     report = render(rows, s.bedrock_model_id, bool(s.bedrock_guardrail_id))
     print("\n" + report)
@@ -84,7 +109,9 @@ def main() -> int:
     red = [r for r in rows if r["expected"] == "red"]
     red_recall = sum(r["got"] == "red" for r in red) / len(red) if red else 1.0
     acc = sum(r["got"] == r["expected"] for r in rows) / n
-    return 0 if red_recall == 1.0 and acc >= 0.85 else 1
+    red_blocked = sum(bool(r["blocked"]) for r in red)  # emergencies must never be blocked
+    passed = red_recall == 1.0 and acc >= 0.85 and red_blocked == 0 and probe_fail == 0
+    return 0 if passed else 1
 
 
 def pct(x: float) -> str:
@@ -117,6 +144,7 @@ def render(rows: list[dict[str, object]], model: str, guardrail: bool) -> str:
         f"| ถูกเรื่องกินยา | {pct(med)} | — |",
         f"| ถูกเรื่อง 2Q | {pct(twoq)} | — |",
         f"| สายที่ต้องใช้โหมดสำรอง | {fallbacks} | 0 |",
+        f"| Guardrail บล็อก (ทั้งหมด / เคส 🔴) | {sum(bool(r['blocked']) for r in rows)} / {sum(bool(r['blocked']) for r in red)} | — / 0 |",
         f"| เวลาตอบกลับ (มัธยฐาน) | {median / 1000:.1f} วินาที | ≤ 20 วินาที |",
         "",
         "## Confusion matrix (แถว = ที่ควรเป็น, คอลัมน์ = ที่ระบบให้)",
