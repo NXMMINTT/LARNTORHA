@@ -65,8 +65,8 @@ CARD_THEMES: dict[CardKind, CardTheme] = {
 @dataclass(frozen=True)
 class CardButton:
     label: str
-    kind: Literal["tel", "postback"]
-    value: str  # phone number, or postback action name
+    kind: Literal["tel", "postback", "uri"]
+    value: str  # phone number, postback action name, or https URL
     filled: bool = False
     icon: str | None = None  # lucide icon name
 
@@ -89,6 +89,7 @@ class FamilyCardData:
     )  # mandatory safety texts (CLAUDE.md §8)
     buttons: list[CardButton] = field(default_factory=list)
     role: str = "ผู้รับบริการ"
+    title: str | None = None  # status word on the plain-header fallback / altText (theme label)
 
 
 # ------------------------------------------------------------------ dates
@@ -253,6 +254,8 @@ def _pill_button(b: CardButton, elder_id: str, call_id: str, base: str | None = 
     """Rounded pill (box + action) so filled and outlined buttons match the design."""
     if b.kind == "tel":
         action: Json = {"type": "uri", "label": b.label[:40], "uri": f"tel:{b.value}"}
+    elif b.kind == "uri":
+        action = {"type": "uri", "label": b.label[:40], "uri": b.value}
     else:
         action = {
             "type": "postback",
@@ -414,7 +417,8 @@ def render_family_card(data: FamilyCardData, image_base: str | None = None) -> J
         {"type": "box", "layout": "horizontal", "spacing": "sm", "contents": r} for r in rows
     ]
 
-    title = f"{t.emoji} {data.name} — {t.label}"
+    label = data.title or t.label
+    title = f"{t.emoji} {data.name} — {label}"
     bubble: Json = {"type": "bubble", "size": "mega"}
     if base:
         bubble["hero"] = {
@@ -449,7 +453,7 @@ def render_family_card(data: FamilyCardData, image_base: str | None = None) -> J
         "paddingBottom": "18px",
         "contents": footer_contents,
     }
-    alt = f"{t.emoji} {data.name} — {t.label}" if data.kind != "red" else f"🔴 เร่งด่วน — {data.name}"
+    alt = f"{t.emoji} {data.name} — {label}" if data.kind != "red" else f"🔴 เร่งด่วน — {data.name}"
     return _flex(alt, bubble)
 
 
@@ -463,53 +467,74 @@ def family_card(
 # ------------------------------------------------------------------ อสม. cards
 
 
-def _bubble(color: str, title: str, body: list[Json], buttons: list[Json]) -> Json:
-    return {
-        "type": "bubble",
-        "header": {
-            "type": "box",
-            "layout": "vertical",
-            "backgroundColor": color,
-            "paddingAll": "16px",
-            "contents": [_text(title, color="#ffffff", weight="bold", size="lg")],
-        },
-        "body": {"type": "box", "layout": "vertical", "spacing": "md", "contents": body},
-        "footer": {"type": "box", "layout": "vertical", "spacing": "sm", "contents": buttons},
-    }
-
-
 def _flex(alt: str, bubble: Json) -> Json:
     return {"type": "flex", "altText": alt[:400], "contents": bubble}
 
 
-def osm_alert(elder: Elder, status: str, reasons: list[str], app_base_url: str) -> Json:
+# The อสม. sees the same design as the family card (banner, avatar, icon rows, tinted box,
+# pill buttons), but with the reasons from compute_status, which may mention 2Q (CLAUDE.md §8).
+OSM_KIND: dict[str, CardKind] = {"red": "red", "yellow": "followup", "unreachable": "unreachable"}
+OSM_TITLE = {"red": "เร่งด่วน", "yellow": "ต้องติดตาม", "unreachable": "ติดต่อไม่ได้"}
+OSM_NOTE = "ข้อมูลจากระบบหลานโทรหา ใช้ประกอบการตัดสินใจ ไม่ใช่การวินิจฉัย"
+
+
+def _dashboard_pill(app_base_url: str) -> CardButton:
+    url = f"{app_base_url.rstrip('/')}/dashboard"
+    return CardButton("เปิด Dashboard", "uri", url, filled=True, icon="users")
+
+
+def _osm_card(
+    kind: CardKind,
+    title: str,
+    elder: Elder,
+    section: list[str],
+    app_base_url: str,
+    image_base: str | None,
+    ai_note: bool,
+) -> Json:
+    now = datetime.now(UTC)
+    data = FamilyCardData(
+        kind=kind,
+        elder_id=elder.id,
+        call_id="-",
+        name=elder.name,
+        date=thai_date(now),
+        time=thai_time(now),
+        rows=[
+            ("calendar", "วันที่แจ้ง", thai_date(now)),
+            ("clock", "เวลา", thai_time(now)),
+            ("user", "อายุ", f"{elder.age} ปี"),
+        ],
+        section=section,
+        ai_note=ai_note,
+        notes=[(OSM_NOTE, "small")],
+        buttons=[_dashboard_pill(app_base_url)],
+        role="ผู้สูงอายุในความดูแล",
+        title=title,
+    )
+    return render_family_card(data, image_base)
+
+
+def osm_alert(
+    elder: Elder,
+    status: str,
+    reasons: list[str],
+    app_base_url: str,
+    image_base: str | None = None,
+) -> Json:
     """Alert for the อสม. (may mention 2Q). status is red | yellow | unreachable."""
-    icon = {"red": "🔴 เร่งด่วน", "yellow": "🟡 ต้องติดตาม", "unreachable": "📵 ติดต่อไม่ได้"}
-    title = f"{icon.get(status, status)} — {elder.name}"
-    color = COLORS["red"] if status == "red" else COLORS["yellow"]
-    body = [_text(f"{elder.name} อายุ {elder.age} ปี", weight="bold")]
-    body += [_text(f"• {r}", size="sm") for r in reasons[:3]]
-    return _flex(title, _bubble(color, title, body, [_dashboard_button(app_base_url)]))
+    kind = OSM_KIND.get(status, "followup")
+    section = [f"• {r}" for r in reasons[:3]] or ["มีเรื่องที่ควรติดตาม"]
+    if status == "red":
+        section.append("ผู้ช่วย AI แนะนำให้โทร 1669 แล้ว ระบบเรียกรถพยาบาลเองไม่ได้")
+    return _osm_card(
+        kind, OSM_TITLE.get(status, status), elder, section, app_base_url, image_base, True
+    )
 
 
-def osm_request_alert(elder: Elder, app_base_url: str) -> Json:
-    title = f"🙋 ลูกหลานขอให้ช่วยดู — {elder.name}"
-    body = [
-        _text(f'ครอบครัวของ{elder.name}กด "แจ้ง อสม." จากการ์ดสรุปการโทร'),
-        _text(f"ส่งเมื่อ {thai_datetime(datetime.now(UTC))}", size="sm", color=MUTED),
+def osm_request_alert(elder: Elder, app_base_url: str, image_base: str | None = None) -> Json:
+    section = [
+        f'ครอบครัวของ{elder.name}กด "แจ้ง อสม." จากการ์ดสรุปการโทร',
+        "ขอให้ช่วยติดตามหรือเยี่ยมบ้าน",
     ]
-    return _flex(title, _bubble(COLORS["osm"], title, body, [_dashboard_button(app_base_url)]))
-
-
-def _dashboard_button(app_base_url: str) -> Json:
-    return {
-        "type": "button",
-        "style": "primary",
-        "height": "sm",
-        "color": "#1e3a8a",
-        "action": {
-            "type": "uri",
-            "label": "เปิด Dashboard",
-            "uri": f"{app_base_url.rstrip('/')}/dashboard",
-        },
-    }
+    return _osm_card("followup", "ลูกหลานขอให้ช่วยดู", elder, section, app_base_url, image_base, False)

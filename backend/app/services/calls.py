@@ -191,7 +191,9 @@ def process_call(deps: Deps, req: CallIn, now: datetime | None = None) -> dict[s
     # 8. อสม.
     if elder.consents.osm_share and st.status in ("red", "yellow", "unreachable"):
         osm = repo.get_osm(elder.osm_id)
-        alert = osm_alert(elder, st.status, st.reasons, s.app_base_url)
+        alert = osm_alert(
+            elder, st.status, st.reasons, s.app_base_url, s.card_image_base_url or None
+        )
         cards.append({"to": "osm", "kind": card_kind, "message": alert})
         if osm and osm.line_user_id and card_kind:
             notified += _send(deps, elder, call.id, "osm", card_kind, osm.line_user_id, alert)

@@ -137,7 +137,13 @@ def _postback(deps: Deps, ev: dict[str, Any], user_id: str, data: str) -> None:
             repo.put_call(call)
             res = deps.line.push(
                 osm.line_user_id,
-                [osm_request_alert(elder, deps.settings.app_base_url)],
+                [
+                    osm_request_alert(
+                        elder,
+                        deps.settings.app_base_url,
+                        deps.settings.card_image_base_url or None,
+                    )
+                ],
                 key_seed=f"{call.id}:osm_request",
             )
             repo.add_notification(

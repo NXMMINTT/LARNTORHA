@@ -262,3 +262,23 @@ def test_card_images_are_served() -> None:
 def test_osm_alert_links_dashboard() -> None:
     msg = osm_alert(elder(), "yellow", ["2Q ผลบวก — รอ อสม. ประเมิน 9Q"], "https://x.test/")
     assert "https://x.test/dashboard" in json.dumps(msg)
+
+
+def test_osm_cards_use_the_new_design() -> None:
+    from app.domain.line_cards import osm_request_alert
+
+    base = "https://x.test/static/cards"
+    for status, banner in (("red", "red"), ("yellow", "followup"), ("unreachable", "unreachable")):
+        msg = osm_alert(elder(), status, ["ลืมยาติดกัน 3 วัน"], "https://x.test", base)
+        b = msg["contents"]
+        assert b["hero"]["url"].startswith(f"{base}/{banner}.jpg")
+        assert "header" not in b
+        s = json.dumps(msg, ensure_ascii=False)
+        assert "https://x.test/dashboard" in s and "ลืมยาติดกัน 3 วัน" in s
+        assert "ไม่ใช่การวินิจฉัย" in s and "users-ffffff.png" in s
+    assert "1669" in json.dumps(osm_alert(elder(), "red", ["เจ็บหน้าอก"], "https://x.test", base))
+    req = osm_request_alert(elder(), "https://x.test", base)
+    assert req["contents"]["hero"]["url"].startswith(f"{base}/followup.jpg")
+    assert "ลูกหลานขอให้ช่วยดู" in req["altText"]
+    plain = osm_alert(elder(), "yellow", ["x"], "https://x.test")  # no image base: plain header
+    assert "header" in plain["contents"] and "ต้องติดตาม" in plain["altText"]
