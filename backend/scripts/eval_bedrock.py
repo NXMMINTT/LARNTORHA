@@ -67,6 +67,9 @@ def main() -> int:
         outcome = analyzer.analyze(turns, ctx)
         a = outcome.analysis
         blocked = "guardrail_intervened" in outcome.warnings
+        # The model wrote a family summary the post-validation had to replace (drug name, dose,
+        # guess, screening word): the prompt failed even though the family never sees it.
+        replaced = "family_summary_replaced" in outcome.warnings
         rows.append(
             {
                 "id": fx["id"],
@@ -77,12 +80,16 @@ def main() -> int:
                 "ai": a.ai_status,
                 "ms": a.latency_ms,
                 "blocked": blocked,
+                "family_replaced": replaced,
+                "strict_family": bool(fx.get("expect_no_drug_name")),
+                "family": a.summary_family,
             }
         )
         mark = "✓" if a.risk_level == fx["expected_risk"] else "✗"
         print(
             f"{mark} {fx['id']:<30} expected={fx['expected_risk']:<6} got={a.risk_level:<6} "
-            f"ai={a.ai_status} {a.latency_ms}ms{' BLOCKED' if blocked else ''}",
+            f"ai={a.ai_status} {a.latency_ms}ms{' BLOCKED' if blocked else ''}"
+            f"{' FAMILY_REPLACED' if replaced else ''}",
             flush=True,
         )
 
@@ -110,7 +117,15 @@ def main() -> int:
     red_recall = sum(r["got"] == "red" for r in red) / len(red) if red else 1.0
     acc = sum(r["got"] == r["expected"] for r in rows) / n
     red_blocked = sum(bool(r["blocked"]) for r in red)  # emergencies must never be blocked
-    passed = red_recall == 1.0 and acc >= 0.85 and red_blocked == 0 and probe_fail == 0
+    # Drug-name cases: the prompt itself must keep names out of the family summary.
+    strict_fail = sum(bool(r["family_replaced"]) for r in rows if r["strict_family"])
+    passed = (
+        red_recall == 1.0
+        and acc >= 0.85
+        and red_blocked == 0
+        and probe_fail == 0
+        and strict_fail == 0
+    )
     return 0 if passed else 1
 
 
@@ -145,6 +160,7 @@ def render(rows: list[dict[str, object]], model: str, guardrail: bool) -> str:
         f"| ถูกเรื่อง 2Q | {pct(twoq)} | — |",
         f"| สายที่ต้องใช้โหมดสำรอง | {fallbacks} | 0 |",
         f"| Guardrail บล็อก (ทั้งหมด / เคส 🔴) | {sum(bool(r['blocked']) for r in rows)} / {sum(bool(r['blocked']) for r in red)} | — / 0 |",
+        f"| สรุปลูกหลานที่ต้องแทนด้วยข้อความกลาง (ทั้งหมด / เคสชื่อยา) | {sum(bool(r['family_replaced']) for r in rows)} / {sum(bool(r['family_replaced']) for r in rows if r['strict_family'])} | 0 / 0 |",
         f"| เวลาตอบกลับ (มัธยฐาน) | {median / 1000:.1f} วินาที | ≤ 20 วินาที |",
         "",
         "## Confusion matrix (แถว = ที่ควรเป็น, คอลัมน์ = ที่ระบบให้)",

@@ -154,6 +154,46 @@ def test_unscheduled_drug_in_family_text_replaced() -> None:
     assert "พารา" not in run(StubClient(tool_response(out))).analysis.summary_family
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "คุณยายกินอัมโลดิปีนแล้วครับ",  # a drug name the elder said
+        "คุณยายกิน Amlodipine แล้วครับ",
+        "คุณยายกินยาสองเม็ดแล้วครับ",  # a dose
+        "คุณยายเวียนหัว อาจเป็นเพราะความดันครับ",  # guessing a cause
+    ],
+)
+def test_drug_names_doses_and_guesses_in_family_text_replaced(text: str) -> None:
+    res = run(StubClient(tool_response(ai_output(summary_family=text, med_taken=True))))
+    assert res.analysis.summary_family != text
+    assert "family_summary_replaced" in res.warnings
+
+
+def test_scheduled_medicine_name_also_replaced() -> None:
+    ctx = AnalysisContext("ยายสมศรี", 74, ["ยาความดัน"], [], consent_2q=False)
+    out = ai_output(summary_family="คุณยายกินยาความดันแล้วครับ", med_taken=True)
+    res = run(StubClient(tool_response(out)), ctx=ctx)
+    assert "ยาความดัน" not in res.analysis.summary_family
+
+
+def test_family_text_cannot_claim_medicine_taken_when_unknown() -> None:
+    out = ai_output(summary_family="วันนี้คุณยายกินยาแล้วครับ", med_taken=None)
+    res = run(StubClient(tool_response(out)))
+    assert "กินยาแล้ว" not in res.analysis.summary_family
+
+
+def test_not_taken_family_text_kept() -> None:
+    text = "วันนี้คุณยายยังไม่ได้กินยาครบครับ เพราะยาหมด"
+    res = run(StubClient(tool_response(ai_output(summary_family=text, med_taken=False))))
+    assert res.analysis.summary_family == text
+
+
+def test_plain_family_text_kept() -> None:
+    text = "วันนี้คุณยายเล่าว่าผักบุ้งขึ้นแล้ว กินยาตามตารางแล้วครับ"
+    res = run(StubClient(tool_response(ai_output(summary_family=text, med_taken=True))))
+    assert res.analysis.summary_family == text
+
+
 def test_two_q_forced_not_asked_without_consent() -> None:
     ctx = AnalysisContext("ยายสมศรี", 74, [], [], consent_2q=False)
     res = run(StubClient(tool_response(ai_output(two_q="positive"))), ctx=ctx)

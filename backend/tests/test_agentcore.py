@@ -127,7 +127,9 @@ def test_profile_has_times_topics_and_first_call() -> None:
     e = f.elder(medications=[{"name": "ยาความดัน", "times": ["08:00", "20:00"]}])
     p = build_profile(e, ["ผักบุ้ง"], [], [], f.NOW + timedelta(days=1))
     assert p["first_call"] is True
-    assert p["medicines"] == [{"name": "ยาความดัน", "when": "08:00, 20:00"}]
+    # §00.2: no medicine name leaves the backend, only the times
+    assert p["medicines"] == [{"name": "ยาตามตาราง", "when": "08:00, 20:00"}]
+    assert "ยาความดัน" not in str(p)
     assert p["last_story"] == "เรื่องที่เคยคุย: ผักบุ้ง" and "phone" not in p and "id" not in p
 
 

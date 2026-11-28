@@ -4,8 +4,9 @@ The agent (Strands + anthropic.claude-sonnet-5 in ap-southeast-1) is hosted on A
 and called with IAM (the ECS task role). The call is stateless: every turn sends the elder's
 profile and the chat so far, and the website keeps the transcript, the analysis and the history,
 as CLAUDE.md section 3 requires.
-What the agent gets (CLAUDE.md section 5A.2): nickname, medicine names and times, recent topics,
-whether the 2Q screening is due. Never the phone number, guardians, the อสม. or internal ids.
+What the agent gets (CLAUDE.md section 5A.2, 00.2): nickname, medicine times (no names), recent
+topics, whether the 2Q screening is due. Never the phone number, guardians, the อสม. or
+internal ids.
 Safety never depends on the agent: the caller still runs red_flags on the elder's line and
 forces 1669.
 """
@@ -63,7 +64,10 @@ def build_profile(
         "nickname": elder.name,
         "first_call": not calls,
         "consent_2q": two_q_due(elder, calls, tasks, now),
-        "medicines": [{"name": m.name, "when": ", ".join(m.times)} for m in elder.medications],
+        # §00.2: น้องหลาน never says a medicine name, so only the times leave the backend.
+        "medicines": [
+            {"name": "ยาตามตาราง", "when": ", ".join(m.times)} for m in elder.medications
+        ],
         "last_story": ("เรื่องที่เคยคุย: " + ", ".join(topics)) if topics else None,
         "voice": "male",
     }

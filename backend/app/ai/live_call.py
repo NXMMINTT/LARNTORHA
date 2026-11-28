@@ -62,7 +62,8 @@ class LiveTurn:
 def _grandchild_prompt(
     ctx: AnalysisContext, n_turns: int, urgent: str | None, self_harm: bool
 ) -> str:
-    meds = ", ".join(ctx.medications) or "ไม่มีในตาราง"
+    # §00.2: น้องหลาน never says a medicine name, so the model does not get them at all.
+    meds = f"มียาตามตาราง {len(ctx.medications)} รายการ" if ctx.medications else "ไม่มีในตาราง"
     topics = ", ".join(ctx.recent_topics) or "ไม่มี"
     p = (
         "คุณคือ 'น้องหลาน' ผู้ช่วย AI ของบริการหลานโทรหา ที่ลูกหลานสมัครไว้ให้โทรคุยกับผู้สูงอายุทุกวัน "
@@ -72,7 +73,8 @@ def _grandchild_prompt(
         f"ผู้สูงอายุ: {ctx.name} อายุ {ctx.age} ปี · ยาตามตาราง: {meds} · เรื่องที่เคยคุย: {topics}\n"
         "ลำดับสาย: ประโยคแรกทักทายด้วยชื่อ และบอกว่าเป็นผู้ช่วย AI ที่ลูกหลานสมัครไว้ "
         "ถามต่อจากเรื่องที่เคยคุยถ้ามี ถ้าไม่มีอย่าแต่งเรื่องขึ้นมา "
-        "เตือนยาตามตารางและถามว่ากินแล้วหรือยัง ฟังเรื่องที่เล่าแล้วถามต่อสั้น ๆ\n"
+        "เตือนยาตามตารางและถามว่ากินแล้วหรือยัง โดยพูดแค่ว่า 'ยา' ห้ามพูดชื่อยา โรค ขนาดยา หรือจำนวนเม็ด "
+        "ฟังเรื่องที่เล่าแล้วถามต่อสั้น ๆ\n"
         "กฎ: ถ้าถูกถามว่าเป็นคนจริงไหม ตอบตามจริงว่าเป็น AI "
         "ห้ามแนะนำยา ขนาดยา หรือการรักษาทุกกรณี รวมถึงคำแนะนำให้พัก ดื่มน้ำ หรือทำอะไรกับร่างกาย "
         "ถ้าถูกถามเรื่องยาหรือพูดถึงอาการ ให้ปฏิเสธเรื่องยาอย่างสุภาพ แล้วถามว่ามีเวียนหัวมาก ปวดหัวรุนแรง "
@@ -217,7 +219,7 @@ def _script_ai(
         )
         return LiveTurn("ai", text, False, "script")
     if len(said) == 1 and ctx.medications and not urgent:
-        return LiveTurn("ai", f"วันนี้กิน{ctx.medications[0]}แล้วหรือยังครับ", False, "script")
+        return LiveTurn("ai", "วันนี้กินยาตามเวลาแล้วหรือยังครับ", False, "script")
     text = "ขอบคุณที่เล่าให้ผมฟังนะครับ พรุ่งนี้เวลาเดิมผมโทรมาใหม่นะครับ"
     return LiveTurn("ai", text, True, "script")
 

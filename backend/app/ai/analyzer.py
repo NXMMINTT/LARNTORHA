@@ -32,7 +32,11 @@ from app.metrics import count
 log = logging.getLogger("larntorha.ai")
 
 FAMILY_BANNED = ("2q", "9q", "ซึมเศร้า", "คะแนน")
-# Common drug names that must not appear in the family summary unless on the elder's schedule.
+# Guessing about health (CLAUDE.md §5A.3 rule 2, §00.2): the family summary reports what was said,
+# never a cause or a disease.
+FAMILY_GUESS = ("เป็นโรค", "น่าจะเป็น", "อาจเป็น", "อาจจะเป็น", "วินิจฉัย", "สาเหตุ", "เพราะความดัน")
+# Drug names that must never appear in the family summary (§00.2: no medicine names at all,
+# the elder's own scheduled medicines included; the summary says "ยา" or "ยาตามตาราง").
 COMMON_DRUGS = (
     "พารา",
     "พาราเซตามอล",
@@ -45,8 +49,26 @@ COMMON_DRUGS = (
     "ยาฆ่าเชื้อ",
     "อินซูลิน",
     "เมตฟอร์มิน",
+    "เมทฟอร์มิน",
     "ยาลดความดัน",
+    "อัมโลดิปีน",
+    "แอมโลดิปีน",
+    "ลอซาร์แทน",
+    "เอนาลาพริล",
+    "ซิมวาสแตติน",
+    "อะทอร์วาสแตติน",
+    "กลิพิไซด์",
+    "วาร์ฟาริน",
+    "โคลพิโดเกรล",
+    "ไดอะซีแพม",
+    "โอเมพราโซล",
+    "ยาลดน้ำตาล",
+    "ยาขับปัสสาวะ",
 )
+# A dose ("2 เม็ด", "500 มก.") is never for the family summary either.
+DOSE = re.compile(r"\d+\s*(เม็ด|มก|มิลลิกรัม|mg|ซีซี|cc|หน่วย|ช้อน)|(หนึ่ง|สอง|สาม|ครึ่ง)\s*เม็ด", re.I)
+DRUG_WORD = re.compile(r"[A-Za-z]{2,}\w*(ine|pril|artan|statin|zole|pam|fen|mol|cin)\b", re.I)
+SAID_TAKEN = re.compile(r"(?<!ไม่ได้)(?<!ยังไม่)(?<!ไม่)กินยา\S{0,8}(แล้ว|เรียบร้อย|ครบ)")
 
 
 @dataclass
@@ -122,12 +144,18 @@ def family_template(ctx: AnalysisContext, risk: RiskLevel) -> str:
     return f"วันนี้ได้คุยกับ{ctx.name}แล้ว มีบางเรื่องที่ควรติดตาม อสม. ในพื้นที่จะช่วยดู"
 
 
-def family_text_is_safe(text: str, ctx: AnalysisContext) -> bool:
+def family_text_is_safe(text: str, ctx: AnalysisContext, med_taken: bool | None = None) -> bool:
+    """No screening words, no medicine names or doses (scheduled ones included), no guessing."""
     low = text.lower()
-    if any(b in low for b in FAMILY_BANNED):
+    if any(b in low for b in FAMILY_BANNED + FAMILY_GUESS):
         return False
-    scheduled = " ".join(ctx.medications)
-    return not any(d in text and d not in scheduled for d in COMMON_DRUGS)
+    names = [m.strip() for m in ctx.medications if len(m.strip()) >= 3 and m.strip() != "ยา"]
+    if any(d in text for d in (*COMMON_DRUGS, *names)):
+        return False
+    if DOSE.search(text) or DRUG_WORD.search(text):
+        return False
+    # "took the medicine" only when the call says so (med_taken is the model's own reading).
+    return med_taken is True or not SAID_TAKEN.search(text)
 
 
 def keep_real_evidence(evidence: Sequence[str], turns: Sequence[TranscriptTurn]) -> list[str]:
@@ -200,7 +228,7 @@ def merge(
         warnings.append("ignored_2q_without_consent")
 
     family = out.summary_family
-    if not family_text_is_safe(family, ctx):
+    if not family_text_is_safe(family, ctx, out.med_taken):
         family = family_template(ctx, risk)
         warnings.append("family_summary_replaced")
 
