@@ -834,6 +834,8 @@ BEDROCK_GUARDRAIL_VERSION=
 BEDROCK_TIMEOUT_SEC=20
 RETAIN_TRANSCRIPT_DAYS=0
 AGENTCORE_RUNTIME_ARN=          # น้องหลานบน AgentCore Runtime (ว่าง = Converse ใน backend)
+ELDER_MEMORY_ID=                # AgentCore Memory (ElderMemory) ความจำรายคน §00.10 (ว่าง = ปิด)
+DEMO_REQUESTS_PER_MIN=30        # request limit ต่อผู้ใช้บน /v1/demo/* (production ต้อง 1-60)
 
 # เสียงน้องหลาน (TTS) §00.1
 TTS_PROVIDER=fake|elevenlabs    # fake = เสียงเงียบ ไม่เรียกเครือข่าย ไม่เสียเครดิต
@@ -843,6 +845,7 @@ ELEVENLABS_MODEL_ID=eleven_v4_turbo
 TTS_TIMEOUT_SEC=8
 TTS_CACHE_BUCKET=               # S3 เก็บประโยคที่พูดแล้ว (ว่าง = cache ในหน่วยความจำ)
 TTS_MAX_CHARS_PER_CALL=1500
+TTS_VOICE_PRESETS=               # JSON เสียงสำเร็จรูปให้ครอบครัวเลือก {"key": {"label", "voice_id"}} (ห้ามโคลน)
 ```
 
 ถ้าเป็น production ต้องตั้ง `AI_PROVIDER=bedrock` และค่าของ Bedrock ต้องครบ ถ้าไม่ครบ ระบบต้องไม่ยอมเริ่ม

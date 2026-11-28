@@ -1,10 +1,20 @@
 """Repository interface shared by memory (dev/test) and dynamo (production) drivers."""
 
 from collections.abc import Mapping
+from datetime import datetime
 from typing import Protocol
 
 from app.domain.assistant_settings import AssistantSettings
-from app.domain.models import CallResult, Elder, Guardian, NineQTask, NotificationLog, Osm
+from app.domain.models import (
+    CallResult,
+    Elder,
+    FollowUp,
+    Guardian,
+    NineQTask,
+    NotificationLog,
+    Osm,
+    TranscriptTurn,
+)
 
 
 class Repo(Protocol):
@@ -51,3 +61,11 @@ class Repo(Protocol):
     # What the family set for the assistant (§00.7 phase 3); None = defaults
     def get_assistant_settings(self, elder_id: str) -> AssistantSettings | None: ...
     def put_assistant_settings(self, elder_id: str, settings: AssistantSettings) -> None: ...
+
+    # อสม. follow-ups by type (§00.7) and retained transcripts (§5A.6, only when enabled)
+    def add_followup(self, followup: FollowUp) -> None: ...
+    def list_followups(self, elder_id: str, since: datetime) -> list[FollowUp]: ...
+    def put_transcript(
+        self, elder_id: str, call_id: str, turns: list[TranscriptTurn], ttl: int
+    ) -> None: ...
+    def get_transcript(self, elder_id: str, call_id: str) -> list[TranscriptTurn] | None: ...

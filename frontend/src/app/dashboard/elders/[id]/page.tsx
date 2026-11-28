@@ -31,10 +31,11 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { Badge, RiskBadge, STATUS_META, StatusDot, Tag } from "@/components/Badge";
-import { ApiError, getElderDaily } from "@/lib/api";
+import { DayExtras, DayTools, FollowUpPanel } from "@/components/osm/OsmTools";
+import { ApiError, getElderDaily, getFollowUps } from "@/lib/api";
 import { PLANS } from "@/lib/constants";
 import { bangkokDateKey, formatThaiDate, formatThaiTime, formatThaiWeekday } from "@/lib/format";
-import type { DailyEntry, ElderStatus, Mood } from "@/lib/types";
+import type { DailyEntry, ElderStatus, FollowUp, Mood } from "@/lib/types";
 
 export const metadata: Metadata = { title: "สรุปการโทรรายวัน", robots: { index: false } };
 
@@ -80,8 +81,10 @@ const dayOfMonth = new Intl.DateTimeFormat("th-TH", { day: "numeric", timeZone: 
 export default async function ElderDailyPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   let data;
+  let followups: FollowUp[] = [];
   try {
     data = await getElderDaily(id, 14);
+    followups = (await getFollowUps(id)).followups;
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) notFound();
     throw e;
@@ -264,7 +267,12 @@ export default async function ElderDailyPage({ params }: { params: Promise<{ id:
               )}
             </div>
             {latest ? (
-              <DayBody d={latest} large />
+              <>
+                <DayBody d={latest} large />
+                <div className="mt-3">
+                  <DayTools elderId={elder.id} d={latest} />
+                </div>
+              </>
             ) : (
               <p className="m-0 text-ink-muted">ยังไม่มีสายแรก</p>
             )}
@@ -280,7 +288,7 @@ export default async function ElderDailyPage({ params }: { params: Promise<{ id:
               </h2>
               <ol className="m-0 flex list-none flex-col gap-3 p-0">
                 {history.map((d) => (
-                  <DayCard key={d.date} d={d} />
+                  <DayCard key={d.date} d={d} elderId={elder.id} />
                 ))}
               </ol>
             </section>
@@ -289,6 +297,7 @@ export default async function ElderDailyPage({ params }: { params: Promise<{ id:
 
         {/* right column */}
         <aside className="flex flex-col gap-6 lg:col-span-4">
+          <FollowUpPanel elderId={elder.id} items={followups} />
           <SideCard icon={Pill} title="ยาตามตาราง">
             {elder.medications.length === 0 ? (
               <p className="m-0 text-ink-muted">ไม่มีรายการยา</p>
@@ -508,6 +517,7 @@ function DayBody({ d, large = false }: { d: DailyEntry; large?: boolean }) {
           ))}
         </div>
       )}
+      <DayExtras d={d} />
       <div className="flex flex-wrap gap-2">
         {d.med_taken === true ? (
           <Tag tone="ok" icon={Check}>
@@ -541,7 +551,7 @@ function DayBody({ d, large = false }: { d: DailyEntry; large?: boolean }) {
   );
 }
 
-function DayCard({ d }: { d: DailyEntry }) {
+function DayCard({ d, elderId }: { d: DailyEntry; elderId: string }) {
   const accent =
     d.risk_level === "red"
       ? "border-l-danger"
@@ -558,6 +568,9 @@ function DayCard({ d }: { d: DailyEntry }) {
         <RiskBadge level={d.risk_level} outcome={d.outcome} />
       </div>
       <DayBody d={d} />
+      <div className="mt-3">
+        <DayTools elderId={elderId} d={d} />
+      </div>
     </li>
   );
 }

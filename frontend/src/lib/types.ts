@@ -132,6 +132,11 @@ export interface DailyEntry {
   mood: Mood | null;
   ai_status: AiStatus | null;
   rule_flags: string[];
+  change_note?: string | null; // "สังเกตว่า…" vs the last 7 calls (อสม. only)
+  good_moment?: string | null;
+  family_question?: string | null;
+  family_answer?: string | null;
+  ai_feedback?: FeedbackReason | null;
 }
 
 /** GET /v1/osm/elders/{id}/daily */
@@ -362,4 +367,32 @@ export interface AssistantSettingsData {
   settings: AssistantSettings;
   voices: { key: string; label: string }[];
   dialects: { key: AssistantSettings["dialect"]; label: string }[];
+}
+
+// ---------------------------------------------------------------- อสม. tools (§00.7 phase 3)
+
+export type FeedbackReason = "wrong_status" | "wrong_summary" | "misheard";
+export type FollowUpKind = "callback" | "home_visit" | "refer_rpst" | "call_1669";
+
+export interface FollowUp {
+  id: string;
+  elder_id: string;
+  osm_id: string;
+  kind: FollowUpKind;
+  note: string | null;
+  call_id: string | null;
+  at: string;
+}
+
+export interface WeeklyFollowUps {
+  week_start: string;
+  this_week: Record<FollowUpKind, number>;
+  last_week: Record<FollowUpKind, number>;
+  ai_feedback_this_week: number;
+}
+
+export interface CallTranscript {
+  retained: boolean;
+  retain_days: number;
+  turns: { speaker: "ai" | "elder" | "other"; text: string }[];
 }

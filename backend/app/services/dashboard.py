@@ -260,6 +260,12 @@ def elder_daily(repo: Repo, elder: Elder, days: int) -> dict[str, Any]:
                 "mood": a.mood if a else None,
                 "ai_status": a.ai_status if a else None,
                 "rule_flags": a.rule_flags if a else [],
+                # §00.7 phase 3: what the อสม. sees on top (never sent to families)
+                "change_note": a.change_note if a else None,
+                "good_moment": a.good_moment if a else None,
+                "family_question": a.family_question if a else None,
+                "family_answer": a.family_answer if a else None,
+                "ai_feedback": c.ai_feedback.reason if c.ai_feedback else None,
             }
         )
     return {

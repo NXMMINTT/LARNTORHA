@@ -10,7 +10,16 @@ from botocore.exceptions import ClientError
 from pydantic import BaseModel
 
 from app.domain.assistant_settings import AssistantSettings
-from app.domain.models import CallResult, Elder, Guardian, NineQTask, NotificationLog, Osm
+from app.domain.models import (
+    CallResult,
+    Elder,
+    FollowUp,
+    Guardian,
+    NineQTask,
+    NotificationLog,
+    Osm,
+    TranscriptTurn,
+)
 
 if TYPE_CHECKING:
     from mypy_boto3_dynamodb import DynamoDBClient
@@ -483,3 +492,38 @@ class DynamoRepo:
     def put_assistant_settings(self, elder_id: str, settings: AssistantSettings) -> None:
         item = _model_item(f"ELDER#{elder_id}", "SETTINGS", settings)
         self.client.put_item(TableName=self.table_name, Item=_encode(item))
+
+    # อสม. follow-ups (§00.7): ELDER#id / FOLLOWUP#<at>#<id>
+    def add_followup(self, followup: FollowUp) -> None:
+        item = _model_item(
+            f"ELDER#{followup.elder_id}",
+            f"FOLLOWUP#{_timestamp(followup.at)}#{followup.id}",
+            followup,
+        )
+        self.client.put_item(TableName=self.table_name, Item=_encode(item))
+
+    def list_followups(self, elder_id: str, since: datetime) -> list[FollowUp]:
+        rows = [
+            FollowUp.model_validate(i["data"])
+            for i in self._query(f"ELDER#{elder_id}", "FOLLOWUP#")
+        ]
+        return sorted((f for f in rows if f.at >= since), key=lambda f: f.at, reverse=True)
+
+    # Retained transcripts (§5A.6): only when RETAIN_TRANSCRIPT_DAYS > 0, always with a ttl
+    def put_transcript(
+        self, elder_id: str, call_id: str, turns: list[TranscriptTurn], ttl: int
+    ) -> None:
+        item: Item = {
+            **_key(f"ELDER#{elder_id}", f"TRANSCRIPT#{call_id}"),
+            "data": [t.model_dump(mode="json", exclude_none=True) for t in turns],
+            "ttl": ttl,
+        }
+        for t in item["data"]:
+            t.pop("asr_confidence", None)  # floats are not stored (and not needed to read it)
+        self.client.put_item(TableName=self.table_name, Item=_encode(item))
+
+    def get_transcript(self, elder_id: str, call_id: str) -> list[TranscriptTurn] | None:
+        item = self._get(f"ELDER#{elder_id}", f"TRANSCRIPT#{call_id}")
+        if not item:
+            return None
+        return [TranscriptTurn.model_validate(t) for t in item["data"]]

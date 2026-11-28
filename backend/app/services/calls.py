@@ -184,6 +184,11 @@ def process_call(deps: Deps, req: CallIn, now: datetime | None = None) -> dict[s
     if not repo.put_call_if_absent(call):
         return {"ok": True, "duplicate": True}
 
+    # 4a. transcript for the อสม. to read back (§5A.6): only when enabled and with consent (1)
+    if s.retain_transcript_days > 0 and turns and elder.consents.record_conversation:
+        ttl = int((now + timedelta(days=s.retain_transcript_days)).timestamp())
+        repo.put_transcript(elder.id, call.id, list(turns), ttl)
+
     # 4b. per-elder memory (§00.10): the chat as events of this call, only with consent (1).
     # Never blocks the call: the LINE card matters more than the memory.
     if deps.memory is not None and turns and elder.consents.record_conversation:

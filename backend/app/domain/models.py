@@ -106,6 +106,31 @@ class CallAnalysis(BaseModel):
     latency_ms: int = 0
 
 
+FeedbackReason = Literal["wrong_status", "wrong_summary", "misheard"]
+FollowUpKind = Literal["callback", "home_visit", "refer_rpst", "call_1669"]
+
+
+class AiFeedback(BaseModel):
+    """An อสม. says the AI got this call wrong (§00.7, from the CareCall staff dashboard)."""
+
+    reason: FeedbackReason
+    note: str | None = Field(default=None, max_length=200)
+    at: datetime
+    by: str  # osm id
+
+
+class FollowUp(BaseModel):
+    """What an อสม. did about an elder, by type, so it can be counted per week (§00.7)."""
+
+    id: str
+    elder_id: str
+    osm_id: str
+    kind: FollowUpKind
+    note: str | None = Field(default=None, max_length=300)
+    call_id: str | None = None
+    at: datetime
+
+
 class CallResult(BaseModel):
     id: str
     elder_id: str
@@ -126,6 +151,7 @@ class CallResult(BaseModel):
     osm_request_notified_at: datetime | None = None  # notify_osm push sent once
     # Demo/test calls: usage counters (u_*) and what the /call page measured. Numbers only.
     metrics: dict[str, int] | None = None
+    ai_feedback: AiFeedback | None = None
 
 
 class NineQTask(BaseModel):

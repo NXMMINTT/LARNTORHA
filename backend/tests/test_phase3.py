@@ -193,3 +193,69 @@ def test_settings_reach_the_profile_and_voice(fam: dict[str, Any]) -> None:  # n
     assert "หลานมิว" in p["family_note"] and "อีสาน" in p["family_note"]
     assert "เรื่องตาที่เสียไป" in p["family_note"] and "AI" in p["family_note"]
     assert voice_for(deps, "eld_samlee") == "v_deep" and voice_for(deps, None) is None
+
+
+# ---------------------------------------------------------------- อสม. tools (CareCall staff)
+
+
+def test_osm_feedback_followups_weekly_and_transcript(env: dict[str, Any]) -> None:  # noqa: F811
+    from tests.test_api import login
+
+    c = env["client"]
+    osm = login(c)
+    env["deps"].settings.retain_transcript_days = 7
+    body = {
+        "elder_id": "eld_somsri",
+        "transcript": [
+            {"speaker": "ai", "text": "สวัสดีครับ ผมน้องหลาน ผู้ช่วย AI ครับ"},
+            {"speaker": "elder", "text": "สบายดีจ้า ไปวัดมา"},
+        ],
+    }
+    call_id = c.post("/v1/demo/calls", json=body, headers=H).json()["call_id"]
+    t = c.get(f"/v1/osm/elders/eld_somsri/calls/{call_id}/transcript", headers=osm).json()
+    assert t["retained"] and [x["text"] for x in t["turns"]][1] == "สบายดีจ้า ไปวัดมา"
+
+    fb = {"reason": "wrong_summary", "note": "ยายไม่ได้ไปวัด"}
+    assert (
+        c.post(f"/v1/osm/calls/eld_somsri/{call_id}/feedback", json=fb, headers=osm).status_code
+        == 200
+    )
+    assert (
+        c.post(
+            f"/v1/osm/calls/eld_somsri/{call_id}/feedback", json={"reason": "bad"}, headers=osm
+        ).status_code
+        == 422
+    )
+    days = c.get("/v1/osm/elders/eld_somsri/daily?days=1", headers=osm).json()["days"]
+    assert any(d["ai_feedback"] == "wrong_summary" for d in days)
+
+    for kind in ("callback", "home_visit", "home_visit"):
+        r = c.post("/v1/osm/elders/eld_somsri/followups", json={"kind": kind}, headers=osm)
+        assert r.status_code == 200
+    assert (
+        c.post(
+            "/v1/osm/elders/eld_somsri/followups", json={"kind": "teleport"}, headers=osm
+        ).status_code
+        == 422
+    )
+    listed = c.get("/v1/osm/elders/eld_somsri/followups", headers=osm).json()["followups"]
+    assert len(listed) == 3
+    week = c.get("/v1/osm/followups/weekly", headers=osm).json()
+    assert week["this_week"] == {"callback": 1, "home_visit": 2, "refer_rpst": 0, "call_1669": 0}
+    assert week["ai_feedback_this_week"] == 1
+
+
+def test_transcripts_are_not_kept_by_default(env: dict[str, Any]) -> None:  # noqa: F811
+    from tests.test_api import login
+
+    c = env["client"]
+    body = {
+        "elder_id": "eld_somsri",
+        "transcript": [
+            {"speaker": "ai", "text": "สวัสดีครับ ผมน้องหลาน ผู้ช่วย AI ครับ"},
+            {"speaker": "elder", "text": "สบายดีจ้า"},
+        ],
+    }
+    call_id = c.post("/v1/demo/calls", json=body, headers=H).json()["call_id"]
+    t = c.get(f"/v1/osm/elders/eld_somsri/calls/{call_id}/transcript", headers=login(c)).json()
+    assert t == {"retained": False, "retain_days": 0, "turns": []}

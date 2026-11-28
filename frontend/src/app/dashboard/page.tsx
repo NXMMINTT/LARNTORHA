@@ -18,13 +18,19 @@ import {
   StreaksPanel,
 } from "@/components/console/OverviewPanels";
 import { PageHeader, StatusDisclaimer, pageWrap } from "@/components/console/PageHeader";
-import { getDailyDigest, getDashboard, getMe } from "@/lib/api";
+import { WeeklyFollowUpsPanel } from "@/components/osm/WeeklyFollowUps";
+import { getDailyDigest, getDashboard, getMe, getWeeklyFollowUps } from "@/lib/api";
 import { formatThaiDateTime } from "@/lib/format";
 
 import { createLineLinkCodeAction } from "./actions";
 
 export default async function DashboardPage() {
-  const [me, data, digest] = await Promise.all([getMe(), getDashboard(), getDailyDigest()]);
+  const [me, data, digest, weekly] = await Promise.all([
+    getMe(),
+    getDashboard(),
+    getDailyDigest(),
+    getWeeklyFollowUps().catch(() => null),
+  ]);
   const c = data.counts;
   const unresolved = new Set(data.rows.filter((r) => !r.resolved).map((r) => r.elder_id));
   const visitFirst = digest.visit_first.filter((v) => unresolved.has(v.elder_id));
@@ -154,6 +160,8 @@ export default async function DashboardPage() {
         <StreaksPanel items={data.streaks} />
         <FamilyPanel items={data.family_unlinked} />
       </section>
+
+      {weekly && <WeeklyFollowUpsPanel data={weekly} />}
 
       <AreaTrendPanel trend={data.trend} />
 

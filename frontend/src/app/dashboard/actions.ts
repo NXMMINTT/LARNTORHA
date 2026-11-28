@@ -2,7 +2,17 @@
 
 import { revalidatePath } from "next/cache";
 
-import { completeTask, createLineLinkCode, resolveCall } from "@/lib/api";
+import {
+  addFollowUp,
+  completeTask,
+  createLineLinkCode,
+  resolveCall,
+  sendAiFeedback,
+} from "@/lib/api";
+import type { FeedbackReason, FollowUpKind } from "@/lib/types";
+
+const REASONS: FeedbackReason[] = ["wrong_status", "wrong_summary", "misheard"];
+const KINDS: FollowUpKind[] = ["callback", "home_visit", "refer_rpst", "call_1669"];
 
 function note(fd: FormData, max: number): string | null {
   const v = String(fd.get("note") ?? "").trim();
@@ -23,4 +33,20 @@ export async function completeTaskAction(elderId: string, taskId: string, fd: Fo
 export async function createLineLinkCodeAction() {
   await createLineLinkCode();
   revalidatePath("/dashboard", "layout"); // overview banner + /dashboard/settings + sidebar
+}
+
+/** "AI สรุปไม่ตรง" (§00.7, CareCall staff dashboard): reason + short note, kept on the call. */
+export async function aiFeedbackAction(elderId: string, callId: string, fd: FormData) {
+  const reason = String(fd.get("reason") ?? "") as FeedbackReason;
+  if (!REASONS.includes(reason)) return;
+  await sendAiFeedback(elderId, callId, reason, note(fd, 200));
+  revalidatePath(`/dashboard/elders/${elderId}`);
+}
+
+/** A follow-up by type (โทรกลับ / เยี่ยมบ้าน / ส่งต่อ รพ.สต. / แจ้ง 1669), counted per week. */
+export async function followUpAction(elderId: string, fd: FormData) {
+  const kind = String(fd.get("kind") ?? "") as FollowUpKind;
+  if (!KINDS.includes(kind)) return;
+  await addFollowUp(elderId, kind, note(fd, 300));
+  revalidatePath("/dashboard", "layout");
 }

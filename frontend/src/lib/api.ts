@@ -26,6 +26,11 @@ import type {
   FamilyMemories,
   AssistantSettings,
   AssistantSettingsData,
+  CallTranscript,
+  FeedbackReason,
+  FollowUp,
+  FollowUpKind,
+  WeeklyFollowUps,
 } from "./types";
 
 export class ApiError extends Error {
@@ -136,6 +141,42 @@ export const getTestReport = (days = 7) =>
 export const getElderDaily = (elderId: string, days = 14) =>
   osm(() =>
     call<ElderDaily>("GET", `/v1/osm/elders/${seg(elderId)}/daily?days=${days}`, { auth: true }),
+  );
+
+// อสม. tools (§00.7 phase 3): "AI สรุปไม่ตรง", follow-ups by type, reading a call back.
+export const sendAiFeedback = (
+  elderId: string,
+  callId: string,
+  reason: FeedbackReason,
+  note: string | null,
+) =>
+  osm(() =>
+    call("POST", `/v1/osm/calls/${seg(elderId)}/${seg(callId)}/feedback`, {
+      auth: true,
+      body: { reason, note },
+    }),
+  );
+
+export const addFollowUp = (elderId: string, kind: FollowUpKind, note: string | null) =>
+  osm(() =>
+    call("POST", `/v1/osm/elders/${seg(elderId)}/followups`, { auth: true, body: { kind, note } }),
+  );
+
+export const getFollowUps = (elderId: string) =>
+  osm(() =>
+    call<{ followups: FollowUp[] }>("GET", `/v1/osm/elders/${seg(elderId)}/followups?days=30`, {
+      auth: true,
+    }),
+  );
+
+export const getWeeklyFollowUps = () =>
+  osm(() => call<WeeklyFollowUps>("GET", "/v1/osm/followups/weekly", { auth: true }));
+
+export const getCallTranscript = (elderId: string, callId: string) =>
+  osm(() =>
+    call<CallTranscript>("GET", `/v1/osm/elders/${seg(elderId)}/calls/${seg(callId)}/transcript`, {
+      auth: true,
+    }),
   );
 
 export const resolveCall = (elderId: string, callId: string, note: string | null) =>

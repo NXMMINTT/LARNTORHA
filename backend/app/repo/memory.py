@@ -2,9 +2,19 @@
 
 import threading
 from collections.abc import Mapping
+from datetime import datetime
 
 from app.domain.assistant_settings import AssistantSettings
-from app.domain.models import CallResult, Elder, Guardian, NineQTask, NotificationLog, Osm
+from app.domain.models import (
+    CallResult,
+    Elder,
+    FollowUp,
+    Guardian,
+    NineQTask,
+    NotificationLog,
+    Osm,
+    TranscriptTurn,
+)
 
 
 class MemoryRepo:
@@ -19,6 +29,8 @@ class MemoryRepo:
         self.usage: dict[str, dict[str, float]] = {}  # by call_id
         self.family_questions: dict[tuple[str, str], str] = {}  # (elder_id, day) -> text
         self.assistant_settings: dict[str, AssistantSettings] = {}
+        self.followups: list[FollowUp] = []
+        self.transcripts: dict[tuple[str, str], list[TranscriptTurn]] = {}
 
     def clear_demo(self, osm_id: str) -> int:
         """Same contract as DynamoRepo.clear_demo: only the demo อสม. and their elders go."""
@@ -37,6 +49,8 @@ class MemoryRepo:
             }
             for e in elders:
                 self.assistant_settings.pop(e, None)
+            self.followups = [f for f in self.followups if f.elder_id not in elders]
+            self.transcripts = {k: v for k, v in self.transcripts.items() if k[0] not in elders}
             after = len(self.elders) + len(self.guardians) + len(self.calls) + len(self.tasks)
             return before - after + 1
 
@@ -184,3 +198,21 @@ class MemoryRepo:
     def put_assistant_settings(self, elder_id: str, settings: AssistantSettings) -> None:
         with self._lock:
             self.assistant_settings[elder_id] = settings.model_copy(deep=True)
+
+    def add_followup(self, followup: FollowUp) -> None:
+        with self._lock:
+            self.followups.append(followup.model_copy(deep=True))
+
+    def list_followups(self, elder_id: str, since: datetime) -> list[FollowUp]:
+        rows = [f for f in self.followups if f.elder_id == elder_id and f.at >= since]
+        return sorted((f.model_copy(deep=True) for f in rows), key=lambda f: f.at, reverse=True)
+
+    def put_transcript(
+        self, elder_id: str, call_id: str, turns: list[TranscriptTurn], ttl: int
+    ) -> None:
+        with self._lock:
+            self.transcripts[(elder_id, call_id)] = [t.model_copy() for t in turns]
+
+    def get_transcript(self, elder_id: str, call_id: str) -> list[TranscriptTurn] | None:
+        t = self.transcripts.get((elder_id, call_id))
+        return [x.model_copy() for x in t] if t is not None else None

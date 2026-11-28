@@ -1,0 +1,62 @@
+// /dashboard/elders/[id]/calls/[callId] — read a call back (CLAUDE.md §00.7 phase 3).
+// Kept only when RETAIN_TRANSCRIPT_DAYS > 0 and the elder gave consent (1) (§5A.6); otherwise
+// the page says so. Only the อสม. of this elder with consent (3) gets here (backend check).
+import { ArrowLeft } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+
+import { ApiError, getCallTranscript } from "@/lib/api";
+
+export const metadata: Metadata = { title: "บทสนทนา", robots: { index: false } };
+
+const WHO = { ai: "น้องหลาน (AI)", elder: "ผู้สูงอายุ", other: "คนอื่น" } as const;
+
+export default async function CallTranscriptPage({
+  params,
+}: {
+  params: Promise<{ id: string; callId: string }>;
+}) {
+  const { id, callId } = await params;
+  let data;
+  try {
+    data = await getCallTranscript(id, callId);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) notFound();
+    throw e;
+  }
+  return (
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-6 lg:px-10">
+      <Link
+        href={`/dashboard/elders/${encodeURIComponent(id)}`}
+        className="inline-flex min-h-11 items-center gap-1.5 self-start text-brand-900 underline underline-offset-4"
+      >
+        <ArrowLeft aria-hidden className="size-4" /> กลับไปสรุปรายวัน
+      </Link>
+      <h1 className="m-0 text-[24px] font-extrabold text-ink">บทสนทนา</h1>
+      {data.retained ? (
+        <ol className="m-0 flex list-none flex-col gap-3 p-0">
+          {data.turns.map((t, i) => (
+            <li
+              key={i}
+              className={`max-w-[85%] rounded-2xl px-4 py-3 text-[17px] leading-relaxed ${
+                t.speaker === "ai" ? "self-start bg-brand-50" : "self-end bg-white shadow-sm"
+              }`}
+            >
+              <span className="block text-[13px] font-semibold text-ink-muted">
+                {WHO[t.speaker]}
+              </span>
+              {t.text}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="rounded-2xl bg-slate-100 p-4 text-[16px] text-ink-muted">
+          ระบบไม่ได้เก็บบทสนทนาของสายนี้ (ค่าเริ่มต้นเพื่อความเป็นส่วนตัว เก็บเฉพาะสรุป) · ถ้าเปิดเก็บช่วงทดสอบ
+          จะเก็บไว้ไม่เกินจำนวนวันที่ตั้ง และเฉพาะผู้ที่ยินยอมข้อ (1)
+        </p>
+      )}
+      <p className="m-0 text-[13px] text-ink-muted">ข้อมูลส่วนบุคคล ใช้เพื่อการดูแลเท่านั้น ห้ามส่งต่อ</p>
+    </div>
+  );
+}

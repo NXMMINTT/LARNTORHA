@@ -1,13 +1,15 @@
 """/v1/osm/* (CLAUDE.md §6.4). All routes need the internal token; all but login need a session."""
 
 import secrets
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
+from app import metrics
 from app.auth import DUMMY_HASH, issue_session, verify_password
+from app.domain.models import AiFeedback, FeedbackReason, FollowUp, FollowUpKind
 from app.routers.common import DepsDep, OsmDep, client_ip, require_internal
 from app.services import dashboard as dash
 from app.services import test_report as report
@@ -118,3 +120,111 @@ def line_link_code(osm: OsmDep, deps: DepsDep) -> dict[str, str]:
     osm.line_link_code = code
     deps.repo.put_osm(osm)
     return {"code": code}
+
+
+# ---------------------------------------------------------------- อสม. tools (§00.7 phase 3)
+
+WEEK_KINDS = ("callback", "home_visit", "refer_rpst", "call_1669")
+
+
+class FeedbackIn(BaseModel):
+    reason: FeedbackReason
+    note: str | None = Field(default=None, max_length=200)
+
+
+class FollowUpIn(BaseModel):
+    kind: FollowUpKind
+    note: str | None = Field(default=None, max_length=300)
+    call_id: str | None = Field(default=None, max_length=80)
+
+
+@router.get("/elders/{elder_id}/calls/{call_id}/transcript")
+def transcript(elder_id: str, call_id: str, osm: OsmDep, deps: DepsDep) -> dict[str, Any]:
+    """Read a call back (only kept when RETAIN_TRANSCRIPT_DAYS > 0 and consent (1))."""
+    if dash.owned_elder(deps.repo, osm.id, elder_id) is None:
+        raise HTTPException(404, "not_found")
+    if deps.repo.get_call(elder_id, call_id) is None:
+        raise HTTPException(404, "not_found")
+    turns = deps.repo.get_transcript(elder_id, call_id)
+    return {
+        "retained": turns is not None,
+        "retain_days": deps.settings.retain_transcript_days,
+        "turns": [{"speaker": t.speaker, "text": t.text} for t in turns or []],
+    }
+
+
+@router.post("/calls/{elder_id}/{call_id}/feedback")
+def ai_feedback(
+    elder_id: str, call_id: str, body: FeedbackIn, osm: OsmDep, deps: DepsDep
+) -> dict[str, bool]:
+    """ "AI สรุปไม่ตรง": wrong level, wrong summary or misheard (kept on the call, counted)."""
+    if dash.owned_elder(deps.repo, osm.id, elder_id) is None:
+        raise HTTPException(404, "not_found")
+    call = deps.repo.get_call(elder_id, call_id)
+    if call is None:
+        raise HTTPException(404, "not_found")
+    call.ai_feedback = AiFeedback(
+        reason=body.reason, note=body.note, at=datetime.now(UTC), by=osm.id
+    )
+    deps.repo.put_call(call)
+    metrics.count("ai_feedback", reason=body.reason)
+    return {"ok": True}
+
+
+@router.post("/elders/{elder_id}/followups")
+def add_followup(elder_id: str, body: FollowUpIn, osm: OsmDep, deps: DepsDep) -> dict[str, Any]:
+    if dash.owned_elder(deps.repo, osm.id, elder_id) is None:
+        raise HTTPException(404, "not_found")
+    f = FollowUp(
+        id=f"fu_{secrets.token_hex(8)}",
+        elder_id=elder_id,
+        osm_id=osm.id,
+        kind=body.kind,
+        note=body.note,
+        call_id=body.call_id,
+        at=datetime.now(UTC),
+    )
+    deps.repo.add_followup(f)
+    return {"ok": True, "followup": f.model_dump(mode="json")}
+
+
+@router.get("/elders/{elder_id}/followups")
+def list_followups(
+    elder_id: str, osm: OsmDep, deps: DepsDep, days: int = Query(default=30, ge=1, le=90)
+) -> dict[str, Any]:
+    if dash.owned_elder(deps.repo, osm.id, elder_id) is None:
+        raise HTTPException(404, "not_found")
+    since = datetime.now(UTC) - timedelta(days=days)
+    return {
+        "followups": [f.model_dump(mode="json") for f in deps.repo.list_followups(elder_id, since)]
+    }
+
+
+@router.get("/followups/weekly")
+def weekly_followups(osm: OsmDep, deps: DepsDep) -> dict[str, Any]:
+    """This week's (Mon-Sun, Bangkok) follow-ups of this อสม. by type, and last week's."""
+    now = datetime.now(UTC)
+    local = now + timedelta(hours=7)
+    week_start = (local - timedelta(days=local.weekday())).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    ) - timedelta(hours=7)
+    last_start = week_start - timedelta(days=7)
+    this_week = dict.fromkeys(WEEK_KINDS, 0)
+    last_week = dict.fromkeys(WEEK_KINDS, 0)
+    feedback = 0
+    for e in dash.visible_elders(deps.repo, osm.id):
+        for f in deps.repo.list_followups(e.id, last_start):
+            if f.osm_id != osm.id:
+                continue
+            (this_week if f.at >= week_start else last_week)[f.kind] += 1
+        feedback += sum(
+            1
+            for c in deps.repo.list_calls(e.id, 30)
+            if c.ai_feedback and c.ai_feedback.at >= week_start
+        )
+    return {
+        "week_start": week_start.isoformat(),
+        "this_week": this_week,
+        "last_week": last_week,
+        "ai_feedback_this_week": feedback,
+    }
