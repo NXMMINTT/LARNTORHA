@@ -68,6 +68,12 @@ def test_link_ring_login_and_call(el: dict[str, Any]) -> None:
     assert r.status_code == 200 and r.json()["name"]
     auth = {**H, "Authorization": f"Bearer {r.json()['session']}"}
     assert c.get("/v1/elder/me", headers=auth).json()["id"] == "eld_somsri"
+    # the call page is open and ringing: warm-up gives the fixed intro (it says AI)
+    warm = c.post("/v1/elder/live/warm", json={"call_id": "callabc123"}, headers=auth)
+    assert warm.status_code == 200 and "ผู้ช่วย AI" in warm.json()["intro"]
+    assert (
+        c.post("/v1/elder/live/warm", json={"call_id": "callabc123"}, headers=H).status_code == 401
+    )
 
     turn = c.post(
         "/v1/elder/live/turn", json={"call_id": "callabc123", "history": []}, headers=auth

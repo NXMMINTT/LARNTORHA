@@ -314,6 +314,7 @@ export interface TestReportRow {
   source: "test" | "call";
   duration_sec: number;
   turns: number | null;
+  answer_ms: number | null; // tap on "รับสาย" → first sound of น้องหลาน
   first_ms_avg: number | null;
   first_ms_p90: number | null;
   full_ms_avg: number | null;
@@ -331,6 +332,8 @@ export interface TestReport {
     test_calls: number;
     elders: number;
     avg_duration_sec: number | null;
+    answer_ms_avg: number | null;
+    answer_ms_p90: number | null;
     first_ms_avg: number | null;
     first_ms_p90: number | null;
     full_ms_avg: number | null;

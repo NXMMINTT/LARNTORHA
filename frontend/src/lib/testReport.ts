@@ -13,6 +13,8 @@ export const ERROR_LABELS: Record<string, string> = {
   stt_transcribe: "แปลงเสียงไม่สำเร็จ",
   tts_text_only: "ไม่มีเสียง (แสดงข้อความ)",
   barge_in: "พูดแทรก (อัตโนมัติ)",
+  opening_filler: "เปิดสายช้า (พูดคำคั่น)",
+  opening_fallback: "เปิดสายด้วยประโยคสำรอง",
 };
 
 export const errorLabel = (k: string) => ERROR_LABELS[k] ?? k;
@@ -30,6 +32,7 @@ export function toCsv(rows: TestReportRow[]): string {
     "source",
     "duration_sec",
     "turns",
+    "answer_ms",
     "first_ms_avg",
     "first_ms_p90",
     "full_ms_avg",
@@ -54,6 +57,7 @@ export function toCsv(rows: TestReportRow[]): string {
       r.source,
       r.duration_sec,
       r.turns,
+      r.answer_ms,
       r.first_ms_avg,
       r.first_ms_p90,
       r.full_ms_avg,

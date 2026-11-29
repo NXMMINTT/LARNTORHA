@@ -153,7 +153,8 @@ def _messages(history: Sequence[TranscriptTurn], me: Role) -> list[dict[str, Any
     if not msgs or msgs[0]["role"] != "user":
         msgs.insert(0, {"role": "user", "content": [{"text": "[ระบบ] สายต่อติดแล้ว เริ่มพูดได้เลย"}]})
     if msgs[-1]["role"] != "user":
-        msgs.append({"role": "user", "content": [{"text": "[ระบบ] พูดต่อ"}]})
+        said = any(t.speaker == "elder" for t in history)
+        msgs.append({"role": "user", "content": [{"text": "[ระบบ] พูดต่อ" if said else INTRO_DONE}]})
     return msgs
 
 
@@ -162,6 +163,21 @@ _PREFIX = re.compile(r"^\s*(น้องหลาน|หลาน|AI|ผู้�
 
 URGENT_1669 = "อาการแบบนี้ แนะนำให้โทร 1669 ทันทีนะครับ"
 AI_INTRO = "สวัสดีครับ ผมน้องหลาน ผู้ช่วย AI ที่ลูกหลานสมัครไว้ครับ"
+# The page plays the fixed intro (cached audio, no wait) and asks for the rest of the opening
+# while it plays: the second piece must not greet or introduce itself again.
+INTRO_DONE = (
+    "[ระบบ] น้องหลานทักทายและบอกแล้วว่าเป็นผู้ช่วย AI ห้ามทักทายหรือแนะนำตัวซ้ำ "
+    "พูดต่ออีก 1 ประโยคสั้น ๆ: เรียกชื่อแล้วเปิดเรื่องคุย ถ้ามีเรื่องที่จำได้ให้ถามต่อจากเรื่องนั้น"
+)
+
+
+def intro_line(assistant_name: str | None = None) -> str:
+    """The first piece of every call: a greeting and the AI disclosure (§00.2). Fixed per
+    assistant name, so its audio sits in the TTS cache and plays the moment the call is answered."""
+    name = (assistant_name or "").strip() or "น้องหลาน"
+    return f"สวัสดีครับ ผม{name} ผู้ช่วย AI ที่ลูกหลานสมัครไว้ครับ"
+
+
 _GREETING = re.compile(r"^\s*สวัสดี(ครับ|ค่ะ|คะ)?\s*")
 
 

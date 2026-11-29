@@ -4,8 +4,57 @@
 // so a TTS outage never stalls the call.
 import { useCallback, useEffect, useRef } from "react";
 
-export const SLOW_MS = 3000; // §00.7: past this, น้องหลาน says a short filler while waiting
-export const FILLER = "อืม ขอผมคิดแป๊บหนึ่งนะครับ";
+export const SLOW_MS = 1500; // past this without a reply, น้องหลาน says a short filler (no silence)
+// Short and the same every day, so their audio is always in the TTS cache (fetched while ringing).
+export const FILLERS = ["อืม…", "ครับ เดี๋ยวผมนึกแป๊บนึงนะครับ", "อืม ขอผมคิดแป๊บหนึ่งนะครับ"] as const;
+/** A filler line, never the same one twice in a row. */
+export function pickFiller(last: string | null, random = Math.random): string {
+  const pool = FILLERS.filter((f) => f !== last);
+  return pool[Math.floor(random() * pool.length)] ?? FILLERS[0];
+}
+// The first piece of every call (backend intro_line() with the default name): greeting + "I am
+// an AI". Its audio is in the TTS cache, so it plays the moment the call is answered.
+export const DEFAULT_INTRO = "สวัสดีครับ ผมน้องหลาน ผู้ช่วย AI ที่ลูกหลานสมัครไว้ครับ";
+// Said when the second piece of the opening fails: the intro already said it is an AI.
+export const OPENING_FALLBACK = "วันนี้เป็นยังไงบ้างครับ";
+
+/**
+ * The opening while the phone rings: the fixed intro (from /…/warm) and the rest of the opening,
+ * streamed sentence by sentence into a buffer that the answer tap then plays from.
+ */
+export class Opening {
+  intro: string | null = null;
+  sentences: string[] = [];
+  text: string | null = null; // the whole second piece once done (null = not yet / failed)
+  done = false;
+  private wake: (() => void) | null = null;
+
+  push(sentence: string) {
+    this.sentences.push(sentence);
+    this.notify();
+  }
+  finish(text: string | null) {
+    this.text = text;
+    this.done = true;
+    this.notify();
+  }
+  private notify() {
+    const w = this.wake;
+    this.wake = null;
+    w?.();
+  }
+  /** Resolves when there is a sentence after index i, or the opening is done. */
+  next(i: number): Promise<void> {
+    if (i < this.sentences.length || this.done) return Promise.resolve();
+    return new Promise((resolve) => {
+      const before = this.wake;
+      this.wake = () => {
+        before?.();
+        resolve();
+      };
+    });
+  }
+}
 
 export function newCallId(): string {
   return "call_" + crypto.randomUUID().replace(/-/g, "");

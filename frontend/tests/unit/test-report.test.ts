@@ -11,6 +11,7 @@ const row: TestReportRow = {
   source: "test",
   duration_sec: 180,
   turns: 7,
+  answer_ms: 600,
   first_ms_avg: 1500,
   first_ms_p90: 2100,
   full_ms_avg: 2400,

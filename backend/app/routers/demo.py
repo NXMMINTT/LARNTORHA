@@ -1,7 +1,9 @@
 """/v1/demo/* (CLAUDE.md §6.5). Mounted only when DEMO_MODE=true (never in production)."""
 
 import json
+import logging
 import secrets
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
@@ -21,6 +23,7 @@ from app.ai.live_call import (
     ScenarioBrief,
     agent_turn,
     agent_turn_stream,
+    intro_line,
     next_turn,
     sentences,
 )
@@ -84,10 +87,15 @@ class ClientMetrics(BaseModel):
     first_ms: list[int] = Field(default_factory=list, max_length=60)  # first sentence, per turn
     full_ms: list[int] = Field(default_factory=list, max_length=60)  # whole reply, per turn
     errors: dict[str, int] = Field(default_factory=dict, max_length=12)  # kind -> count
+    # From the tap on "รับสาย" to the first sound of น้องหลาน (or the first line on screen
+    # when there is no audio). Target: under 1 s.
+    answer_ms: int | None = Field(default=None, ge=0, le=120_000)
 
 
 def summarize(c: ClientMetrics) -> dict[str, int]:
     out = {"duration_sec": c.duration_sec, "stt_seconds": c.stt_seconds, "turns": len(c.full_ms)}
+    if c.answer_ms is not None:
+        out["answer_ms"] = c.answer_ms
     for name, values in (("first_ms", c.first_ms), ("full_ms", c.full_ms)):
         vals = sorted(v for v in values if 0 <= v <= 120_000)
         if vals:
@@ -250,6 +258,39 @@ def _live_turn(
         deps.live_client, live_settings, body.role, call_context(deps, elder), body.history, brief
     )
     return turn.as_dict()
+
+
+log = logging.getLogger("larntorha.demo")
+# Warm-up pings run here so the ringing page gets its answer without waiting for them.
+_WARM_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="warm")
+
+
+class WarmIn(BaseModel):
+    call_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    elder_id: str = Field(min_length=1, max_length=64)
+
+
+@router.post("/live/warm")
+def live_warm(body: WarmIn, deps: DepsDep) -> dict[str, str]:
+    """While the phone rings (before anyone answers): wake the elder's AgentCore session and
+    fetch their memory. Returns the fixed first piece of the opening (greeting + "I am an AI")."""
+    elder = deps.repo.get_elder(body.elder_id)
+    if elder is None:
+        raise HTTPException(404, "elder_not_found")
+    return warm_call(deps, elder, body.call_id)
+
+
+def warm_call(deps: Deps, elder: Elder, call_id: str) -> dict[str, str]:
+    """No call record, no model call. The ping runs in the background; the memory recall is
+    cached per call_id (ElderMemoryStore), so the opening turn that follows does not wait for it."""
+    if deps.agent_runtime is not None:
+        _WARM_POOL.submit(deps.agent_runtime.warm, elder.id)
+    try:
+        recall(deps, elder, call_id)
+    except Exception as e:  # memory down: the call goes on without it
+        log.warning("warm_recall_failed error=%s", type(e).__name__)
+    chosen = deps.repo.get_assistant_settings(elder.id)
+    return {"intro": intro_line(chosen.assistant_name if chosen else None)}
 
 
 class LiveStreamIn(BaseModel):

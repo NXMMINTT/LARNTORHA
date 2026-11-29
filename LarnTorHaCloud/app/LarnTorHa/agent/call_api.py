@@ -107,6 +107,8 @@ def call_over() -> bool:
 
 PROFILE_TOOL_ID = "website-profile-0"
 MAX_HISTORY = 60
+INTRO_DONE = ("น้องหลานทักทายและบอกแล้วว่าเป็นผู้ช่วย AI ห้ามทักทายหรือแนะนำตัวซ้ำ พูดต่ออีก 1 ประโยคสั้น ๆ: "
+              "เรียกชื่อแล้วเปิดเรื่องคุย ถ้ามีเรื่องที่จำได้ให้ถามต่อจากเรื่องนั้น")
 
 
 def _profile(raw: object) -> dict | None:
@@ -148,7 +150,14 @@ def _replay(history: list) -> tuple[list[dict], str]:
         said.insert(0, turns.pop()[1])
     if not turns:  # น้องหลาน has not spoken yet: a fresh call, she reads the profile herself
         return [], CALL_STARTS + ("\n" + prepare_turn(" ".join(said)) if said else "")
-    prompt = prepare_turn(" ".join(said)) if said else f"{tools.SYSTEM_TAG} พูดต่อ"
+    if said:
+        prompt = prepare_turn(" ".join(said))
+    elif all(speaker == "ai" for speaker, _ in turns):
+        # The website already played the fixed intro (greeting + "I am an AI", cached audio) and asks for the
+        # rest of the opening while it plays.
+        prompt = f"{tools.SYSTEM_TAG} {INTRO_DONE}"
+    else:
+        prompt = f"{tools.SYSTEM_TAG} พูดต่อ"
     note = None if tools.CALL["urgent"] else guide_note(turns)  # urgent: safety questions come first
     if note:
         prompt += f"\n{tools.SYSTEM_TAG} {note}"

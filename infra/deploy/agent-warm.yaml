@@ -1,0 +1,143 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  LarnTorHa keep-warm for the live call agent (น้องหลาน on AgentCore Runtime). Every 5 minutes
+  from 07:00 to 20:55 Bangkok time, EventBridge Scheduler runs a small Lambda that sends
+  {"action": "warm"} to each elder's runtime session (the same session id the backend uses), so
+  a call does not start on a cold microVM. The agent answers "warm" at once: no model call, no
+  call record. At most MaxSessions elders (cost cap, see docs/COST.md). The Lambda reads only
+  the PK/SK of ELDER#…/PROFILE items, nothing else.
+
+Parameters:
+  TableName: { Type: String, Description: "DynamoDB table of the app stack (larntorha-app)" }
+  AgentRuntimeArn: { Type: String, Description: "AgentCore Runtime ARN of the live call agent" }
+  MaxSessions: { Type: Number, Default: 20, MinValue: 1, MaxValue: 50 }
+  Enabled: { Type: String, Default: "ENABLED", AllowedValues: [ENABLED, DISABLED] }
+
+Resources:
+  FunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole]
+      Policies:
+        - PolicyName: warm-only
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: dynamodb:Scan
+                Resource: !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${TableName}"
+                Condition:
+                  # keys only: the Lambda can never read elders' data
+                  ForAllValues:StringEquals: { dynamodb:Attributes: [PK, SK] }
+                  StringEqualsIfExists: { dynamodb:Select: SPECIFIC_ATTRIBUTES }
+              - Effect: Allow
+                Action: bedrock-agentcore:InvokeAgentRuntime
+                Resource: [!Ref AgentRuntimeArn, !Sub "${AgentRuntimeArn}/*"]
+
+  Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.12
+      Handler: index.handler
+      Timeout: 60
+      MemorySize: 128
+      Role: !GetAtt FunctionRole.Arn
+      Environment:
+        Variables:
+          TABLE: !Ref TableName
+          RUNTIME_ARN: !Ref AgentRuntimeArn
+          MAX_SESSIONS: !Ref MaxSessions
+      Code:
+        ZipFile: |
+          import hashlib, json, os, time
+          from concurrent.futures import ThreadPoolExecutor
+          import boto3
+          from botocore.config import Config
+
+          ddb = boto3.client("dynamodb")
+          agent = boto3.client("bedrock-agentcore", config=Config(read_timeout=30, retries={"total_max_attempts": 1}))
+
+          def session_id(elder_id):
+              # same as backend app/ai/agentcore.py session_id(): one session per elder, hashed
+              return "larntorha-web-" + hashlib.sha256(elder_id.encode()).hexdigest()[:32]
+
+          def elders():
+              ids, kw = [], {}
+              while True:
+                  page = ddb.scan(
+                      TableName=os.environ["TABLE"],
+                      ProjectionExpression="PK, SK",
+                      FilterExpression="SK = :p AND begins_with(PK, :e)",
+                      ExpressionAttributeValues={":p": {"S": "PROFILE"}, ":e": {"S": "ELDER#"}},
+                      **kw,
+                  )
+                  ids += [i["PK"]["S"][len("ELDER#"):] for i in page["Items"]]
+                  if "LastEvaluatedKey" not in page:
+                      return sorted(ids)
+                  kw = {"ExclusiveStartKey": page["LastEvaluatedKey"]}
+
+          def warm(elder_id):
+              started = time.time()
+              try:
+                  res = agent.invoke_agent_runtime(
+                      agentRuntimeArn=os.environ["RUNTIME_ARN"],
+                      runtimeSessionId=session_id(elder_id),
+                      payload=json.dumps({"action": "warm"}).encode(),
+                  )
+                  ok = json.loads(res["response"].read()).get("ok") is True
+              except Exception as e:
+                  print(json.dumps({"warm_error": type(e).__name__}))
+                  ok = False
+              return ok, int((time.time() - started) * 1000)
+
+          def handler(event, context):
+              ids = elders()
+              cap = int(os.environ["MAX_SESSIONS"])
+              with ThreadPoolExecutor(max_workers=10) as pool:
+                  results = list(pool.map(warm, ids[:cap]))
+              out = {
+                  "metric": "agent_warm",
+                  "elders": len(ids),
+                  "warmed": sum(ok for ok, _ in results),
+                  "skipped_over_cap": max(0, len(ids) - cap),
+                  "max_ms": max((ms for _, ms in results), default=0),
+              }
+              print(json.dumps(out))
+              return out
+
+  SchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: scheduler.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition: { StringEquals: { aws:SourceAccount: !Ref AWS::AccountId } }
+      Policies:
+        - PolicyName: invoke-warm
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - { Effect: Allow, Action: lambda:InvokeFunction, Resource: !GetAtt Function.Arn }
+
+  Schedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Description: Keep น้องหลาน's AgentCore sessions warm by day (07:00-20:55 Asia/Bangkok)
+      ScheduleExpression: "cron(0/5 7-20 * * ? *)"
+      ScheduleExpressionTimezone: Asia/Bangkok
+      FlexibleTimeWindow: { Mode: "OFF" }
+      State: !Ref Enabled
+      Target:
+        Arn: !GetAtt Function.Arn
+        RoleArn: !GetAtt SchedulerRole.Arn
+        RetryPolicy: { MaximumRetryAttempts: 0 }
+
+Outputs:
+  FunctionName: { Value: !Ref Function }

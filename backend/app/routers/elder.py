@@ -89,6 +89,16 @@ def live_turn_stream(body: TurnIn, elder: ElderDep, deps: DepsDep) -> StreamingR
     )
 
 
+class WarmIn(BaseModel):
+    call_id: str = CALL_ID
+
+
+@router.post("/live/warm")
+def live_warm(body: WarmIn, elder: ElderDep, deps: DepsDep) -> dict[str, str]:
+    """The LINE call page is open and ringing: wake the session, fetch memory, get the intro."""
+    return demo.warm_call(deps, elder, body.call_id)
+
+
 class TtsIn(BaseModel):
     call_id: str = CALL_ID
     text: str = Field(min_length=1, max_length=600)

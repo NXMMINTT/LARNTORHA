@@ -55,6 +55,7 @@ function parseClientMetrics(raw: FormDataEntryValue | null): ClientMetrics | nul
     first_ms: list(o.first_ms),
     full_ms: list(o.full_ms),
     errors,
+    ...(typeof o.answer_ms === "number" ? { answer_ms: int(o.answer_ms, 120_000) } : {}),
   };
 }
 

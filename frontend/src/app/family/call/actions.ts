@@ -116,6 +116,7 @@ function metrics(raw: FormDataEntryValue | null): ClientMetrics | undefined {
     first_ms: nums(v.first_ms),
     full_ms: nums(v.full_ms),
     errors,
+    ...(typeof v.answer_ms === "number" ? { answer_ms: clamp(v.answer_ms, 120000) } : {}),
   };
 }
 

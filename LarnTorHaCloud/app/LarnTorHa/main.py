@@ -17,6 +17,10 @@ app = BedrockAgentCoreApp()
 @app.entrypoint
 async def invoke(payload, context=None):
     session_id = getattr(context, "session_id", None) or "local-dev-session-000000000000000000"
+    if isinstance(payload, dict) and payload.get("action") == "warm":
+        # The website wakes this session while the phone rings (and EventBridge keeps it warm by day):
+        # no model call, no call state.
+        return {"ok": True}
     if isinstance(payload, dict) and payload.get("action") == "live_turn":
         if payload.get("stream"):
             return live_turn_stream(payload)  # the website's /call page: sentences are spoken as they come

@@ -23,8 +23,16 @@ import { micBlocked, useSpeech, type SpeechFail } from "@/components/demo/useSpe
 
 import { useBargeIn } from "./bargeIn";
 import { streamTurn } from "./turnStream";
-import { FILLER, newCallId, SLOW_MS, startRingtone } from "./voice";
-import type { LiveTurn } from "@/lib/types";
+import {
+  DEFAULT_INTRO,
+  FILLERS,
+  newCallId,
+  Opening,
+  OPENING_FALLBACK,
+  pickFiller,
+  SLOW_MS,
+  startRingtone,
+} from "./voice";
 
 type Phase =
   "ready" | "ringing" | "speaking" | "listening" | "thinking" | "problem" | "ending" | "ended";
@@ -59,8 +67,13 @@ function newStats() {
     first: [] as number[],
     full: [] as number[],
     errors: {} as Record<string, number>,
+    tapAt: 0, // performance.now() of the tap on "รับสาย"
+    answerMs: null as number | null, // tap → first sound (or first line on screen without audio)
   };
 }
+
+const sleep = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
+const INTRO_WAIT_MS = 800; // at the tap, wait this long at most for /warm's intro, then the default
 
 function subscribeOnline(onChange: () => void): () => void {
   window.addEventListener("online", onChange);
@@ -157,7 +170,10 @@ export function CallScreen({
   const callIdRef = useRef<string>("");
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const stopRingRef = useRef<(() => void) | null>(null);
-  const greetingRef = useRef<Promise<LiveTurn | null> | null>(null);
+  // Prepared while the phone rings: the intro (fixed, cached audio) and the rest of the opening.
+  const openingRef = useRef<Opening | null>(null);
+  const introRef = useRef<Promise<string> | null>(null);
+  const lastFiller = useRef<string | null>(null);
   const audioCache = useRef(new Map<string, Promise<string | null>>());
   const liveRef = useRef(false); // false once hung up: late replies are dropped
   const speakDone = useRef<(() => void) | null>(null);
@@ -189,9 +205,10 @@ export function CallScreen({
     [api.base],
   );
 
-  /** Say one line: play its audio, or keep it on screen for about as long as it would take. */
+  /** Say one line: play its audio, or keep it on screen for about as long as it would take.
+   *  onStart fires when the sound starts (or, without audio, when the line is shown). */
   const say = useCallback(
-    async (text: string) => {
+    async (text: string, onStart?: () => void) => {
       setCaption(text);
       setPhase("speaking");
       const url = await audioFor(text);
@@ -201,19 +218,30 @@ export function CallScreen({
       await new Promise<void>((resolve) => {
         speakDone.current = resolve;
         const audio = audioRef.current;
+        const quiet = () => {
+          onStart?.();
+          window.setTimeout(resolve, 1500 + text.length * 60);
+        };
         if (url && audio) {
           audio.src = url;
+          audio.onplaying = () => onStart?.();
           audio.onended = () => resolve();
           audio.onerror = () => resolve();
-          audio.play().catch(() => window.setTimeout(resolve, 1500 + text.length * 60));
+          audio.play().catch(quiet);
         } else {
-          window.setTimeout(resolve, 1500 + text.length * 60);
+          quiet();
         }
       });
       speakDone.current = null;
     },
     [audioFor, countError],
   );
+
+  const nextFiller = useCallback(() => {
+    const f = pickFiller(lastFiller.current);
+    lastFiller.current = f;
+    return f;
+  }, []);
 
   /** Send the summary; on a dropped connection keep it so "ส่งอีกครั้ง" can retry (same call_id). */
   const send = useCallback(
@@ -267,6 +295,7 @@ export function CallScreen({
         first_ms: st.first,
         full_ms: st.full,
         errors: st.errors,
+        ...(st.answerMs !== null ? { answer_ms: st.answerMs } : {}),
       }),
     );
     await send(fd);
@@ -320,7 +349,7 @@ export function CallScreen({
     const started = performance.now();
     let filler: Promise<void> | null = null;
     const timer = window.setTimeout(() => {
-      filler = say(FILLER).then(() => setPhase("thinking"));
+      filler = say(nextFiller()).then(() => setPhase("thinking"));
     }, SLOW_MS);
     let queue: Promise<void> = Promise.resolve();
     let first = true;
@@ -401,7 +430,7 @@ export function CallScreen({
     turnsRef.current = [...turnsRef.current, { speaker: "ai", text }];
     if (end || aiTurns + 1 >= MAX_AI_TURNS) void hangUp();
     else listen();
-  }, [api.base, audioFor, countError, elderId, hangUp, listen, mode, say, showProblem]);
+  }, [api.base, audioFor, countError, elderId, hangUp, listen, mode, nextFiller, say, showProblem]);
 
   const onHeard = useCallback(
     async (heard: string) => {
@@ -452,64 +481,138 @@ export function CallScreen({
     replyRef.current = reply;
   }, [onHeard, onSpeechFail, reply]);
 
-  /** น้องหลาน's first line (it must say it is an AI, so there is no scripted stand-in). */
-  const fetchGreeting = useCallback(
-    (): Promise<LiveTurn | null> =>
-      safeLiveTurn(mode, elderId, [], callIdRef.current).then((r) => {
-        if (!r.ok) return null;
-        void audioFor(r.turn.text);
-        void audioFor(FILLER);
-        return r.turn;
-      }),
-    [audioFor, elderId, mode],
-  );
-
-  const greetRef = useRef<() => Promise<void>>(async () => {});
-  const greet = useCallback(async () => {
-    setProblem(null);
-    setPhase("thinking");
-    const started = performance.now();
-    let greeting = await greetingRef.current;
-    if (!greeting && liveRef.current) {
-      if (!navigator.onLine) await waitOnline(15000);
-      greeting = await fetchGreeting(); // one more try before telling anyone
-    }
-    if (!liveRef.current) return;
-    if (!greeting) {
-      greetingRef.current = null;
-      showProblem({ kind: "ai", message: navigator.onLine ? AI_DOWN : OFFLINE }, () => {
-        void greetRef.current();
-      });
-      return;
-    }
-    setLatency(Math.round(performance.now() - started));
-    turnsRef.current = [{ speaker: "ai", text: greeting.text }];
-    await say(greeting.text);
-    listen();
-  }, [fetchGreeting, listen, say, showProblem]);
-  useEffect(() => {
-    greetRef.current = greet;
-  }, [greet]);
-
-  /** Start ringing; meanwhile fetch the greeting and its audio so answering has no wait. */
-  const ring = () => {
-    callIdRef.current = newCallId();
+  /**
+   * Everything the first seconds need, before anyone answers: /warm wakes the elder's AgentCore
+   * session and fetches memory and returns the fixed intro (greeting + "I am an AI"); its audio,
+   * the default intro's and the fillers' come from the TTS cache; the rest of the opening streams
+   * into an Opening buffer. Nothing here waits for liveRef: it all runs while the phone rings.
+   */
+  const prepare = useCallback(() => {
+    const callId = newCallId();
+    const elder = elderIdRef.current;
+    callIdRef.current = callId;
     turnsRef.current = [];
     audioCache.current = new Map();
     notHeard.current = 0;
     aiFails.current = 0;
     statsRef.current = newStats();
     listenAt.current = null;
+    void audioFor(DEFAULT_INTRO);
+    for (const f of FILLERS) void audioFor(f);
+    const opening = new Opening();
+    openingRef.current = opening;
+    const intro = fetch(`${api.base}/warm`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ call_id: callId, elder_id: elder }),
+    })
+      .then((r) => (r.ok ? (r.json() as Promise<{ intro?: unknown }>) : null))
+      .then((j) => (typeof j?.intro === "string" && j.intro ? j.intro : DEFAULT_INTRO))
+      .catch(() => DEFAULT_INTRO);
+    introRef.current = intro;
+    void intro.then(async (text) => {
+      opening.intro = text;
+      void audioFor(text);
+      const history: Turn[] = [{ speaker: "ai", text }];
+      const res = await streamTurn(
+        elder,
+        history,
+        (s) => {
+          void audioFor(s); // fetch the audio now, the elder has not even answered yet
+          opening.push(s);
+        },
+        undefined,
+        callId,
+        `${api.base}/turn`,
+      );
+      if (res.ok || res.said.length) {
+        opening.finish(res.ok ? res.turn.text : res.said.join(" "));
+        return;
+      }
+      const one = await safeLiveTurn(mode, elder, history, callId);
+      if (one.ok) {
+        void audioFor(one.turn.text);
+        opening.push(one.turn.text);
+      }
+      opening.finish(one.ok ? one.turn.text : null);
+    });
+  }, [api.base, audioFor, mode]);
+
+  /**
+   * The opening, from the tap: the intro plays at once (it says น้องหลาน is an AI and is never cut
+   * short by the rules), then the rest as it arrives; a filler if it is slow; a plain question
+   * if it never comes. The transcript gets one AI line with what was actually said.
+   */
+  const greet = useCallback(async () => {
+    setProblem(null);
+    bargeRef.current = false;
+    if (!openingRef.current) prepare();
+    const opening = openingRef.current as Opening;
+    const st = statsRef.current;
+    const heard = () => {
+      if (st.answerMs === null) st.answerMs = Math.round(performance.now() - st.tapAt);
+    };
+    const intro =
+      opening.intro ??
+      (await Promise.race([introRef.current ?? DEFAULT_INTRO, sleep(INTRO_WAIT_MS).then(() => DEFAULT_INTRO)]));
+    const said = [intro];
+    await say(intro, heard);
+    let i = 0;
+    let fillers = 0;
+    while (liveRef.current && !bargeRef.current) {
+      if (i < opening.sentences.length) {
+        const s = opening.sentences[i++];
+        said.push(s);
+        await say(s, heard);
+        continue;
+      }
+      if (opening.done) break;
+      setPhase("thinking");
+      const ready = await Promise.race([
+        opening.next(i).then(() => true),
+        sleep(SLOW_MS).then(() => false),
+      ]);
+      if (!ready && fillers < 2 && liveRef.current) {
+        fillers += 1;
+        countError("opening_filler");
+        await say(nextFiller(), heard);
+      }
+    }
+    if (!liveRef.current) return;
+    if (!bargeRef.current && said.length === 1) {
+      countError("opening_fallback");
+      said.push(OPENING_FALLBACK);
+      await say(OPENING_FALLBACK, heard);
+    }
+    if (!liveRef.current) return;
+    turnsRef.current = [{ speaker: "ai", text: said.join(" ") }];
+    listen();
+  }, [countError, listen, nextFiller, prepare, say]);
+
+  const resetScreen = () => {
     setUnsent(null);
     setResult(null);
     setProblem(null);
     setLatency(null);
     setCaption("");
+  };
+
+  /** Start ringing; meanwhile prepare the opening and its audio so answering has no wait. */
+  const ring = () => {
+    prepare();
+    resetScreen();
     liveRef.current = true;
     setPhase("ringing");
     stopRingRef.current = startRingtone();
-    greetingRef.current = fetchGreeting();
   };
+
+  // In LINE the page itself is the ringing phone: prepare as soon as it opens.
+  const preparedOnOpen = useRef(false);
+  useEffect(() => {
+    if (mode !== "elder" || preparedOnOpen.current) return;
+    preparedOnOpen.current = true;
+    prepare();
+  }, [mode, prepare]);
 
   /** Barge-in: stop น้องหลาน and listen now. */
   const interrupt = () => {
@@ -532,6 +635,7 @@ export function CallScreen({
     // Unlock audio playback inside the tap (mobile browsers need a user gesture).
     audioRef.current?.play().catch(() => {});
     statsRef.current.answeredAt = Date.now();
+    statsRef.current.tapAt = performance.now();
     stopBargeRef.current = barge.stop;
     void barge.start(); // inside the tap: mobile browsers need a gesture
     await greet();
@@ -657,7 +761,9 @@ export function CallScreen({
               label="รับสาย"
               tone="green"
               onClick={() => {
-                ring();
+                if (!openingRef.current) prepare();
+                resetScreen();
+                liveRef.current = true;
                 void answer();
               }}
               icon={<Phone className="size-9" />}

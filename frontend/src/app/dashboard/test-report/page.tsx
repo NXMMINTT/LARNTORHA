@@ -28,6 +28,10 @@ export default async function TestReportPage({
       "ระยะเวลาเฉลี่ย",
       s.avg_duration_sec === null ? "—" : `${Math.round(s.avg_duration_sec / 6) / 10} นาที`,
     ],
+    [
+      "กดรับจนได้ยินเสียง (เฉลี่ย / p90)",
+      `${seconds(s.answer_ms_avg)} / ${seconds(s.answer_ms_p90)}`,
+    ],
     ["ตอบประโยคแรก (เฉลี่ย / p90)", `${seconds(s.first_ms_avg)} / ${seconds(s.first_ms_p90)}`],
     ["ตอบครบทั้งรอบ (เฉลี่ย)", seconds(s.full_ms_avg)],
     ["สายที่มีปัญหา", `${s.calls_with_errors} สาย`],
@@ -101,6 +105,7 @@ export default async function TestReportPage({
                   "ผู้สูงอายุ",
                   "ระยะเวลา",
                   "รอบคุย",
+                  "กดรับจนได้ยิน",
                   "ประโยคแรก",
                   "ครบรอบ",
                   "ปัญหา",
@@ -130,6 +135,7 @@ export default async function TestReportPage({
                   <Cell label="ผู้สูงอายุ">{r.elder_name}</Cell>
                   <Cell label="ระยะเวลา">{Math.round(r.duration_sec / 6) / 10} นาที</Cell>
                   <Cell label="รอบคุย">{r.turns ?? "—"}</Cell>
+                  <Cell label="กดรับจนได้ยิน">{seconds(r.answer_ms)}</Cell>
                   <Cell label="ประโยคแรก">{seconds(r.first_ms_avg)}</Cell>
                   <Cell label="ครบรอบ">{seconds(r.full_ms_avg)}</Cell>
                   <Cell label="ปัญหา">

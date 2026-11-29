@@ -29,7 +29,16 @@ import { startTransition, useActionState, useEffect, useRef, useState } from "re
 import { liveTurnAction, runDemoAction, type DemoState } from "@/app/demo/actions";
 import { RiskBadge, STATUS_META } from "@/components/Badge";
 import { Face, Mascot, type Pose } from "@/components/Brand";
-import { FILLER, newCallId, SLOW_MS, startRingtone, useVoiceOut } from "@/components/call/voice";
+import {
+  DEFAULT_INTRO,
+  FILLERS,
+  newCallId,
+  OPENING_FALLBACK,
+  pickFiller,
+  SLOW_MS,
+  startRingtone,
+  useVoiceOut,
+} from "@/components/call/voice";
 import type { CallAnalysis, DemoScenario, TranscriptTurn } from "@/lib/types";
 
 import { FlexPreview } from "./FlexPreview";
@@ -411,6 +420,8 @@ export function DemoRunner({
   const voiceOut = useVoiceOut();
   const stopRingRef = useRef<(() => void) | null>(null);
   const greetingRef = useRef<ReturnType<typeof liveTurnAction> | null>(null);
+  const introRef = useRef<Promise<string> | null>(null);
+  const lastFiller = useRef<string | null>(null);
 
   // "ended" only while the summary runs or after it succeeded; an error leaves the call open to retry.
   const phase: Phase = hungUp && (pending || state.kind === "done") ? "ended" : callPhase;
@@ -542,7 +553,7 @@ export function DemoRunner({
     let filler: Promise<boolean> | null = null;
     const timer = window.setTimeout(() => {
       setVoiceState("speaking");
-      filler = voiceOut.say(FILLER);
+      filler = voiceOut.say(nextFiller());
     }, SLOW_MS);
     const res = await liveTurnAction(elderId, "ai", null, history);
     window.clearTimeout(timer);
@@ -565,17 +576,39 @@ export function DemoRunner({
     else listenNow();
   }
 
-  /** Voice mode: the phone rings; the greeting and its audio are fetched while it rings. */
+  function nextFiller(): string {
+    const f = pickFiller(lastFiller.current);
+    lastFiller.current = f;
+    return f;
+  }
+
+  /**
+   * Voice mode: the phone rings. Meanwhile /call/warm wakes the AgentCore session, fetches memory
+   * and gives the fixed intro (greeting + "I am an AI"); the intro and fillers come from the TTS
+   * cache, and the rest of the opening is written (with its audio) before anyone answers.
+   */
   function ring() {
-    voiceOut.begin(newCallId());
+    const callId = newCallId();
+    voiceOut.begin(callId);
     setVoiceState("ringing");
     stopRingRef.current = startRingtone();
-    greetingRef.current = liveTurnAction(elderId, "ai", null, []).then((r) => {
-      if (r.ok) {
-        void voiceOut.prefetch(r.turn.text);
-        void voiceOut.prefetch(FILLER);
-      }
-      return r;
+    void voiceOut.prefetch(DEFAULT_INTRO);
+    for (const f of FILLERS) void voiceOut.prefetch(f);
+    const intro = fetch("/call/warm", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ call_id: callId, elder_id: elderId }),
+    })
+      .then((r) => (r.ok ? (r.json() as Promise<{ intro?: unknown }>) : null))
+      .then((j) => (typeof j?.intro === "string" && j.intro ? j.intro : DEFAULT_INTRO))
+      .catch(() => DEFAULT_INTRO);
+    introRef.current = intro;
+    greetingRef.current = intro.then((text) => {
+      void voiceOut.prefetch(text);
+      return liveTurnAction(elderId, "ai", null, [{ speaker: "ai", text }]).then((r) => {
+        if (r.ok) void voiceOut.prefetch(r.turn.text);
+        return r;
+      });
     });
   }
 
@@ -585,20 +618,39 @@ export function DemoRunner({
     voiceOut.unlock(); // inside the tap, so the phone may play sound
     const gen = callGen.current;
     setPhase("live");
+    // The intro first, at once: it says น้องหลาน is an AI and is never cut.
+    const intro = await Promise.race([
+      introRef.current ?? Promise.resolve(DEFAULT_INTRO),
+      new Promise<string>((r) => window.setTimeout(() => r(DEFAULT_INTRO), 800)),
+    ]);
+    if (gen !== callGen.current) return;
+    commit([{ speaker: "ai" as const, text: intro }]);
+    if (!(await speakLine(intro, gen))) return;
+    // Then the rest of the opening (usually ready by now); a filler if it is still coming.
     setVoiceState("thinking");
     setTypingWho("ai");
+    let filler: Promise<boolean> | null = null;
+    const timer = window.setTimeout(() => {
+      setVoiceState("speaking");
+      filler = voiceOut.say(nextFiller());
+    }, SLOW_MS);
     const res = await greetingRef.current;
-    if (gen !== callGen.current || !res) return;
+    window.clearTimeout(timer);
+    if (filler) await filler;
+    if (gen !== callGen.current) return;
     setTypingWho(null);
-    if (!res.ok) {
-      setNotice(res.message);
-      setVoiceState("idle");
-      return;
-    }
-    setNotice(res.turn.source === "script" ? "Amazon Bedrock ไม่พร้อม ใช้บทสำรองแทน" : null);
-    const next = [{ speaker: "ai" as const, text: res.turn.text, urgent: res.turn.urgent }];
-    commit(next);
-    if (await speakLine(res.turn.text, gen)) listenNow();
+    setNotice(
+      res && res.ok && res.turn.source === "script" ? "Amazon Bedrock ไม่พร้อม ใช้บทสำรองแทน" : null,
+    );
+    const rest = res && res.ok ? res.turn.text : OPENING_FALLBACK;
+    commit([
+      {
+        speaker: "ai" as const,
+        text: `${intro} ${rest}`,
+        urgent: res && res.ok ? res.turn.urgent : null,
+      },
+    ]);
+    if (await speakLine(rest, gen)) listenNow();
   }
 
   /** Voice mode: the presenter's words become the elder's line, then น้องหลาน answers. */

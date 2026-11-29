@@ -171,6 +171,24 @@ class AgentRuntime:
             raise AgentError("empty reply")
         return AgentReply(text=text, end=bool(data.get("end")))
 
+    def warm(self, elder_id: str) -> bool:
+        """Wake this elder's runtime session while the phone rings ({"action": "warm"}: the agent
+        answers at once, no model call, no call record). A failure only means a colder start."""
+        started = time.perf_counter()
+        try:
+            res = self.client.invoke_agent_runtime(
+                agentRuntimeArn=self.runtime_arn,
+                runtimeSessionId=session_id(elder_id),
+                payload=json.dumps({"action": "warm"}).encode("utf-8"),
+            )
+            data = json.loads(res["response"].read())
+        except Exception as e:
+            log.info("agentcore_warm_failed error=%s", type(e).__name__)
+            return False
+        ok = isinstance(data, dict) and data.get("ok") is True
+        log.info("agentcore_warm ok=%s ms=%d", ok, int((time.perf_counter() - started) * 1000))
+        return ok
+
     def turn_stream(
         self, elder_id: str, profile: dict[str, Any], history: list[TranscriptTurn]
     ) -> Iterator[dict[str, Any]]:

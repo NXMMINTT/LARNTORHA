@@ -238,6 +238,7 @@ export interface ClientMetrics {
   first_ms: number[];
   full_ms: number[];
   errors: Record<string, number>;
+  answer_ms?: number; // tap on "รับสาย" → first sound of น้องหลาน
 }
 
 export const runDemoCall = (
@@ -286,6 +287,15 @@ export async function streamLiveTurn(
   }
   return res.body;
 }
+
+/** While the phone rings: wake the elder's AgentCore session, fetch memory, get the fixed intro. */
+export const warmCall = (body: { call_id: string; elder_id?: string }, who: "osm" | "elder" = "osm") =>
+  who === "elder"
+    ? call<{ intro: string }>("POST", "/v1/elder/live/warm", {
+        body: { call_id: body.call_id },
+        auth: "elder",
+      })
+    : call<{ intro: string }>("POST", "/v1/demo/live/warm", { body });
 
 export const resetDemo = () => call<{ ok: boolean }>("POST", "/v1/demo/reset", { body: {} });
 

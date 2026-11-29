@@ -277,3 +277,92 @@ def test_first_line_always_says_ai_and_1669_line_is_male() -> None:
     later = [TranscriptTurn(speaker="ai", text=already), TranscriptTurn(speaker="elder", text="จ้ะ")]
     assert ensure_ai_intro("กินข้าวหรือยังครับ", later) == "กินข้าวหรือยังครับ"
     assert URGENT_1669.endswith("นะครับ") and "ค่ะ" not in URGENT_1669 and "คะ" not in URGENT_1669
+
+
+# ---------------------------------------------------------------- ringing: warm-up + split opening
+
+
+def test_warm_pings_the_elders_session_and_returns_the_intro(make: Any) -> None:
+    rt = FakeRuntime({"ok": True})
+    client, repo = make(rt)
+    eid = a_seed_elder(repo)
+    before = len(repo.calls)
+    r = client.post(
+        "/v1/demo/live/warm", headers=H, json={"elder_id": eid, "call_id": "call_warm0001"}
+    )
+    assert r.status_code == 200
+    assert r.json()["intro"] == "สวัสดีครับ ผมน้องหลาน ผู้ช่วย AI ที่ลูกหลานสมัครไว้ครับ"
+    import time
+
+    for _ in range(50):  # the ping runs in the background
+        if rt.calls:
+            break
+        time.sleep(0.02)
+    sent = rt.calls[0]
+    assert sent["runtimeSessionId"] == session_id(eid)  # the session the call will use
+    assert json.loads(sent["payload"]) == {"action": "warm"}  # no profile, no history, no model
+    assert len(repo.calls) == before  # no call record
+
+
+def test_warm_uses_the_name_the_family_chose_and_still_says_ai(make: Any) -> None:
+    from app.domain.assistant_settings import AssistantSettings
+
+    client, repo = make(FakeRuntime({"ok": True}))
+    eid = a_seed_elder(repo)
+    repo.put_assistant_settings(eid, AssistantSettings(assistant_name="หลานต้น"))
+    r = client.post(
+        "/v1/demo/live/warm", headers=H, json={"elder_id": eid, "call_id": "call_warm0002"}
+    )
+    assert r.json()["intro"] == "สวัสดีครับ ผมหลานต้น ผู้ช่วย AI ที่ลูกหลานสมัครไว้ครับ"
+
+
+def test_warm_works_when_the_runtime_is_down(make: Any) -> None:
+    client, repo = make(FakeRuntime(fail=True))
+    r = client.post(
+        "/v1/demo/live/warm",
+        headers=H,
+        json={"elder_id": a_seed_elder(repo), "call_id": "call_warm0003"},
+    )
+    assert r.status_code == 200 and "AI" in r.json()["intro"]
+
+
+def test_warm_rejects_unknown_elders_and_bad_call_ids(make: Any) -> None:
+    client, repo = make(FakeRuntime({"ok": True}))
+    assert (
+        client.post(
+            "/v1/demo/live/warm", headers=H, json={"elder_id": "nobody", "call_id": "call_warm0004"}
+        ).status_code
+        == 404
+    )
+    assert (
+        client.post(
+            "/v1/demo/live/warm", headers=H, json={"elder_id": a_seed_elder(repo), "call_id": "x"}
+        ).status_code
+        == 422
+    )
+
+
+def test_the_rest_of_the_opening_streams_after_the_intro(make: Any) -> None:
+    # The page already played the intro; the second piece is streamed (not held back for the
+    # AI rule, which the intro satisfied) and is not given another intro in front.
+    rt = FakeStreamRuntime(["คุณยายสมศรีครับ เมื่อวานเล่าว่า", "ปลูกผักบุ้ง ขึ้นแล้วหรือยังครับ"])
+    client, repo = make(rt)
+    intro = {"speaker": "ai", "text": "สวัสดีครับ ผมน้องหลาน ผู้ช่วย AI ที่ลูกหลานสมัครไว้ครับ"}
+    events = stream(client, a_seed_elder(repo), [intro])
+    said = [e["text"] for e in events if e["type"] == "sentence"]
+    assert said and "ผู้ช่วย AI" not in " ".join(said)
+    assert json.loads(rt.calls[0]["payload"])["stream"] is True
+
+
+def test_converse_fallback_is_told_the_intro_was_said() -> None:
+    from app.ai.live_call import INTRO_DONE, _messages
+    from app.domain.models import TranscriptTurn
+
+    intro = [TranscriptTurn(speaker="ai", text="สวัสดีครับ ผมน้องหลาน ผู้ช่วย AI ครับ")]
+    assert _messages(intro, "ai")[-1]["content"][0]["text"] == INTRO_DONE
+    later = [
+        *intro,
+        TranscriptTurn(speaker="elder", text="จ้ะ"),
+        TranscriptTurn(speaker="ai", text="ครับ"),
+    ]
+    assert _messages(later, "ai")[-1]["content"][0]["text"] == "[ระบบ] พูดต่อ"

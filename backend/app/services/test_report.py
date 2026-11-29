@@ -41,6 +41,7 @@ def build(repo: Repo, osm: Osm, days: int, now: datetime) -> dict[str, Any]:
                     "source": "test" if call.id.startswith("demo_") else "call",
                     "duration_sec": m.get("duration_sec", call.duration_sec),
                     "turns": m.get("turns"),
+                    "answer_ms": m.get("answer_ms"),
                     "first_ms_avg": m.get("first_ms_avg"),
                     "first_ms_p90": m.get("first_ms_p90"),
                     "full_ms_avg": m.get("full_ms_avg"),
@@ -59,12 +60,15 @@ def build(repo: Repo, osm: Osm, days: int, now: datetime) -> dict[str, Any]:
         for k, v in r["errors"].items():
             errors[k] = errors.get(k, 0) + int(v)
     costs = [float(r["cost_thb"]) for r in rows if r["cost_thb"] is not None]
+    answers = [int(r["answer_ms"]) for r in rows if r["answer_ms"] is not None]
     summary = {
         "days": max(1, min(days, MAX_DAYS)),
         "calls": len(rows),
         "test_calls": sum(1 for r in rows if r["source"] == "test"),
         "elders": len({r["elder_id"] for r in rows}),
         "avg_duration_sec": round(mean(int(r["duration_sec"]) for r in rows)) if rows else None,
+        "answer_ms_avg": round(mean(answers)) if answers else None,
+        "answer_ms_p90": _pct(answers, 0.9),
         "first_ms_avg": round(mean(firsts)) if firsts else None,
         "first_ms_p90": _pct(firsts, 0.9),
         "full_ms_avg": (

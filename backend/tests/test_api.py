@@ -800,6 +800,7 @@ def test_test_report_lists_measured_calls_for_this_osm_only(env: dict[str, Any])
             "first_ms": [1500, 2500],
             "full_ms": [2500, 3500],
             "errors": {"mic": 2},
+            "answer_ms": 640,
         },
     }
     assert c.post("/v1/demo/calls", json=body, headers=H).status_code == 200
@@ -808,6 +809,7 @@ def test_test_report_lists_measured_calls_for_this_osm_only(env: dict[str, Any])
     data = r.json()
     test_rows = [x for x in data["rows"] if x["source"] == "test"]
     assert len(test_rows) == 1 and test_rows[0]["first_ms_avg"] == 2000
+    assert test_rows[0]["answer_ms"] == 640 and data["summary"]["answer_ms_avg"] == 640
     assert test_rows[0]["errors"] == {"mic": 2} and test_rows[0]["cost_thb"] is not None
     s = data["summary"]
     assert s["test_calls"] == 1 and s["errors"]["mic"] == 2 and s["first_ms_avg"] == 2000
