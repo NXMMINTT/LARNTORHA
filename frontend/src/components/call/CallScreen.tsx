@@ -22,17 +22,9 @@ import { Mascot, type Pose } from "@/components/Brand";
 import { micBlocked, useSpeech, type SpeechFail } from "@/components/demo/useSpeech";
 
 import { useBargeIn } from "./bargeIn";
+import { waitForOpening } from "./openingWait";
 import { streamTurn } from "./turnStream";
-import {
-  DEFAULT_INTRO,
-  FILLERS,
-  newCallId,
-  Opening,
-  OPENING_FALLBACK,
-  pickFiller,
-  SLOW_MS,
-  startRingtone,
-} from "./voice";
+import { DEFAULT_INTRO, newCallId, Opening, OPENING_FALLBACK, startRingtone } from "./voice";
 
 type Phase =
   "ready" | "ringing" | "speaking" | "listening" | "thinking" | "problem" | "ending" | "ended";
@@ -173,7 +165,6 @@ export function CallScreen({
   // Prepared while the phone rings: the intro (fixed, cached audio) and the rest of the opening.
   const openingRef = useRef<Opening | null>(null);
   const introRef = useRef<Promise<string> | null>(null);
-  const lastFiller = useRef<string | null>(null);
   const audioCache = useRef(new Map<string, Promise<string | null>>());
   const liveRef = useRef(false); // false once hung up: late replies are dropped
   const speakDone = useRef<(() => void) | null>(null);
@@ -236,12 +227,6 @@ export function CallScreen({
     },
     [audioFor, countError],
   );
-
-  const nextFiller = useCallback(() => {
-    const f = pickFiller(lastFiller.current);
-    lastFiller.current = f;
-    return f;
-  }, []);
 
   /** Send the summary; on a dropped connection keep it so "ส่งอีกครั้ง" can retry (same call_id). */
   const send = useCallback(
@@ -339,7 +324,7 @@ export function CallScreen({
 
   /**
    * น้องหลาน's next line for the chat so far, spoken sentence by sentence as it streams in
-   * (/call/turn), with a filler if the first sentence is slow. If the stream fails before any
+   * (/call/turn), with no spoken filler while waiting. If the stream fails before any
    * sentence, the one-piece server action answers instead.
    */
   const reply = useCallback(async () => {
@@ -347,16 +332,11 @@ export function CallScreen({
     bargeRef.current = false;
     const aiTurns = turnsRef.current.filter((t) => t.speaker === "ai").length;
     const started = performance.now();
-    let filler: Promise<void> | null = null;
-    const timer = window.setTimeout(() => {
-      filler = say(nextFiller()).then(() => setPhase("thinking"));
-    }, SLOW_MS);
     let queue: Promise<void> = Promise.resolve();
     let first = true;
     const speak = (text: string) => {
       void audioFor(text); // fetch audio now, while the sentence before is still playing
       queue = queue.then(async () => {
-        if (filler) await filler;
         if (liveRef.current && !bargeRef.current) await say(text);
       });
     };
@@ -366,7 +346,6 @@ export function CallScreen({
       (text) => {
         if (first) {
           first = false;
-          window.clearTimeout(timer);
           const ms = Math.round(performance.now() - started);
           setLatency(ms);
           statsRef.current.first.push(ms);
@@ -378,7 +357,6 @@ export function CallScreen({
       `${api.base}/turn`,
     );
     const fullMs = Math.round(performance.now() - started);
-    window.clearTimeout(timer);
 
     let text: string | null = null;
     let end = false;
@@ -407,7 +385,6 @@ export function CallScreen({
       }
     }
     await queue;
-    if (filler) await filler;
     if (!liveRef.current) return;
     if (text === null) {
       aiFails.current += 1;
@@ -430,7 +407,7 @@ export function CallScreen({
     turnsRef.current = [...turnsRef.current, { speaker: "ai", text }];
     if (end || aiTurns + 1 >= MAX_AI_TURNS) void hangUp();
     else listen();
-  }, [api.base, audioFor, countError, elderId, hangUp, listen, mode, nextFiller, say, showProblem]);
+  }, [api.base, audioFor, countError, elderId, hangUp, listen, mode, say, showProblem]);
 
   const onHeard = useCallback(
     async (heard: string) => {
@@ -484,7 +461,7 @@ export function CallScreen({
   /**
    * Everything the first seconds need, before anyone answers: /warm wakes the elder's AgentCore
    * session and fetches memory and returns the fixed intro (greeting + "I am an AI"); its audio,
-   * the default intro's and the fillers' come from the TTS cache; the rest of the opening streams
+   * and the default intro's come from the TTS cache; the rest of the opening streams
    * into an Opening buffer. Nothing here waits for liveRef: it all runs while the phone rings.
    */
   const prepare = useCallback(() => {
@@ -498,7 +475,6 @@ export function CallScreen({
     statsRef.current = newStats();
     listenAt.current = null;
     void audioFor(DEFAULT_INTRO);
-    for (const f of FILLERS) void audioFor(f);
     const opening = new Opening();
     openingRef.current = opening;
     const intro = fetch(`${api.base}/warm`, {
@@ -511,6 +487,7 @@ export function CallScreen({
       .catch(() => DEFAULT_INTRO);
     introRef.current = intro;
     void intro.then(async (text) => {
+      if (opening.done) return;
       opening.intro = text;
       void audioFor(text);
       const history: Turn[] = [{ speaker: "ai", text }];
@@ -518,6 +495,7 @@ export function CallScreen({
         elder,
         history,
         (s) => {
+          if (opening.done) return;
           void audioFor(s); // fetch the audio now, the elder has not even answered yet
           opening.push(s);
         },
@@ -525,11 +503,13 @@ export function CallScreen({
         callId,
         `${api.base}/turn`,
       );
+      if (opening.done) return;
       if (res.ok || res.said.length) {
         opening.finish(res.ok ? res.turn.text : res.said.join(" "));
         return;
       }
       const one = await safeLiveTurn(mode, elder, history, callId);
+      if (opening.done) return;
       if (one.ok) {
         void audioFor(one.turn.text);
         opening.push(one.turn.text);
@@ -540,8 +520,8 @@ export function CallScreen({
 
   /**
    * The opening, from the tap: the intro plays at once (it says น้องหลาน is an AI and is never cut
-   * short by the rules), then the rest as it arrives; a filler if it is slow; a plain question
-   * if it never comes. The transcript gets one AI line with what was actually said.
+   * short by the rules), then the rest as it arrives. If the opening stalls, use a plain
+   * question only if nothing else was spoken. The transcript contains what was said.
    */
   const greet = useCallback(async () => {
     setProblem(null);
@@ -558,7 +538,6 @@ export function CallScreen({
     const said = [intro];
     await say(intro, heard);
     let i = 0;
-    let fillers = 0;
     while (liveRef.current && !bargeRef.current) {
       if (i < opening.sentences.length) {
         const s = opening.sentences[i++];
@@ -568,14 +547,10 @@ export function CallScreen({
       }
       if (opening.done) break;
       setPhase("thinking");
-      const ready = await Promise.race([
-        opening.next(i).then(() => true),
-        sleep(SLOW_MS).then(() => false),
-      ]);
-      if (!ready && fillers < 2 && liveRef.current) {
-        fillers += 1;
-        countError("opening_filler");
-        await say(nextFiller(), heard);
+      const ready = await waitForOpening(opening.next(i));
+      if (!ready.ready) {
+        opening.finish(null); // ignore late opening audio after the fallback
+        break;
       }
     }
     if (!liveRef.current) return;
@@ -587,7 +562,7 @@ export function CallScreen({
     if (!liveRef.current) return;
     turnsRef.current = [{ speaker: "ai", text: said.join(" ") }];
     listen();
-  }, [countError, listen, nextFiller, prepare, say]);
+  }, [countError, listen, prepare, say]);
 
   const resetScreen = () => {
     setUnsent(null);
@@ -799,6 +774,9 @@ export function CallScreen({
           >
             ให้น้องหลานโทรมา (ทดสอบ)
           </button>
+          <Link href="/call/voice-preview" className="py-2 text-center text-sm font-semibold text-brand-700 underline">
+            ลองฟังเสียงเทียบ Inline Audio Tags
+          </Link>
           {!speech.supported && (
             <p className="m-0 text-[15px] text-danger">เบราว์เซอร์นี้ใช้ไมค์ไม่ได้ ลอง Chrome หรือ Safari</p>
           )}

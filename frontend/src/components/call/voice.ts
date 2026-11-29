@@ -4,14 +4,6 @@
 // so a TTS outage never stalls the call.
 import { useCallback, useEffect, useRef } from "react";
 
-export const SLOW_MS = 1500; // past this without a reply, น้องหลาน says a short filler (no silence)
-// Short and the same every day, so their audio is always in the TTS cache (fetched while ringing).
-export const FILLERS = ["อืม…", "ครับ เดี๋ยวผมนึกแป๊บนึงนะครับ", "อืม ขอผมคิดแป๊บหนึ่งนะครับ"] as const;
-/** A filler line, never the same one twice in a row. */
-export function pickFiller(last: string | null, random = Math.random): string {
-  const pool = FILLERS.filter((f) => f !== last);
-  return pool[Math.floor(random() * pool.length)] ?? FILLERS[0];
-}
 // The first piece of every call (backend intro_line() with the default name): greeting + "I am
 // an AI". Its audio is in the TTS cache, so it plays the moment the call is answered.
 export const DEFAULT_INTRO = "สวัสดีครับ ผมน้องหลาน ผู้ช่วย AI ที่ลูกหลานสมัครไว้ครับ";
@@ -30,10 +22,12 @@ export class Opening {
   private wake: (() => void) | null = null;
 
   push(sentence: string) {
+    if (this.done) return;
     this.sentences.push(sentence);
     this.notify();
   }
   finish(text: string | null) {
+    if (this.done) return;
     this.text = text;
     this.done = true;
     this.notify();

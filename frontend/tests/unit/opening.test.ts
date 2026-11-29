@@ -1,21 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_INTRO, FILLERS, Opening, pickFiller, SLOW_MS } from "@/components/call/voice";
-
-describe("fillers", () => {
-  it("never says the same filler twice in a row", () => {
-    let last: string | null = null;
-    for (let i = 0; i < 50; i++) {
-      const f = pickFiller(last);
-      expect(f).not.toBe(last);
-      expect(FILLERS).toContain(f);
-      last = f;
-    }
-  });
-  it("starts within 1.5 s of silence", () => {
-    expect(SLOW_MS).toBeLessThanOrEqual(1500);
-  });
-});
+import { DEFAULT_INTRO, Opening } from "@/components/call/voice";
 
 describe("the opening", () => {
   it("intro says it is an AI (never cut)", () => {

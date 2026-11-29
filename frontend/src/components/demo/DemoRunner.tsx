@@ -29,13 +29,11 @@ import { startTransition, useActionState, useEffect, useRef, useState } from "re
 import { liveTurnAction, runDemoAction, type DemoState } from "@/app/demo/actions";
 import { RiskBadge, STATUS_META } from "@/components/Badge";
 import { Face, Mascot, type Pose } from "@/components/Brand";
+import { waitForOpening } from "@/components/call/openingWait";
 import {
   DEFAULT_INTRO,
-  FILLERS,
   newCallId,
   OPENING_FALLBACK,
-  pickFiller,
-  SLOW_MS,
   startRingtone,
   useVoiceOut,
 } from "@/components/call/voice";
@@ -421,7 +419,6 @@ export function DemoRunner({
   const stopRingRef = useRef<(() => void) | null>(null);
   const greetingRef = useRef<ReturnType<typeof liveTurnAction> | null>(null);
   const introRef = useRef<Promise<string> | null>(null);
-  const lastFiller = useRef<string | null>(null);
 
   // "ended" only while the summary runs or after it succeeded; an error leaves the call open to retry.
   const phase: Phase = hungUp && (pending || state.kind === "done") ? "ended" : callPhase;
@@ -550,14 +547,7 @@ export function DemoRunner({
     const gen = callGen.current;
     setTypingWho("ai");
     setVoiceState("thinking");
-    let filler: Promise<boolean> | null = null;
-    const timer = window.setTimeout(() => {
-      setVoiceState("speaking");
-      filler = voiceOut.say(nextFiller());
-    }, SLOW_MS);
     const res = await liveTurnAction(elderId, "ai", null, history);
-    window.clearTimeout(timer);
-    if (filler) await filler;
     if (gen !== callGen.current) return;
     setTypingWho(null);
     if (!res.ok) {
@@ -576,15 +566,9 @@ export function DemoRunner({
     else listenNow();
   }
 
-  function nextFiller(): string {
-    const f = pickFiller(lastFiller.current);
-    lastFiller.current = f;
-    return f;
-  }
-
   /**
    * Voice mode: the phone rings. Meanwhile /call/warm wakes the AgentCore session, fetches memory
-   * and gives the fixed intro (greeting + "I am an AI"); the intro and fillers come from the TTS
+   * and gives the fixed intro (greeting + "I am an AI"); the intro comes from the TTS
    * cache, and the rest of the opening is written (with its audio) before anyone answers.
    */
   function ring() {
@@ -593,7 +577,6 @@ export function DemoRunner({
     setVoiceState("ringing");
     stopRingRef.current = startRingtone();
     void voiceOut.prefetch(DEFAULT_INTRO);
-    for (const f of FILLERS) void voiceOut.prefetch(f);
     const intro = fetch("/call/warm", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -626,17 +609,11 @@ export function DemoRunner({
     if (gen !== callGen.current) return;
     commit([{ speaker: "ai" as const, text: intro }]);
     if (!(await speakLine(intro, gen))) return;
-    // Then the rest of the opening (usually ready by now); a filler if it is still coming.
+    // Then the rest of the opening (usually ready by now), or a plain question on timeout.
     setVoiceState("thinking");
     setTypingWho("ai");
-    let filler: Promise<boolean> | null = null;
-    const timer = window.setTimeout(() => {
-      setVoiceState("speaking");
-      filler = voiceOut.say(nextFiller());
-    }, SLOW_MS);
-    const res = await greetingRef.current;
-    window.clearTimeout(timer);
-    if (filler) await filler;
+    const greeting = await waitForOpening(greetingRef.current ?? Promise.resolve(null));
+    const res = greeting.ready ? greeting.value : null;
     if (gen !== callGen.current) return;
     setTypingWho(null);
     setNotice(
