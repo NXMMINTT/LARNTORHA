@@ -1,17 +1,17 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
-  LarnTorHa keep-warm for the live call agent (น้องหลาน on AgentCore Runtime). Every 5 minutes
+  LarnTorHa keep-warm for the live call agent (Nong Larn on AgentCore Runtime). Every 5 minutes
   from 07:00 to 20:55 Bangkok time, EventBridge Scheduler runs a small Lambda that sends
   {"action": "warm"} to each elder's runtime session (the same session id the backend uses), so
   a call does not start on a cold microVM. The agent answers "warm" at once: no model call, no
   call record. At most MaxSessions elders (cost cap, see docs/COST.md). The Lambda reads only
-  the PK/SK of ELDER#…/PROFILE items, nothing else.
+  the PK/SK of ELDER#.../PROFILE items, nothing else.
 
 Parameters:
   TableName: { Type: String, Description: "DynamoDB table of the app stack (larntorha-app)" }
   AgentRuntimeArn: { Type: String, Description: "AgentCore Runtime ARN of the live call agent" }
   MaxSessions: { Type: Number, Default: 20, MinValue: 1, MaxValue: 50 }
-  Enabled: { Type: String, Default: "ENABLED", AllowedValues: [ENABLED, DISABLED] }
+  Enabled: { Type: String, Default: "DISABLED", AllowedValues: [ENABLED, DISABLED], Description: "Off by default: ~$0.28 per kept session per day (docs/COST.md)" }
 
 Resources:
   FunctionRole:
@@ -129,7 +129,7 @@ Resources:
   Schedule:
     Type: AWS::Scheduler::Schedule
     Properties:
-      Description: Keep น้องหลาน's AgentCore sessions warm by day (07:00-20:55 Asia/Bangkok)
+      Description: Keep Nong Larn's AgentCore sessions warm by day (07:00-20:55 Asia/Bangkok)
       ScheduleExpression: "cron(0/5 7-20 * * ? *)"
       ScheduleExpressionTimezone: Asia/Bangkok
       FlexibleTimeWindow: { Mode: "OFF" }

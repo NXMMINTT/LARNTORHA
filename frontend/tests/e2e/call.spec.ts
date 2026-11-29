@@ -89,6 +89,36 @@ test("call: no mic → type instead, internet drop → retry, summary send again
   expect(body).toMatch(/demo_call_[0-9a-f]+/);
 });
 
+test("call: answered after ringing → the AI intro starts within 1 s (answer_ms in the report)", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = () =>
+      Promise.reject(new DOMException("Permission denied", "NotAllowedError"));
+  });
+  await login(page);
+  await page.goto("/call");
+  await page.getByRole("button", { name: "ให้น้องหลานโทรมา (ทดสอบ)" }).click();
+  await page.waitForTimeout(2500); // the phone rings a little, as a person takes it
+  const tapped = Date.now();
+  await page.getByRole("button", { name: "รับสาย" }).click();
+  // The fixed intro (it says น้องหลาน is an AI) comes at once, not after the model.
+  await expect(page.getByText("ผู้ช่วย AI ที่ลูกหลานสมัครไว้ครับ")).toBeVisible({ timeout: 1000 });
+  expect(Date.now() - tapped).toBeLessThan(1500);
+  await expect(micPanel(page)).toBeVisible({ timeout: 40_000 }); // the rest of the opening, then listening
+  await sayTyped(page, "สบายดีจ้า");
+  await expect(micPanel(page)).toBeVisible({ timeout: 40_000 });
+  await page.getByRole("button", { name: "วางสาย" }).click();
+  await expect(page.getByText(/ส่งสรุปแล้ว · สถานะ/)).toBeVisible({ timeout: 40_000 });
+
+  const csv = await (await page.request.get("/dashboard/test-report/csv?days=1")).text();
+  const [head, row] = csv.replace(/^\uFEFF/, "").trim().split("\r\n");
+  const ms = Number(row.split(",")[head.split(",").indexOf("answer_ms")]);
+  expect(ms).toBeGreaterThanOrEqual(0);
+  expect(ms).toBeLessThan(1000);
+});
+
 test("call: silence three times → polite goodbye and hang up, not stuck", async ({ page }) => {
   test.setTimeout(150_000);
   await login(page);
