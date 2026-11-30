@@ -172,6 +172,7 @@ export async function liveTurnAction(
   scenarioId: string | null,
   history: { speaker: string; text: string }[],
   callId?: string,
+  voiceCallId?: string,
 ): Promise<LiveTurnResult> {
   if (!isDemoMode()) return { ok: false, message: "โหมดเดโมปิดอยู่" };
   if (role !== "ai" && role !== "elder") return { ok: false, message: "role ไม่ถูกต้อง" };
@@ -188,6 +189,9 @@ export async function liveTurnAction(
   try {
     const turn = await runLiveTurn({
       ...(typeof callId === "string" && CALL_ID.test(callId) ? { call_id: callId } : {}),
+      ...(typeof voiceCallId === "string" && CALL_ID.test(voiceCallId)
+        ? { voice_call_id: voiceCallId }
+        : {}),
       elder_id: elderId,
       role,
       scenario_id: typeof scenarioId === "string" ? scenarioId : null,

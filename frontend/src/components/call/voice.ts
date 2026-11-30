@@ -102,17 +102,18 @@ export function useVoiceOut() {
   }, []);
 
   /** Fetch (or reuse) the audio for one sentence; call early to hide the wait. */
-  const prefetch = useCallback((text: string): Promise<string | null> => {
-    const hit = cache.current.get(text);
+  const prefetch = useCallback((text: string, demoVoice?: DemoVoice): Promise<string | null> => {
+    const key = JSON.stringify([text, demoVoice?.opening === true, demoVoice?.voice_grant ?? ""]);
+    const hit = cache.current.get(key);
     if (hit) return hit;
-    const p = fetch("/call/tts", {
+    const p = fetch(demoVoice ? "/demo/tts" : "/call/tts", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ call_id: callIdRef.current, text }),
+      body: JSON.stringify({ call_id: callIdRef.current, text, ...demoVoice }),
     })
       .then(async (r) => (r.status === 200 ? URL.createObjectURL(await r.blob()) : null))
       .catch(() => null);
-    cache.current.set(text, p);
+    cache.current.set(key, p);
     return p;
   }, []);
 
@@ -135,8 +136,8 @@ export function useVoiceOut() {
 
   /** Resolves with true when audio played, false when the line was text only. */
   const say = useCallback(
-    async (text: string): Promise<boolean> => {
-      const url = await prefetch(text);
+    async (text: string, demoVoice?: DemoVoice): Promise<boolean> => {
+      const url = await prefetch(text, demoVoice);
       const audio = audioRef.current;
       return new Promise<boolean>((resolve) => {
         const finish = () => {
@@ -161,3 +162,5 @@ export function useVoiceOut() {
 
   return { begin, prefetch, unlock, say, stop };
 }
+
+export type DemoVoice = { opening?: boolean; voice_grant?: string };

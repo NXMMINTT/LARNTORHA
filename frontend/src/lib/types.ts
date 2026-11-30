@@ -301,6 +301,7 @@ export interface LiveTurn {
   /** "script" = Bedrock unavailable, a fixed fallback line was used. */
   source: "bedrock" | "script";
   urgent: string | null;
+  voice_grant?: string; // opaque, /demo voice only; never part of a transcript
 }
 
 // ---------------------------------------------------------------- test report (/v1/osm/test-report)

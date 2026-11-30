@@ -36,6 +36,7 @@ import {
   OPENING_FALLBACK,
   startRingtone,
   useVoiceOut,
+  type DemoVoice,
 } from "@/components/call/voice";
 import type { CallAnalysis, DemoScenario, TranscriptTurn } from "@/lib/types";
 
@@ -416,6 +417,7 @@ export function DemoRunner({
   // voice mode: a real call (ring → answer → น้องหลาน speaks with ElevenLabs → mic opens by itself)
   const [voiceState, setVoiceState] = useState<Voice>("idle");
   const voiceOut = useVoiceOut();
+  const voiceCallId = useRef("");
   const stopRingRef = useRef<(() => void) | null>(null);
   const greetingRef = useRef<ReturnType<typeof liveTurnAction> | null>(null);
   const introRef = useRef<Promise<string> | null>(null);
@@ -527,9 +529,9 @@ export function DemoRunner({
   }
 
   /** Voice mode: น้องหลาน says one line out loud; false if the call moved on meanwhile. */
-  async function speakLine(text: string, gen: number): Promise<boolean> {
+  async function speakLine(text: string, gen: number, tone?: DemoVoice): Promise<boolean> {
     setVoiceState("speaking");
-    const played = await voiceOut.say(text);
+    const played = await voiceOut.say(text, tone);
     if (gen !== callGen.current) return false;
     setNotice(played ? null : "ตอนนี้เสียงไม่พร้อม น้องหลานตอบเป็นข้อความ");
     return true;
@@ -547,7 +549,7 @@ export function DemoRunner({
     const gen = callGen.current;
     setTypingWho("ai");
     setVoiceState("thinking");
-    const res = await liveTurnAction(elderId, "ai", null, history);
+    const res = await liveTurnAction(elderId, "ai", null, history, undefined, voiceCallId.current);
     if (gen !== callGen.current) return;
     setTypingWho(null);
     if (!res.ok) {
@@ -561,7 +563,8 @@ export function DemoRunner({
       { speaker: "ai" as const, text: res.turn.text, urgent: res.turn.urgent },
     ];
     commit(next);
-    if (!(await speakLine(res.turn.text, gen))) return;
+    const grant = res.turn.urgent === null ? res.turn.voice_grant : undefined;
+    if (!(await speakLine(res.turn.text, gen, grant ? { voice_grant: grant } : undefined))) return;
     if (res.turn.end) submit(next);
     else listenNow();
   }
@@ -573,10 +576,11 @@ export function DemoRunner({
    */
   function ring() {
     const callId = newCallId();
+    voiceCallId.current = callId;
     voiceOut.begin(callId);
     setVoiceState("ringing");
     stopRingRef.current = startRingtone();
-    void voiceOut.prefetch(DEFAULT_INTRO);
+    void voiceOut.prefetch(DEFAULT_INTRO, { opening: true });
     const intro = fetch("/call/warm", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -587,7 +591,7 @@ export function DemoRunner({
       .catch(() => DEFAULT_INTRO);
     introRef.current = intro;
     greetingRef.current = intro.then((text) => {
-      void voiceOut.prefetch(text);
+      void voiceOut.prefetch(text, text === DEFAULT_INTRO ? { opening: true } : undefined);
       return liveTurnAction(elderId, "ai", null, [{ speaker: "ai", text }]).then((r) => {
         if (r.ok) void voiceOut.prefetch(r.turn.text);
         return r;
@@ -608,7 +612,7 @@ export function DemoRunner({
     ]);
     if (gen !== callGen.current) return;
     commit([{ speaker: "ai" as const, text: intro }]);
-    if (!(await speakLine(intro, gen))) return;
+    if (!(await speakLine(intro, gen, intro === DEFAULT_INTRO ? { opening: true } : undefined))) return;
     // Then the rest of the opening (usually ready by now), or a plain question on timeout.
     setVoiceState("thinking");
     setTypingWho("ai");

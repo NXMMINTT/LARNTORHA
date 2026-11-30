@@ -17,6 +17,8 @@ from pydantic import BaseModel, Field, model_validator
 
 from app import metrics
 from app.ai.agentcore import build_profile
+from app.ai.demo_cue import choose_demo_cue
+from app.ai.demo_voice_grant import issue_demo_voice_grant, verify_demo_voice_grant
 from app.ai.live_call import (
     LiveCallSettings,
     LiveTurn,
@@ -31,6 +33,7 @@ from app.ai.transcribe import presign_transcribe_url
 from app.deps import Deps
 from app.domain.assistant_settings import voice_presets
 from app.domain.models import Elder, TranscriptTurn
+from app.domain.red_flags import check_transcript
 from app.repo.dynamo import DynamoRepo
 from app.repo.memory import MemoryRepo
 from app.repo.osm_accounts import load_into
@@ -202,6 +205,7 @@ CALL_ID = Field(default=None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9
 
 class LiveTurnIn(BaseModel):
     call_id: str | None = CALL_ID  # the /call page's id: usage is counted per call
+    voice_call_id: str | None = CALL_ID  # /demo audio only; never changes alert handling
     elder_id: str = Field(min_length=1, max_length=64)
     role: Literal["ai", "elder"]
     scenario_id: str | None = Field(default=None, max_length=64)
@@ -226,7 +230,21 @@ def live_turn(body: LiveTurnIn, deps: DepsDep) -> dict[str, Any]:
     if body.role == "ai":
         alert_if_urgent(deps, elder, body.call_id, body.history)
     with usage.recording(deps.repo, body.call_id):
-        return _live_turn(body, deps, elder, brief)
+        turn = _live_turn(body, deps, elder, brief)
+    if body.voice_call_id and body.role == "ai" and turn["speaker"] == "ai" and not turn["end"]:
+        # Apply existing red rules without changing escalation. Unknown status is not consent.
+        urgent = (
+            "urgent" not in turn or turn["urgent"] is not None
+            or check_transcript(body.history).risk == "red"
+        )
+        cue = choose_demo_cue(turn["text"], urgent=urgent)
+        if cue:
+            grant = issue_demo_voice_grant(
+                deps.settings.session_secret, body.voice_call_id, turn["text"], cue
+            )
+            if grant:
+                turn["voice_grant"] = grant
+    return turn
 
 
 def _live_turn(
@@ -394,8 +412,36 @@ class TtsIn(BaseModel):
 @router.post("/tts", response_model=None)
 def tts(body: TtsIn, deps: DepsDep) -> Response:
     """One sentence of น้องหลาน as audio. 204 = say it as text (the call never waits on TTS)."""
+    return _tts_response(body, deps)
+
+
+class DemoVoiceTtsIn(TtsIn):
+    opening: bool = False
+    voice_grant: str = Field(default="", max_length=120)
+
+
+@router.post("/voice/tts", response_model=None)
+def demo_voice_tts(body: DemoVoiceTtsIn, deps: DepsDep) -> Response:
+    """Only the fixed greeting or an exact server-authorized reply gets a cue."""
+    cue: str | None
+    if body.opening and body.text.strip() == intro_line():
+        cue = "warm"
+    else:
+        cue = verify_demo_voice_grant(
+            deps.settings.session_secret, body.call_id, body.text, body.voice_grant
+        )
+    # Never pass arbitrary caller markup to the experimental renderer.
+    if "[" in body.text or "]" in body.text:
+        return Response(status_code=204)
+    return _tts_response(body, deps, cue)
+
+
+def _tts_response(body: TtsIn, deps: Deps, cue: str | None = None) -> Response:
     with usage.recording(deps.repo, body.call_id):
-        speech = deps.tts.speak(body.call_id, body.text, voice_for(deps, body.elder_id))
+        speech = deps.tts.speak(
+            body.call_id, body.text, voice_for(deps, body.elder_id),
+            audio_cue=cue, urgent=cue is None,
+        )
     if speech.audio is None:
         return Response(status_code=204, headers={"X-TTS-Reason": speech.reason})
     return Response(

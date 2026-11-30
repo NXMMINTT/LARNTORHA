@@ -88,6 +88,7 @@ def build_deps(s: Settings) -> Deps:
             region=s.aws_region,
             max_chars_per_call=s.tts_max_chars_per_call,
             max_call_sec=s.max_call_sec,
+            audio_tags_enabled=s.demo_mode,
         ),
         demo_limiter=RateLimiter(s.demo_requests_per_min, 60),
         memory=(
