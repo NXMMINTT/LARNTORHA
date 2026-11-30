@@ -16,26 +16,27 @@ function speaking() {
 }
 
 describe("silence detection", () => {
-  it("cuts two seconds after the last word while a partial is pending", () => {
+  // Elders pause 1-2 s mid-sentence (30 Nov on a real phone): never cut inside that.
+  it("cuts 2.2 seconds after the last word while a partial is pending", () => {
     const vad = speaking();
-    expect(feed(vad, 0.002, 1980)).toBe("speech");
+    expect(feed(vad, 0.002, 2180)).toBe("speech");
     expect(vad.feed(0.002)).toBe("end");
   });
 
-  it("keeps a half-second pause, including when Transcribe is settled", () => {
+  it("keeps a one-second pause, including when Transcribe is settled", () => {
     const vad = speaking();
     vad.settled = true;
-    expect(feed(vad, 0.002, 500)).toBe("speech");
+    expect(feed(vad, 0.002, 1000)).toBe("speech");
     expect(feed(vad, 0.1, 100)).toBe("speech");
     expect(vad.settled).toBe(false);
-    expect(feed(vad, 0.002, 1980)).toBe("speech");
+    expect(feed(vad, 0.002, 2180)).toBe("speech");
     expect(vad.feed(0.002)).toBe("end");
   });
 
-  it("uses 800 ms of silence once Transcribe has no partial pending", () => {
+  it("uses 1.2 s of silence once the sentence is closed (settled + closing word)", () => {
     const vad = speaking();
     vad.settled = true;
-    expect(feed(vad, 0.002, 780)).toBe("speech");
+    expect(feed(vad, 0.002, 1180)).toBe("speech");
     expect(vad.feed(0.002)).toBe("end");
   });
 
@@ -47,9 +48,9 @@ describe("silence detection", () => {
     expect(vad.speaking).toBe(false);
   });
 
-  it("times out after eight seconds without speech", () => {
+  it("times out after seven seconds without speech (then a gentle nudge)", () => {
     const vad = new Vad();
-    expect(feed(vad, 0.002, 7980)).toBe("wait");
+    expect(feed(vad, 0.002, 6980)).toBe("wait");
     expect(vad.feed(0.002)).toBe("timeout");
   });
 

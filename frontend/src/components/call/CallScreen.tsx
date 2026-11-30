@@ -24,19 +24,24 @@ import { micBlocked, useSpeech, type SpeechFail } from "@/components/demo/useSpe
 import { useBargeIn } from "./bargeIn";
 import { streamTurn } from "./turnStream";
 import {
+  ackFor,
+  CHECKS,
   DEFAULT_INTRO,
-  FILLERS,
+  FILLER_MOODS,
   newCallId,
+  nextUnused,
+  NUDGES,
   Opening,
   OPENING_FALLBACK,
   pickFiller,
   SLOW_MS,
   startRingtone,
+  withName,
 } from "./voice";
 
 type Phase =
   "ready" | "ringing" | "speaking" | "listening" | "thinking" | "problem" | "ending" | "ended";
-type Turn = { speaker: "ai" | "elder"; text: string };
+type Turn = { speaker: "ai" | "elder"; text: string; asr_confidence?: number };
 type Problem = { kind: "mic" | "ai"; message: string };
 /** osm = /call (demo, logged-in อสม.) · elder = /family/call (the elder in LINE, LIFF). */
 export type CallMode = "osm" | "elder";
@@ -49,7 +54,8 @@ const MAX_AI_TURNS = 24; // same limit as /demo
 const MAX_CALL_MS = 10 * 60 * 1000;
 const RETRY_LINE = "ขอโทษครับ สัญญาณไม่ค่อยดี พูดอีกครั้งได้ไหมครับ";
 const NOT_HEARD = "ผมยังไม่ได้ยินเลยครับ ลองพูดอีกครั้งนะครับ";
-const GIVE_UP = "ผมไม่ได้ยินเสียงเลยครับ ขอวางสายก่อนนะครับ แล้วจะโทรมาใหม่ครับ";
+// After 3 quiet rounds in a row: a warm goodbye ({n} = how the family wants the elder addressed).
+const GIVE_UP = "ไม่เป็นไรนะครับ{n} วันนี้ผมขอวางสายก่อนนะครับ พรุ่งนี้เวลาเดิมผมโทรมาใหม่นะครับ";
 const AI_DOWN = "ขออภัย น้องหลานตอบไม่ได้ชั่วคราว ระบบอาจขัดข้องหรือตอบช้า กรุณาลองอีกครั้ง";
 const OFFLINE = "อินเทอร์เน็ตหลุด กรุณาตรวจสัญญาณ แล้วกดลองอีกครั้ง";
 const SEND_FAILED = "ขออภัย ส่งสรุปไม่สำเร็จ อาจเป็นเพราะอินเทอร์เน็ต กรุณากดส่งอีกครั้ง";
@@ -67,6 +73,9 @@ function newStats() {
     first: [] as number[],
     full: [] as number[],
     errors: {} as Record<string, number>,
+    // How น้องหลาน filled silences (test report): filler, ack_topic (about what was said),
+    // nudge (the elder went quiet), check ("still there?").
+    voice: {} as Record<string, number>,
     tapAt: 0, // performance.now() of the tap on "รับสาย"
     answerMs: null as number | null, // tap → first sound (or first line on screen without audio)
   };
@@ -161,6 +170,10 @@ export function CallScreen({
     const e = statsRef.current.errors;
     e[kind] = (e[kind] ?? 0) + 1;
   }, []);
+  const countVoice = useCallback((kind: string) => {
+    const v = statsRef.current.voice;
+    v[kind] = (v[kind] ?? 0) + 1;
+  }, []);
   const stopListenClock = useCallback(() => {
     if (listenAt.current !== null) statsRef.current.sttMs += performance.now() - listenAt.current;
     listenAt.current = null;
@@ -177,7 +190,9 @@ export function CallScreen({
   const audioCache = useRef(new Map<string, Promise<string | null>>());
   const liveRef = useRef(false); // false once hung up: late replies are dropped
   const speakDone = useRef<(() => void) | null>(null);
-  const notHeard = useRef(0);
+  const notHeard = useRef(0); // quiet or unheard rounds in a row (3 = goodbye)
+  const usedLines = useRef(new Set<string>()); // nudges/checks already said in this call
+  const addressRef = useRef(""); // how the family wants the elder addressed (from /warm)
   const bargeRef = useRef(false); // the elder cut in: queued sentences are not spoken
   const callTimerRef = useRef<number | undefined>(undefined);
 
@@ -243,6 +258,14 @@ export function CallScreen({
     return f;
   }, []);
 
+  /** At most one per turn while thinking: about what the elder just said, else a mood filler. */
+  const nextAck = useCallback(() => {
+    const lastElder = [...turnsRef.current].reverse().find((t) => t.speaker === "elder");
+    const ack = ackFor(lastElder?.text ?? "", lastFiller.current);
+    lastFiller.current = ack.text;
+    return ack;
+  }, []);
+
   /** Send the summary; on a dropped connection keep it so "ส่งอีกครั้ง" can retry (same call_id). */
   const send = useCallback(
     async (fd: FormData) => {
@@ -295,6 +318,7 @@ export function CallScreen({
         first_ms: st.first,
         full_ms: st.full,
         errors: st.errors,
+        voice: st.voice,
         ...(st.answerMs !== null ? { answer_ms: st.answerMs } : {}),
       }),
     );
@@ -315,12 +339,14 @@ export function CallScreen({
   );
 
   // useSpeech keeps its callbacks; the latest handlers are read through refs (set in an effect).
-  const onHeardRef = useRef<(heard: string) => Promise<void>>(async () => {});
+  const onHeardRef = useRef<(heard: string, confidence?: number) => Promise<void>>(
+    async () => {},
+  );
   const onFailRef = useRef<(code: SpeechFail) => Promise<void>>(async () => {});
   const replyRef = useRef<() => Promise<void>>(async () => {});
   const speech = useSpeech(
-    useCallback((heard: string) => {
-      void onHeardRef.current(heard);
+    useCallback((heard: string, confidence?: number) => {
+      void onHeardRef.current(heard, confidence);
     }, []),
     useCallback((code: SpeechFail) => {
       void onFailRef.current(code);
@@ -348,8 +374,11 @@ export function CallScreen({
     const aiTurns = turnsRef.current.filter((t) => t.speaker === "ai").length;
     const started = performance.now();
     let filler: Promise<void> | null = null;
+    const ack = nextAck();
+    void audioFor(ack.text); // cached in S3: ready long before SLOW_MS
     const timer = window.setTimeout(() => {
-      filler = say(nextFiller()).then(() => setPhase("thinking"));
+      countVoice(ack.kind);
+      filler = say(ack.text).then(() => setPhase("thinking"));
     }, SLOW_MS);
     let queue: Promise<void> = Promise.resolve();
     let first = true;
@@ -430,30 +459,40 @@ export function CallScreen({
     turnsRef.current = [...turnsRef.current, { speaker: "ai", text }];
     if (end || aiTurns + 1 >= MAX_AI_TURNS) void hangUp();
     else listen();
-  }, [api.base, audioFor, countError, elderId, hangUp, listen, mode, nextFiller, say, showProblem]);
+  }, [api.base, audioFor, countError, countVoice, elderId, hangUp, listen, mode, nextAck, say, showProblem]);
 
   const onHeard = useCallback(
-    async (heard: string) => {
+    async (heard: string, confidence?: number, silent = false) => {
       if (!liveRef.current) return;
       stopListenClock();
       const text = heard.trim();
-      if (!text) countError("no_speech");
       if (!text) {
+        countError(silent ? "silence" : "no_speech");
         notHeard.current += 1;
+        const name = addressRef.current || elderName;
         if (notHeard.current > 2) {
-          await say(GIVE_UP);
+          await say(withName(GIVE_UP, name));
           return void hangUp();
         }
-        await say(NOT_HEARD);
+        // Quiet: a soft nudge first, then "can you still hear me?". Unheard speech: ask again.
+        let line = NOT_HEARD;
+        if (silent) {
+          const pool = notHeard.current === 1 ? NUDGES : CHECKS;
+          line = withName(nextUnused(pool, usedLines.current), name);
+          countVoice(notHeard.current === 1 ? "nudge" : "check");
+        }
+        await say(line);
         listen();
         return;
       }
       notHeard.current = 0;
       setCaption(text);
-      turnsRef.current = [...turnsRef.current, { speaker: "elder", text }];
+      const turn: Turn = { speaker: "elder", text };
+      if (typeof confidence === "number") turn.asr_confidence = Math.round(confidence * 100) / 100;
+      turnsRef.current = [...turnsRef.current, turn];
       await reply();
     },
-    [countError, hangUp, listen, reply, say, stopListenClock],
+    [countError, countVoice, elderName, hangUp, listen, reply, say, stopListenClock],
   );
 
   /** The utterance ended without text: fix the mic, wait for the network, or ask again. */
@@ -471,7 +510,8 @@ export function CallScreen({
         else showProblem({ kind: "ai", message: OFFLINE }, listen);
         return;
       }
-      await onHeard(""); // silence or a Transcribe hiccup: "I didn't hear you", at most 3 times
+      // Nobody spoke: nudge gently. Spoke but no text: "I didn't hear you". 3 in a row: goodbye.
+      await onHeard("", undefined, code === "silence");
     },
     [countError, listen, onHeard, showProblem, stopListenClock],
   );
@@ -498,7 +538,8 @@ export function CallScreen({
     statsRef.current = newStats();
     listenAt.current = null;
     void audioFor(DEFAULT_INTRO);
-    for (const f of FILLERS) void audioFor(f);
+    usedLines.current = new Set();
+    for (const f of FILLER_MOODS.general) void audioFor(f);
     const opening = new Opening();
     openingRef.current = opening;
     const intro = fetch(`${api.base}/warm`, {
@@ -506,8 +547,11 @@ export function CallScreen({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ call_id: callId, elder_id: elder }),
     })
-      .then((r) => (r.ok ? (r.json() as Promise<{ intro?: unknown }>) : null))
-      .then((j) => (typeof j?.intro === "string" && j.intro ? j.intro : DEFAULT_INTRO))
+      .then((r) => (r.ok ? (r.json() as Promise<{ intro?: unknown; address?: unknown }>) : null))
+      .then((j) => {
+        if (typeof j?.address === "string") addressRef.current = j.address;
+        return typeof j?.intro === "string" && j.intro ? j.intro : DEFAULT_INTRO;
+      })
       .catch(() => DEFAULT_INTRO);
     introRef.current = intro;
     void intro.then(async (text) => {
@@ -572,9 +616,10 @@ export function CallScreen({
         opening.next(i).then(() => true),
         sleep(SLOW_MS).then(() => false),
       ]);
-      if (!ready && fillers < 2 && liveRef.current) {
-        fillers += 1;
+      if (!ready && fillers < 1 && liveRef.current) {
+        fillers += 1; // one filler per turn at most
         countError("opening_filler");
+        countVoice("filler");
         await say(nextFiller(), heard);
       }
     }
@@ -587,7 +632,7 @@ export function CallScreen({
     if (!liveRef.current) return;
     turnsRef.current = [{ speaker: "ai", text: said.join(" ") }];
     listen();
-  }, [countError, listen, nextFiller, prepare, say]);
+  }, [countError, countVoice, listen, nextFiller, prepare, say]);
 
   const resetScreen = () => {
     setUnsent(null);

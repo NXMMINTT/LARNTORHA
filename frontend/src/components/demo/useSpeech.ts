@@ -72,20 +72,31 @@ interface Session {
 interface TranscriptResult {
   ResultId: string;
   IsPartial: boolean;
-  Alternatives: { Transcript: string }[];
+  Alternatives: { Transcript: string; Items?: { Confidence?: number }[] }[];
 }
 
 const ERRORS: Record<string, string> = {
   "not-allowed": "เบราว์เซอร์ไม่ได้รับอนุญาตให้ใช้ไมค์ กดอนุญาตที่แถบที่อยู่ แล้วลองใหม่",
   "service-not-allowed": "เบราว์เซอร์ไม่อนุญาตให้ใช้ระบบแปลงเสียง",
   "no-speech": "ไม่ได้ยินเสียง ลองกดพูดใหม่",
+  silence: "ไม่ได้ยินเสียง ลองกดพูดใหม่", // nobody spoke at all (VAD), not a failed transcription
   "audio-capture": "ไม่พบไมโครโฟน",
   network: "แปลงเสียงไม่ได้ เพราะเชื่อมต่ออินเทอร์เน็ตไม่ได้",
   transcribe: "แปลงเสียงไม่สำเร็จ (Amazon Transcribe) ลองกดพูดใหม่",
 };
 
 export type SpeechFail =
-  "not-allowed" | "service-not-allowed" | "audio-capture" | "no-speech" | "network" | "transcribe";
+  | "not-allowed"
+  | "service-not-allowed"
+  | "audio-capture"
+  | "no-speech"
+  | "silence"
+  | "network"
+  | "transcribe";
+
+// The utterance may end sooner only after a word that closes a Thai sentence (elders pause 1-2 s
+// mid-sentence; feedback 30 Nov: sentences were cut in half).
+const CLOSING = /(จ้ะ|จ้า|จ๊ะ|จ๋า|ค่ะ|คะ|ครับ|นะ|เด้อ|เน้อ|เนาะ|ล่ะ|แหละ|หรอก|บ่|เนอะ)\s*$/;
 
 /** Mic problems the speaker has to fix (permission, no microphone); the rest are worth a retry. */
 export function micBlocked(code: string): boolean {
@@ -104,7 +115,7 @@ function failCode(code: string): SpeechFail {
 export type SttSession = () => Promise<{ ok: true; url: string } | { ok: false }>;
 
 export function useSpeech(
-  onFinal: (text: string) => void,
+  onFinal: (text: string, confidence?: number) => void,
   onFail?: (code: SpeechFail) => void,
   getSession: SttSession = sttSessionAction,
 ) {
@@ -129,6 +140,7 @@ export function useSpeech(
     let active = true;
     let ending = false;
     let text = "";
+    let confidence: number | undefined; // mean word confidence from Transcribe, when it sends one
     let rec: Recognition | null = null;
     let ws: WebSocket | null = null;
     let stream: MediaStream | null = null;
@@ -183,7 +195,13 @@ export function useSpeech(
         setListening(false);
         setInterim("");
       }
-      if (useText && text.trim()) onFinal(text.trim());
+      // SARA AM as one character: Transcribe's Thai alphabet has no U+0E33 and may write
+      // NIKHAHIT + SARA AA, which the danger-word and topic checks would not match.
+      const said = text.trim().replace(/\u0E4D\u0E32/g, "\u0E33");
+      if (useText && said) {
+        if (confidence === undefined) onFinal(said);
+        else onFinal(said, confidence);
+      }
       else if (useText) onFail?.("no-speech");
     }
 
@@ -377,6 +395,12 @@ export function useSpeech(
                   text: result.Alternatives[0]?.Transcript ?? "",
                   partial: result.IsPartial,
                 });
+                const scores = (result.Alternatives[0]?.Items ?? [])
+                  .map((i) => i.Confidence)
+                  .filter((c): c is number => typeof c === "number");
+                if (!result.IsPartial && scores.length) {
+                  confidence = scores.reduce((a, b) => a + b, 0) / scores.length;
+                }
               }
               const segments = [...results.values()];
               text = segments
@@ -384,7 +408,7 @@ export function useSpeech(
                 .filter(Boolean)
                 .join(" ")
                 .trim();
-              vad.settled = !!text && !segments.some((r) => r.partial);
+              vad.settled = !!text && !segments.some((r) => r.partial) && CLOSING.test(text);
               setInterim(text);
             }
           } catch {
@@ -428,7 +452,7 @@ export function useSpeech(
                 return;
               }
               if (state === "timeout") {
-                fail("no-speech");
+                fail("silence");
                 return;
               }
             }

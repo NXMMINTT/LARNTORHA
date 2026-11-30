@@ -14,15 +14,15 @@ export interface VadOptions {
 }
 
 export const VAD_OPTIONS: VadOptions = {
-  silenceMs: 2000,
-  fastSilenceMs: 800,
+  silenceMs: 2200, // elders pause 1-2 s mid-sentence (30 Nov): wait longer than that
+  fastSilenceMs: 1200, // only after a closing word (useSpeech CLOSING)
   calibMs: 200,
   minVoiceMs: 150,
   keepVoiceMs: 60,
   minLevel: 0.012,
   maxNoise: 0.025,
   ratio: 3,
-  noSpeechMs: 8000,
+  noSpeechMs: 7000, // then น้องหลาน nudges gently (CallScreen)
   maxMs: 60000,
 };
 

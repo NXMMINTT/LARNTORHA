@@ -16,7 +16,7 @@ from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from app.ai.agentcore import AgentRuntime
+from app.ai.agentcore import AgentRuntime, unclear_line
 from app.ai.analyzer import AnalysisContext
 from app.ai.bedrock_client import ConverseClient
 from app.domain.call_guide import guide_note
@@ -108,6 +108,12 @@ def _grandchild_prompt(
     note = None if urgent else guide_note(history)
     if note:
         p += f"\nตอนนี้: {note}"
+    if not urgent and unclear_line(list(history)):
+        p += f"\n{UNCLEAR_NOTE}"
+    p += (
+        "\nตอบ 1–2 ประโยค: รับสิ่งที่ผู้สูงอายุเพิ่งพูด 1 อย่าง แล้วถาม 1 คำถามเรื่องเดียว "
+        "ถ้าเล่าหลายเรื่องให้เลือกเรื่องเดียว"
+    )
     if n_turns >= MAX_TURNS:
         p += f"\nสายนี้ยาวพอแล้ว ให้ลาสุภาพตอนนี้ แล้วต่อท้ายด้วย {END_MARK}"
     return p
@@ -163,6 +169,11 @@ _PREFIX = re.compile(r"^\s*(น้องหลาน|หลาน|AI|ผู้�
 
 URGENT_1669 = "อาการแบบนี้ แนะนำให้โทร 1669 ทันทีนะครับ"
 AI_INTRO = "สวัสดีครับ ผมน้องหลาน ผู้ช่วย AI ที่ลูกหลานสมัครไว้ครับ"
+# Same words as the agent's note (call_api.py): the last line was probably misheard.
+UNCLEAR_NOTE = (
+    "[ระบบ] ระบบถอดเสียงประโยคล่าสุดไม่มั่นใจ อาจได้ยินผิด ห้ามตอบเหมือนเข้าใจแล้ว ห้ามลา "
+    "ให้ถามทวนสั้น ๆ จากคำที่พอจับได้ เช่น 'ยายหมายถึง…ใช่ไหมครับ' หรือขอให้พูดอีกครั้ง"
+)
 # The page plays the fixed intro (cached audio, no wait) and asks for the rest of the opening
 # while it plays: the second piece must not greet or introduce itself again.
 INTRO_DONE = (
@@ -302,6 +313,8 @@ def agent_turn(
     text, end = _clean(reply.text)
     if not text:
         return None
+    if any(t.speaker == "ai" for t in history):
+        text = one_question(text, urgent)
     if urgent and "1669" not in text:
         # The rule wins over the model: always say 1669 after an urgent word.
         text = f"{text} {URGENT_1669}"
@@ -315,6 +328,21 @@ _SENTENCE_END = re.compile(r"(ครับ|ค่ะ|คะ|[?!.。\n])\s+")
 MIN_SENTENCE = 12  # shorter pieces wait for the next one (fewer TTS requests)
 
 
+MAX_PIECE = 70  # longer pieces are cut at a space: one 172-character sentence took 1.3 s of TTS
+
+
+def _cut_long(piece: str) -> list[str]:
+    """A long sentence as speakable pieces of at most ~MAX_PIECE characters, cut at spaces."""
+    out: list[str] = []
+    while len(piece) > MAX_PIECE:
+        cut = piece.rfind(" ", MIN_SENTENCE, MAX_PIECE)
+        if cut < 0:
+            break
+        out.append(piece[:cut].strip())
+        piece = piece[cut:].strip()
+    return [*out, piece] if piece else out
+
+
 def split_ready(buffer: str) -> tuple[list[str], str]:
     """Whole sentences ready to speak, and what is left in the buffer."""
     out: list[str] = []
@@ -322,15 +350,43 @@ def split_ready(buffer: str) -> tuple[list[str], str]:
     for m in _SENTENCE_END.finditer(buffer):
         piece = buffer[start : m.end()].strip()
         if len(piece) >= MIN_SENTENCE:
-            out.append(piece)
+            out.extend(_cut_long(piece))
             start = m.end()
-    return out, buffer[start:]
+    rest = buffer[start:]
+    if len(rest) > MAX_PIECE + 20:  # a long run without an ending: speak the first part now
+        cut = rest.rfind(" ", MIN_SENTENCE, MAX_PIECE)
+        if cut > 0:
+            out.append(rest[:cut].strip())
+            rest = rest[cut:].lstrip()
+    return out, rest
+
+
+_ASKS = re.compile(
+    r"(ไหม|มั้ย|หรือยัง|หรือเปล่า|รึเปล่า|บ้าง|อะไร|ยังไง|เมื่อไร|ที่ไหน)\s*(ครับ|คะ)?\s*[?]?\s*$|\?\s*$"
+)
+
+
+def is_question(sentence: str) -> bool:
+    return bool(_ASKS.search(sentence.strip()))
 
 
 def sentences(text: str) -> list[str]:
     """A whole line split the same way (for non-streamed replies)."""
     ready, rest = split_ready(text + " ")
     return [*ready, rest.strip()] if rest.strip() else ready
+
+
+def one_question(text: str, urgent: str | None) -> str:
+    """Up to and including the first question (ask one thing at a time, feedback 30 Nov).
+    Not after an urgent word: the 1669 advice and the safety questions are never cut."""
+    if urgent:
+        return text
+    kept: list[str] = []
+    for piece in sentences(text):
+        kept.append(piece)
+        if is_question(piece):
+            break
+    return " ".join(kept) or text
 
 
 def _speakable(piece: str, first: bool) -> str:
@@ -362,6 +418,7 @@ def agent_turn_stream(
     said: list[str] = []
     buffer = ""
     end = False
+    asked = False  # one question per reply: what comes after it is not spoken
     try:
         for event in runtime.turn_stream(elder_id, profile, list(history)):
             if event.get("type") == "delta" and isinstance(event.get("text"), str):
@@ -372,6 +429,11 @@ def agent_turn_stream(
                     if text:
                         said.append(text)
                         yield {"type": "sentence", "text": text}
+                        asked = not urgent and is_question(text)
+                        if asked:
+                            break
+                if asked:
+                    break
             elif event.get("type") == "done":
                 end = bool(event.get("end")) or END_MARK in str(event.get("text", ""))
     except Exception as e:  # runtime failure: fall back only if nothing was said yet
@@ -379,6 +441,8 @@ def agent_turn_stream(
         if not said:
             yield from _whole(fallback())
             return
+    if asked:
+        buffer = ""  # the rest of the reply after the question is dropped
     end = end or END_MARK in buffer
     last = _speakable(buffer, not said)
     if last:
@@ -433,6 +497,8 @@ def next_turn(
     text, end = _clean(raw)
     if not text:
         return _script_ai(ctx, history, urgent) if role == "ai" else _script_elder(history, brief)
+    if role == "ai" and any(t.speaker == "ai" for t in history):
+        text = one_question(text, urgent)
     if role == "ai" and urgent and "1669" not in text:
         # The rule wins over the model: always say 1669 after an urgent word.
         text = f"{text} {URGENT_1669}"

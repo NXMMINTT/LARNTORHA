@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 Plan = Literal["light", "standard", "premium"]
 CallOutcome = Literal["answered", "no_answer", "unclear"]
@@ -71,10 +71,21 @@ class Guardian(BaseModel):
     created_at: datetime
 
 
+def compose_thai(text: str) -> str:
+    """SARA AM as one character. Amazon Transcribe's Thai alphabet has no U+0E33, so it may
+    write "ทำ" as NIKHAHIT + SARA AA (U+0E4D U+0E32), and danger phrases would not match."""
+    return text.replace("\u0e4d\u0e32", "\u0e33")
+
+
 class TranscriptTurn(BaseModel):
     speaker: Literal["ai", "elder", "other"]
     text: str = Field(max_length=1000)
     asr_confidence: float | None = Field(default=None, ge=0, le=1)
+
+    @field_validator("text")
+    @classmethod
+    def _compose(cls, v: str) -> str:
+        return compose_thai(v)
 
 
 class CallAnalysis(BaseModel):

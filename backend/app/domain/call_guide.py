@@ -56,6 +56,25 @@ def asked(history: Iterable[Line]) -> dict[Topic, int]:
     return counts
 
 
+# The elder's next line after a medicine question that is about medicine at all (took it, not yet,
+# forgot, has none): an answer. Feedback 30 Nov: "ยายไม่มียาให้กินหรอก" and she asked again.
+_MED_ANSWER = re.compile(r"ยา(?!ย)|กินแล้ว|ทานแล้ว|ยังไม่ได้กิน|ลืม|ไม่มี")
+
+
+def medicine_answered(pairs: list[tuple[str, str]]) -> bool:
+    """True when the elder answered a medicine question (in any way) in this call."""
+    for i, (speaker, text) in enumerate(pairs):
+        if speaker != "ai":
+            continue
+        questions = [s for s in _sentences(text) if _QUESTION.search(s)]
+        if not any(_TOPICS["medicine"].search(q) for q in questions):
+            continue
+        nxt = pairs[i + 1] if i + 1 < len(pairs) else None
+        if nxt is not None and nxt[0] != "ai" and _MED_ANSWER.search(nxt[1]):
+            return True
+    return False
+
+
 def guide_note(history: Iterable[Line]) -> str | None:
     """A short Thai instruction for the next reply, or None when nothing needs saying."""
     lines = list(history)
@@ -63,7 +82,12 @@ def guide_note(history: Iterable[Line]) -> str | None:
     ai_turns = sum(1 for t in lines if t.speaker == "ai")
     notes: list[str] = []
     med = counts["medicine"]
-    if med == 1 and ai_turns < LATE_AI_TURNS:
+    if med and medicine_answered([(t.speaker, t.text) for t in lines]):
+        notes.append(
+            "ผู้สูงอายุตอบเรื่องยาแล้ว ห้ามพูดหรือถามเรื่องยาอีกในสายนี้ (รวมถึงการไปรับยา) "
+            "ให้บันทึก record_medication ตามคำตอบนั้น"
+        )
+    elif med == 1 and ai_turns < LATE_AI_TURNS:
         notes.append(
             "ถามเรื่องยาไปแล้ว ห้ามถามซ้ำตอนนี้ ให้คุยเรื่องที่ผู้สูงอายุเล่าต่อแบบเพื่อน "
             "ถ้ายังไม่ได้คำตอบ ถามซ้ำได้อีกครั้งเดียวแบบนุ่ม ๆ ตอนใกล้ลา"

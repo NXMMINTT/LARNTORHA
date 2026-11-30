@@ -184,7 +184,7 @@ describe("Transcribe speech lifecycle", () => {
     socket.transcript("a", "สวัสดี", false);
     socket.transcript("b", "ค่ะ", true);
     expect(harness.states[1]).toBe("สวัสดี ค่ะ");
-    worklet.audio(0, 1980);
+    worklet.audio(0, 2180);
     expect(track.stop).not.toHaveBeenCalled();
     worklet.audio(0, 20);
     expect(track.stop).toHaveBeenCalledOnce();
@@ -199,14 +199,26 @@ describe("Transcribe speech lifecycle", () => {
     expect(harness.states.slice(0, 2)).toEqual([false, ""]);
   });
 
-  it("stops after 800 ms of silence when the result is final", async () => {
+  it("stops after 1.2 s of silence when the result is final and ends with a closing word", async () => {
     const { worklet, socket } = await listen();
     worklet.audio(0, 200);
     worklet.audio(0.1, 200);
-    socket.transcript("a", "สวัสดี", false);
-    worklet.audio(0, 780);
+    socket.transcript("a", "วันนี้สบายดีจ้ะ", false);
+    worklet.audio(0, 1180);
     expect(track.stop).not.toHaveBeenCalled();
     worklet.audio(0, 20);
+    expect(track.stop).toHaveBeenCalledOnce();
+  });
+
+  it("waits through a mid-sentence pause when the result is final but not closed", async () => {
+    // 30 Nov on a real phone: elders pause 1-2 s and the sentence was cut in half.
+    const { worklet, socket } = await listen();
+    worklet.audio(0, 200);
+    worklet.audio(0.1, 200);
+    socket.transcript("a", "เมื่อเช้ายายไป", false);
+    worklet.audio(0, 2000);
+    expect(track.stop).not.toHaveBeenCalled();
+    worklet.audio(0, 200);
     expect(track.stop).toHaveBeenCalledOnce();
   });
 

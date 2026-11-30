@@ -49,12 +49,18 @@ function parseClientMetrics(raw: FormDataEntryValue | null): ClientMetrics | nul
       if (/^[a-z_]{1,24}$/.test(k)) errors[k] = int(n, 999);
     }
   }
+  const voice: Record<string, number> = {};
+  for (const k of ["filler", "ack_topic", "nudge", "check"]) {
+    const n = (o.voice as Record<string, unknown> | undefined)?.[k];
+    if (typeof n === "number" && Number.isFinite(n)) voice[k] = Math.min(999, Math.max(0, Math.round(n)));
+  }
   return {
     duration_sec: int(o.duration_sec, 3600),
     stt_seconds: int(o.stt_seconds, 3600),
     first_ms: list(o.first_ms),
     full_ms: list(o.full_ms),
     errors,
+    voice,
     ...(typeof o.answer_ms === "number" ? { answer_ms: int(o.answer_ms, 120_000) } : {}),
   };
 }
@@ -115,7 +121,16 @@ export async function runDemoAction(_prev: DemoState, fd: FormData): Promise<Dem
           typeof t.text === "string" &&
           t.text.trim() !== "",
       )
-      .map((t) => ({ speaker: t.speaker, text: t.text.trim().slice(0, MAX_TEXT) }))
+      .map((t) => {
+        // Transcribe's confidence (0-1): a poorly heard call is marked "ฟังไม่ชัด" for a person to check.
+        const c = (t as { asr_confidence?: unknown }).asr_confidence;
+        const ok = typeof c === "number" && c >= 0 && c <= 1;
+        return {
+          speaker: t.speaker,
+          text: t.text.trim().slice(0, MAX_TEXT),
+          ...(ok ? { asr_confidence: c } : {}),
+        };
+      })
       .slice(0, MAX_TURNS);
     if (!transcript.some((t) => t.speaker === "elder")) {
       return { kind: "error", message: "ยังไม่มีคำพูดของผู้สูงอายุในสายนี้" };

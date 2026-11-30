@@ -47,6 +47,8 @@ class Settings(BaseSettings):
     agentcore_runtime_arn: str = ""
     # AgentCore Memory (ElderMemory) for per-elder memory, §00.10. Empty = no long-term memory.
     elder_memory_id: str = ""
+    # Amazon Transcribe custom vocabulary for th-TH (scripts/transcribe_vocab.py). Empty = none.
+    transcribe_vocabulary: str = ""
     # Ready-made voices families may pick (never a cloned real voice), JSON
     # {"key": {"label": "…", "voice_id": "…"}}. ELEVENLABS_VOICE_ID is always the "default".
     tts_voice_presets: str = ""

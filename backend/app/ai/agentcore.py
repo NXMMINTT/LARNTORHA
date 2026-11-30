@@ -14,6 +14,7 @@ forces 1669.
 import hashlib
 import json
 import logging
+import re
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -31,6 +32,7 @@ log = logging.getLogger("larntorha.agentcore")
 
 TWO_Q_EVERY_DAYS = 7
 MAX_HISTORY = 60
+MAX_OLD_STORIES = 2  # §00.2: old stories brought up per call
 
 
 class InvokeClient(Protocol):
@@ -66,13 +68,17 @@ def last_story(
 ) -> str | None:
     """What น้องหลาน may pick up from earlier calls: ≤ 2 remembered stories (AgentCore Memory,
     already filtered) and the topics of recent calls. ≤ 300 characters (the agent's limit)."""
+    # §00.2: at most 2 old stories per call. The agent only gets 2 in total, remembered
+    # stories first, then recent topics to fill (so it cannot bring up a third).
+    stories = memories[:MAX_OLD_STORIES]
+    fill = [t for t in topics if all(t not in s for s in stories)][: MAX_OLD_STORIES - len(stories)]
     parts = []
-    if memories:
-        parts.append("เรื่องที่จำได้ (ใช้ได้ไม่เกิน 2 เรื่อง เมื่อเข้ากับบทสนทนา): " + "; ".join(memories))
+    if stories:
+        parts.append("เรื่องที่จำได้ (ใช้ได้ไม่เกิน 2 เรื่อง เมื่อเข้ากับบทสนทนา): " + "; ".join(stories))
     if avoid:
         parts.append("เรื่องที่ผู้สูงอายุไม่อยากคุย ห้ามพูดถึง: " + "; ".join(avoid))
-    if topics:
-        parts.append("เรื่องที่เคยคุย: " + ", ".join(topics))
+    if fill:
+        parts.append("เรื่องที่เคยคุย: " + ", ".join(fill))
     return " · ".join(parts)[:300] or None
 
 
@@ -102,6 +108,21 @@ def build_profile(
         "family_note": profile_note(s),
         "voice": "male",
     }
+
+
+# Garbled speech-to-text: the same 1-3 characters three times or more ("ดกดกดก", 30 Nov).
+_GARBLED = re.compile(r"(.{1,3})\1{2,}")
+UNCLEAR_CONFIDENCE = 0.55
+
+
+def unclear_line(history: list[TranscriptTurn]) -> bool:
+    """The elder's last line looks misheard: low Transcribe confidence or a garbled run.
+    น้องหลาน then asks back briefly instead of guessing (feedback 30 Nov)."""
+    last = history[-1] if history else None
+    if last is None or last.speaker != "elder":
+        return False
+    low = last.asr_confidence is not None and last.asr_confidence < UNCLEAR_CONFIDENCE
+    return low or bool(_GARBLED.search(re.sub(r"\s+", "", last.text)))
 
 
 def lines_as_they_come(body: Any) -> Iterator[bytes]:
@@ -155,7 +176,12 @@ class AgentRuntime:
             for t in history[-MAX_HISTORY:]
             if t.speaker in ("ai", "elder") and t.text.strip()
         ]
-        payload = {"action": "live_turn", "profile": profile, "history": chat}
+        payload = {
+            "action": "live_turn",
+            "profile": profile,
+            "history": chat,
+            "unclear": unclear_line(history),
+        }
         started = time.perf_counter()
         res = self.client.invoke_agent_runtime(
             agentRuntimeArn=self.runtime_arn,
@@ -200,7 +226,13 @@ class AgentRuntime:
             for t in history[-MAX_HISTORY:]
             if t.speaker in ("ai", "elder") and t.text.strip()
         ]
-        payload = {"action": "live_turn", "stream": True, "profile": profile, "history": chat}
+        payload = {
+            "action": "live_turn",
+            "stream": True,
+            "profile": profile,
+            "history": chat,
+            "unclear": unclear_line(history),
+        }
         started = time.perf_counter()
         res = self.client.invoke_agent_runtime(
             agentRuntimeArn=self.runtime_arn,

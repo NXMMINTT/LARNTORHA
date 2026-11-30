@@ -35,7 +35,12 @@ export async function POST(request: NextRequest) {
           (t as { speaker?: unknown }).speaker === "elder") &&
         typeof (t as { text?: unknown }).text === "string",
     )
-    .map((t) => ({ speaker: t.speaker, text: t.text.slice(0, MAX_TEXT) }))
+    .map((t) => {
+      // Transcribe's confidence (0-1) lets the backend ask back instead of guessing.
+      const c = (t as { asr_confidence?: unknown }).asr_confidence;
+      const ok = typeof c === "number" && c >= 0 && c <= 1;
+      return { speaker: t.speaker, text: t.text.slice(0, MAX_TEXT), ...(ok ? { asr_confidence: c } : {}) };
+    })
     .slice(-MAX_HISTORY);
   try {
     const stream = await streamLiveTurn({ elder_id: elderId, history, call_id: callId });

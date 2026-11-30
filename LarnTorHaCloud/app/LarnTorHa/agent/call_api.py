@@ -107,6 +107,9 @@ def call_over() -> bool:
 
 PROFILE_TOOL_ID = "website-profile-0"
 MAX_HISTORY = 60
+# The website saw low Transcribe confidence or a garbled run in the elder's last line (feedback 30 Nov).
+UNCLEAR_NOTE = ("ระบบถอดเสียงประโยคล่าสุดไม่มั่นใจ อาจได้ยินผิด ห้ามตอบเหมือนเข้าใจแล้ว ห้ามลา "
+                "ให้ถามทวนสั้น ๆ จากคำที่พอจับได้ เช่น 'ยายหมายถึง…ใช่ไหมครับ' หรือขอให้พูดอีกครั้ง")
 INTRO_DONE = ("น้องหลานทักทายและบอกแล้วว่าเป็นผู้ช่วย AI ห้ามทักทายหรือแนะนำตัวซ้ำ พูดต่ออีก 1 ประโยคสั้น ๆ: "
               "เรียกชื่อแล้วเปิดเรื่องคุย ถ้ามีเรื่องที่จำได้ให้ถามต่อจากเรื่องนั้น")
 
@@ -140,7 +143,7 @@ def _profile(raw: object) -> dict | None:
     }
 
 
-def _replay(history: list) -> tuple[list[dict], str]:
+def _replay(history: list, unclear: bool = False) -> tuple[list[dict], str]:
     """Website history [{speaker, text}] -> (Converse messages before the new prompt, the new prompt).
     The profile read is replayed as a tool call so the model does not read it again every turn."""
     turns = [(t["speaker"], str(t["text"]).strip()[:MAX_TEXT]) for t in history[-MAX_HISTORY:]
@@ -152,6 +155,8 @@ def _replay(history: list) -> tuple[list[dict], str]:
         return [], CALL_STARTS + ("\n" + prepare_turn(" ".join(said)) if said else "")
     if said:
         prompt = prepare_turn(" ".join(said))
+        if unclear and not tools.CALL["urgent"]:
+            prompt += f"\n{tools.SYSTEM_TAG} {UNCLEAR_NOTE}"
     elif all(speaker == "ai" for speaker, _ in turns):
         # The website already played the fixed intro (greeting + "I am an AI", cached audio) and asks for the
         # rest of the opening while it plays.
@@ -203,7 +208,7 @@ def live_turn(payload: dict, agent_factory=build_agent) -> dict:
         return _error("Send a profile with a nickname.")
     tools.ECHO = False
     tools.start_call_with_profile(elder)
-    messages, prompt = _replay(history)
+    messages, prompt = _replay(history, payload.get("unclear") is True)
     agent = agent_factory(elder["voice"], quiet=True, messages=messages)
     result = agent(prompt)
     reply = str(result).strip()
@@ -227,7 +232,7 @@ async def live_turn_stream(payload: dict, agent_factory=build_agent):
         return
     tools.ECHO = False
     tools.start_call_with_profile(elder)
-    messages, prompt = _replay(history)
+    messages, prompt = _replay(history, payload.get("unclear") is True)
     agent = agent_factory(elder["voice"], quiet=True, messages=messages)
     parts: list[str] = []
     first_ms = None

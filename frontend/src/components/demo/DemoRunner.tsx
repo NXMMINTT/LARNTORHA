@@ -30,8 +30,9 @@ import { liveTurnAction, runDemoAction, type DemoState } from "@/app/demo/action
 import { RiskBadge, STATUS_META } from "@/components/Badge";
 import { Face, Mascot, type Pose } from "@/components/Brand";
 import {
+  ackFor,
   DEFAULT_INTRO,
-  FILLERS,
+  FILLER_MOODS,
   newCallId,
   OPENING_FALLBACK,
   pickFiller,
@@ -551,9 +552,14 @@ export function DemoRunner({
     setTypingWho("ai");
     setVoiceState("thinking");
     let filler: Promise<boolean> | null = null;
+    // About what the elder just said when a topic is clear, else a filler of the right mood.
+    const lastElder = [...history].reverse().find((t) => t.speaker === "elder");
+    const ack = ackFor(lastElder?.text ?? "", lastFiller.current);
+    lastFiller.current = ack.text;
+    void voiceOut.prefetch(ack.text);
     const timer = window.setTimeout(() => {
       setVoiceState("speaking");
-      filler = voiceOut.say(nextFiller());
+      filler = voiceOut.say(ack.text);
     }, SLOW_MS);
     const res = await liveTurnAction(elderId, "ai", null, history);
     window.clearTimeout(timer);
@@ -593,7 +599,7 @@ export function DemoRunner({
     setVoiceState("ringing");
     stopRingRef.current = startRingtone();
     void voiceOut.prefetch(DEFAULT_INTRO);
-    for (const f of FILLERS) void voiceOut.prefetch(f);
+    for (const f of FILLER_MOODS.general) void voiceOut.prefetch(f);
     const intro = fetch("/call/warm", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

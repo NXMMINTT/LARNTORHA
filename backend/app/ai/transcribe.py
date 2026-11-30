@@ -8,11 +8,16 @@ from botocore.awsrequest import AWSRequest
 from botocore.credentials import ReadOnlyCredentials
 
 
-def presign_transcribe_url(credentials: ReadOnlyCredentials, region: str, now: datetime) -> str:
+def presign_transcribe_url(
+    credentials: ReadOnlyCredentials, region: str, now: datetime, vocabulary: str = ""
+) -> str:
+    params = {"language-code": "th-TH", "media-encoding": "pcm", "sample-rate": "16000"}
+    if vocabulary:  # custom vocabulary: words elders say often (scripts/transcribe_vocab.py)
+        params["vocabulary-name"] = vocabulary
     request = AWSRequest(
         method="GET",
         url=f"wss://transcribestreaming.{region}.amazonaws.com:8443/stream-transcription-websocket",
-        params={"language-code": "th-TH", "media-encoding": "pcm", "sample-rate": "16000"},
+        params=params,
     )
     signer = SigV4QueryAuth(credentials, "transcribe", region, expires=300)
     # Follow add_auth's signing steps with an injected clock, without global patches or logging

@@ -32,7 +32,16 @@ function cleanTurns(raw: unknown, max: number): Turn[] {
         typeof (t as Turn).text === "string" &&
         (t as Turn).text.trim() !== "",
     )
-    .map((t) => ({ speaker: t.speaker, text: t.text.trim().slice(0, MAX_TEXT) }))
+    .map((t) => {
+      // Transcribe's confidence (0-1): lets the backend ask back, and mark a poorly heard call.
+      const c = (t as { asr_confidence?: unknown }).asr_confidence;
+      const ok = typeof c === "number" && c >= 0 && c <= 1;
+      return {
+        speaker: t.speaker,
+        text: t.text.trim().slice(0, MAX_TEXT),
+        ...(ok ? { asr_confidence: c } : {}),
+      };
+    })
     .slice(-max);
 }
 
@@ -110,12 +119,18 @@ function metrics(raw: FormDataEntryValue | null): ClientMetrics | undefined {
   for (const [k, n] of Object.entries(v.errors ?? {})) {
     if (/^[a-z_]{1,32}$/.test(k)) errors[k] = clamp(n, 1000);
   }
+  const voice: Record<string, number> = {};
+  for (const k of ["filler", "ack_topic", "nudge", "check"]) {
+    const n = (v.voice as Record<string, unknown> | undefined)?.[k];
+    if (typeof n === "number" && Number.isFinite(n)) voice[k] = Math.min(999, Math.max(0, Math.round(n)));
+  }
   return {
     duration_sec: clamp(v.duration_sec, 3600),
     stt_seconds: clamp(v.stt_seconds, 3600),
     first_ms: nums(v.first_ms),
     full_ms: nums(v.full_ms),
     errors,
+    voice,
     ...(typeof v.answer_ms === "number" ? { answer_ms: clamp(v.answer_ms, 120000) } : {}),
   };
 }

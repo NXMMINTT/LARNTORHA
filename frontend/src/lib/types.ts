@@ -315,6 +315,9 @@ export interface TestReportRow {
   duration_sec: number;
   turns: number | null;
   answer_ms: number | null; // tap on "รับสาย" → first sound of น้องหลาน
+  fillers: number; // "อืม…" while thinking
+  topic_acks: number; // a line about what the elder just said ("อ๋อ ไปตลาดเหรอครับ")
+  nudges: number; // the elder went quiet: "ไม่รีบนะครับ…" / "ยังได้ยินผมอยู่ไหมครับ"
   first_ms_avg: number | null;
   first_ms_p90: number | null;
   full_ms_avg: number | null;
@@ -332,6 +335,9 @@ export interface TestReport {
     test_calls: number;
     elders: number;
     avg_duration_sec: number | null;
+    fillers: number;
+    topic_acks: number;
+    nudges: number;
     answer_ms_avg: number | null;
     answer_ms_p90: number | null;
     first_ms_avg: number | null;

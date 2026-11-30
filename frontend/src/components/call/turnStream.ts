@@ -8,7 +8,7 @@ export type StreamResult =
 
 export async function streamTurn(
   elderId: string,
-  history: { speaker: "ai" | "elder"; text: string }[],
+  history: { speaker: "ai" | "elder"; text: string; asr_confidence?: number }[],
   onSentence: (text: string) => void,
   signal?: AbortSignal,
   callId?: string,

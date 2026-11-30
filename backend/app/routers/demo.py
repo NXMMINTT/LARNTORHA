@@ -63,7 +63,10 @@ def stt_session(deps: DepsDep) -> dict[str, str | int] | JSONResponse:
         if credentials is None:
             return JSONResponse({"error": "stt_unavailable"}, status_code=503)
         url = presign_transcribe_url(
-            credentials.get_frozen_credentials(), deps.settings.aws_region, datetime.now(UTC)
+            credentials.get_frozen_credentials(),
+            deps.settings.aws_region,
+            datetime.now(UTC),
+            deps.settings.transcribe_vocabulary,
         )
     except BotoCoreError:
         return JSONResponse({"error": "stt_unavailable"}, status_code=503)
@@ -90,6 +93,11 @@ class ClientMetrics(BaseModel):
     # From the tap on "รับสาย" to the first sound of น้องหลาน (or the first line on screen
     # when there is no audio). Target: under 1 s.
     answer_ms: int | None = Field(default=None, ge=0, le=120_000)
+    # How น้องหลาน filled silences: filler, ack_topic (about what was said), nudge, check.
+    voice: dict[str, int] = Field(default_factory=dict, max_length=8)
+
+
+VOICE_KINDS = ("filler", "ack_topic", "nudge", "check")
 
 
 def summarize(c: ClientMetrics) -> dict[str, int]:
@@ -105,6 +113,9 @@ def summarize(c: ClientMetrics) -> dict[str, int]:
     for kind, n in c.errors.items():
         if kind.replace("_", "").isalnum() and len(kind) <= 24:
             out[f"err_{kind}"] = max(0, min(int(n), 999))
+    for kind, n in c.voice.items():
+        if kind in VOICE_KINDS:
+            out[f"v_{kind}"] = max(0, min(int(n), 999))
     return out
 
 
@@ -290,7 +301,11 @@ def warm_call(deps: Deps, elder: Elder, call_id: str) -> dict[str, str]:
     except Exception as e:  # memory down: the call goes on without it
         log.warning("warm_recall_failed error=%s", type(e).__name__)
     chosen = deps.repo.get_assistant_settings(elder.id)
-    return {"intro": intro_line(chosen.assistant_name if chosen else None)}
+    return {
+        "intro": intro_line(chosen.assistant_name if chosen else None),
+        # How the family wants the elder addressed, for the page's nudges ("ไม่รีบนะครับยาย…").
+        "address": (chosen.address_as if chosen and chosen.address_as else elder.name),
+    }
 
 
 class LiveStreamIn(BaseModel):

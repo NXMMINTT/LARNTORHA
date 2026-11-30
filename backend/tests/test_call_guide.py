@@ -76,3 +76,18 @@ def test_urgent_turn_drops_the_note() -> None:
 def test_grandma_is_not_medicine() -> None:
     assert asked([t("ai", "ยายไปวัดบ่อยไหมครับ"), t("ai", "ทางยาวไหมครับ")])["medicine"] == 0
     assert asked([t("ai", "เช้านี้ทานยาหรือยังครับ")])["medicine"] == 1
+
+
+def test_an_answer_about_medicine_stops_the_second_question() -> None:
+    # 30 Nov on a real phone: "ยายไม่มียาให้กินหรอก" and she still asked again near the end.
+    lines = [HELLO, t("elder", "สบายดีจ้า"), MED_Q, t("elder", "ยายไม่มียาให้กินหรอก")]
+    lines += [t("ai", "เข้าใจแล้วครับ ดูละครอะไรอยู่ครับ"), t("elder", "ละครหลังข่าว")] * 3
+    note = guide_note(lines) or ""
+    assert "ตอบเรื่องยาแล้ว" in note and "ถามซ้ำได้" not in note
+
+
+def test_no_answer_still_allows_one_gentle_question() -> None:
+    lines = [HELLO, t("elder", "สบายดีจ้า"), MED_Q, t("elder", "วันนี้ไปตลาดมา")]
+    assert "ตอบเรื่องยาแล้ว" not in (guide_note(lines) or "")
+    # "ยาย" is not about medicine
+    assert "ตอบเรื่องยาแล้ว" not in (guide_note([MED_Q, t("elder", "ยายไปวัดมา")]) or "")

@@ -15,6 +15,7 @@ export const ERROR_LABELS: Record<string, string> = {
   barge_in: "พูดแทรก (อัตโนมัติ)",
   opening_filler: "เปิดสายช้า (พูดคำคั่น)",
   opening_fallback: "เปิดสายด้วยประโยคสำรอง",
+  silence: "ผู้สูงอายุเงียบ",
 };
 
 export const errorLabel = (k: string) => ERROR_LABELS[k] ?? k;
@@ -33,6 +34,9 @@ export function toCsv(rows: TestReportRow[]): string {
     "duration_sec",
     "turns",
     "answer_ms",
+    "fillers",
+    "topic_acks",
+    "nudges",
     "first_ms_avg",
     "first_ms_p90",
     "full_ms_avg",
@@ -58,6 +62,9 @@ export function toCsv(rows: TestReportRow[]): string {
       r.duration_sec,
       r.turns,
       r.answer_ms,
+      r.fillers,
+      r.topic_acks,
+      r.nudges,
       r.first_ms_avg,
       r.first_ms_p90,
       r.full_ms_avg,

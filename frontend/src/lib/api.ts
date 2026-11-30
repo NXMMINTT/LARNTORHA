@@ -239,6 +239,7 @@ export interface ClientMetrics {
   full_ms: number[];
   errors: Record<string, number>;
   answer_ms?: number; // tap on "รับสาย" → first sound of น้องหลาน
+  voice?: Record<string, number>; // filler, ack_topic, nudge, check
 }
 
 export const runDemoCall = (
@@ -263,7 +264,7 @@ export async function streamLiveTurn(
   body: {
     call_id?: string;
     elder_id?: string;
-    history: { speaker: "ai" | "elder"; text: string }[];
+    history: { speaker: "ai" | "elder"; text: string; asr_confidence?: number }[];
   },
   who: "osm" | "elder" = "osm",
 ): Promise<ReadableStream<Uint8Array>> {

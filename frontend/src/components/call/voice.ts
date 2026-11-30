@@ -4,13 +4,96 @@
 // so a TTS outage never stalls the call.
 import { useCallback, useEffect, useRef } from "react";
 
-export const SLOW_MS = 1500; // past this without a reply, น้องหลาน says a short filler (no silence)
-// Short and the same every day, so their audio is always in the TTS cache (fetched while ringing).
-export const FILLERS = ["อืม…", "ครับ เดี๋ยวผมนึกแป๊บนึงนะครับ", "อืม ขอผมคิดแป๊บหนึ่งนะครับ"] as const;
-/** A filler line, never the same one twice in a row. */
-export function pickFiller(last: string | null, random = Math.random): string {
-  const pool = FILLERS.filter((f) => f !== last);
-  return pool[Math.floor(random() * pool.length)] ?? FILLERS[0];
+export const SLOW_MS = 1500; // past this without a reply, น้องหลาน says one short line (no silence)
+
+// Fixed lines, so their audio is always in the TTS cache (fetched while the phone rings).
+// Short, soft and unhurried (feedback 30 Nov: sound like a grandchild, not a machine).
+export const FILLER_MOODS = {
+  general: ["อืม…", "ครับๆ", "อ๋อ ครับ", "อืม ครับ", "ครับ เดี๋ยวผมนึกแป๊บนึงนะครับ"],
+  good: ["ดีจังเลยครับ", "ดีใจด้วยนะครับ", "เยี่ยมเลยครับ"],
+  bad: ["โอ้ ครับ…", "แย่เลยนะครับ", "เป็นห่วงเลยครับ"],
+} as const;
+export type Mood = keyof typeof FILLER_MOODS;
+export const FILLERS: readonly string[] = Object.values(FILLER_MOODS).flat();
+
+// A short line about what the elder just said, picked by a keyword (no model call: instant,
+// always cached). Health and worry words never get a topic line, only the "bad" mood.
+const TOPIC_ACKS: [RegExp, string][] = [
+  [/ตลาด/, "อ๋อ ไปตลาดเหรอครับ"],
+  [/วัด/, "อ๋อ ไปวัดเหรอครับ"],
+  [/ทำบุญ|ใส่บาตร|ไหว้พระ/, "อ๋อ ทำบุญเหรอครับ"],
+  [/ผัก|สวน|ปลูก|รดน้ำ|ต้นไม้/, "อ๋อ เรื่องสวนเหรอครับ"],
+  [/ละคร|ทีวี|โทรทัศน์/, "อ๋อ ดูทีวีเหรอครับ"],
+  [/ทำกับข้าว|แกง|ทำต้ม|ผัด|ตำส้มตำ/, "อ๋อ ทำกับข้าวเหรอครับ"],
+  [/ฝน/, "อ๋อ ฝนตกเหรอครับ"],
+  [/แมว/, "อ๋อ น้องแมวเหรอครับ"],
+  [/หมา|สุนัข/, "อ๋อ น้องหมาเหรอครับ"],
+  [/ไก่/, "อ๋อ เรื่องไก่เหรอครับ"],
+  [/เพื่อนบ้าน/, "อ๋อ เพื่อนบ้านเหรอครับ"],
+  [/หาหมอ|โรงพยาบาล|อนามัย|รพ\.?สต/, "อ๋อ ไปหาหมอเหรอครับ"],
+];
+export const TOPIC_LINES: readonly string[] = TOPIC_ACKS.map(([, line]) => line);
+const BAD = /ปวด|เจ็บ|ไม่สบาย|ป่วย|เหนื่อย|นอนไม่หลับ|เวียน|ไข้|ล้ม|เหงา|เศร้า|ตาย|ร้องไห้|ทุกข์|กลุ้ม|เครียด/;
+const GOOD = /ดีใจ|สนุก|อร่อย|มีความสุข|ชอบ|สุดยอด|เยี่ยม|สบายดี|หัวเราะ/;
+
+export function moodOf(said: string): Mood {
+  if (BAD.test(said)) return "bad";
+  if (GOOD.test(said)) return "good";
+  return "general";
+}
+
+/** The topic line for what the elder said, or null (negated, worry words, or no topic). */
+export function topicAck(said: string): string | null {
+  if (BAD.test(said)) return null;
+  for (const [re, line] of TOPIC_ACKS) {
+    const m = re.exec(said);
+    // "ไม่ได้ไปตลาด": a topic said with "ไม่" just before it is not acknowledged as done.
+    if (m && !/ไม่.{0,6}$/.test(said.slice(0, m.index))) return line;
+  }
+  return null;
+}
+
+/** A filler line for this mood, never the same one twice in a row. */
+export function pickFiller(last: string | null, mood: Mood = "general", random = Math.random): string {
+  const pool = FILLER_MOODS[mood].filter((f) => f !== last);
+  return pool[Math.floor(random() * pool.length)] ?? FILLER_MOODS[mood][0];
+}
+
+/**
+ * What น้องหลาน says while thinking, once per turn: a line about what the elder just said when a
+ * topic is clear, else a filler of the right mood. Never the same line twice in a row.
+ */
+export function ackFor(
+  said: string,
+  last: string | null,
+  random = Math.random,
+): { text: string; kind: "ack_topic" | "filler" } {
+  const topic = topicAck(said);
+  if (topic && topic !== last) return { text: topic, kind: "ack_topic" };
+  return { text: pickFiller(last, moodOf(said), random), kind: "filler" };
+}
+
+// When the elder goes quiet (no speech at all after น้องหลาน asked): a soft nudge, then a check,
+// then the goodbye. {n} = how the family wants the elder addressed. No line twice in one call.
+export const NUDGES = [
+  "ไม่รีบนะครับ{n} ค่อย ๆ เล่าได้เลยครับ",
+  "แล้วยังไงต่อครับ{n}",
+  "ผมรอฟังอยู่นะครับ{n}",
+  "ค่อย ๆ นึกได้เลยครับ{n} ไม่ต้องรีบนะครับ",
+] as const;
+export const CHECKS = ["{n}ยังได้ยินผมอยู่ไหมครับ", "{n}ยังอยู่ในสายไหมครับ"] as const;
+
+export function withName(line: string, name: string): string {
+  return line.replace("{n}", name ? name : "").replace(/\s+/g, " ").trim();
+}
+
+/** The next unused line of the pool (cycles only when all were used). */
+export function nextUnused(pool: readonly string[], used: Set<string>, random = Math.random): string {
+  const left = pool.filter((l) => !used.has(l));
+  const from = left.length ? left : pool;
+  const line = from[Math.floor(random() * from.length)] ?? pool[0];
+  used.add(line);
+  return line;
 }
 // The first piece of every call (backend intro_line() with the default name): greeting + "I am
 // an AI". Its audio is in the TTS cache, so it plays the moment the call is answered.
