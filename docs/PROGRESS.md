@@ -17,6 +17,14 @@
 | 28 พ.ย. ค่ำ | `b13-5a194e6` | `larntorha:16` | รอบ 5/5 ของวัน: `ENV=production` (template เปลี่ยน), A8 หน้าผลทดสอบ + CSV, รีเซ็ตเฉพาะเดโม, การ์ดหน้าแรกไม่ใช้ GitHub · rollback = `ImageTag=b12-cd9cf02` + template ก่อนหน้า (`ENV: development`) |
 | 28 พ.ย. ค่ำ | `b12-cd9cf02` | `larntorha:15` | A6 รวม: error handling, แก้อ่าน stream, A1 เพื่อนคุย/ยา, A2 ตัวนับต้นทุน, A3 TTS cache (`TtsCacheBucket`), A5 log ราย request · agent บน AgentCore deploy ก่อน (caching + guide + usage) · rollback = `ImageTag=b11-307c27d` + `TtsCacheBucket` ว่าง |
 
+## สถานะเฟส (§00.3)
+- **เฟส 0: ✅ ปิดแล้ว (29 พ.ย.)** Secrets Manager, webhook บน ECS, รูปไม่ใช้ GitHub, CloudWatch alarm 4 ตัว, `ENV=production` · อีเมล alarm + budget alert: **ข้ามโดยมายมิ้นตัดสินใจ** (template `infra/deploy/alarms.yaml` รองรับไว้ ไม่ได้ deploy)
+
+## ยอดใช้จ่ายสะสม (ก่อนหักเครดิต, Cost Explorer) — รายงานทุกครั้งที่สรุปงาน
+| วันที่ดู | พ.ย. สะสม | หมายเหตุ |
+|---|---|---|
+| 29 พ.ย. ค่ำ | $48.26 | ก่อนเปิด keep-warm ช่วงแข่ง · คาดถึง 9 ธ.ค. เพิ่ม ~$115–195 (`docs/COST.md`) |
+
 ## งานรอบ M2–M3 รอบแรก (สั่งโดยมายมิ้น 28 พ.ย.)
 | ข้อ | งาน | สถานะ |
 |---|---|---|
@@ -329,7 +337,6 @@
 - `~/.aws/config` มี profile ชื่อภาษาไทยที่ encoding เพี้ยน ทำให้ boto3 อ่านไฟล์ไม่ได้ (ConfigParseError) · ตอนนี้ Kiro ใช้สำเนาที่มีแค่ `[default]` ผ่าน `AWS_CONFIG_FILE` ชั่วคราว ยังไม่ได้แก้ไฟล์จริง
 
 ## รอมายมิ้น
-- **Budget ตามเครดิตที่เหลือ:** ต้องการ (1) ยอดเครดิตที่เหลือ (USD) และ (2) อีเมลรับแจ้งเตือน → ใส่ใน stack `larntorha-alarms` (`BudgetUsd`, `AlarmEmail`, `BudgetStart`) template พร้อมแล้ว · ถ้าเครดิต < ~$195 ไม่พอถึง 9 ธ.ค. จะแจ้งก่อนแล้วลดเหลือผู้สูงอายุเดโม (`OnlyElders`)
 - **E1 ลองโทรจริง 2–3 สาย** ผ่าน `/call` หรือ `/family/call` แล้วดู "กดรับจนได้ยินเสียง" ที่ `/dashboard/test-report` (เป้า < 1 วิ)
 - **ลองสายน้องหลานใน LINE บนมือถือจริง (D4):** ล็อกอิน อสม. → หน้าผู้สูงอายุสมมติ (เช่น ยายสมศรี) → "สร้างรหัสเชื่อม LINE ของผู้สูงอายุ" → พิมพ์รหัส `LTE-…` ในแชต LINE OA จากมือถือที่จะรับสาย → กด "ให้น้องหลานโทรผ่าน LINE" → กด "รับสาย" ในข้อความ · บอกผมว่าไมค์ใน LINE ใช้ได้ไหม (iOS/Android) และคุยได้ต่อเนื่อง 5 นาทีไหม
 - **ห้าม push branch `deploy/aws` ขึ้น GitHub** — commit `9be0ed2` ใน branch นั้นมี AWS account ID (`main` ไม่มี) ดู `docs/SECURITY-REVIEW.md`
@@ -340,7 +347,6 @@
 - **เก็บบทสนทนาให้ อสม. อ่านย้อนหลังไหม** (`RETAIN_TRANSCRIPT_DAYS`, เช่น 7 วันช่วงทดสอบ) — §5A.6 ค่าเริ่มต้นไม่เก็บ ผมจึงยังไม่เปิด
 - **เสียง preset เพิ่ม:** เลือกเสียงผู้ชายภาษาไทยจาก ElevenLabs Voice Library 1–2 เสียง (เพิ่มเข้าบัญชี) แล้วส่ง voice id มา → ใส่ `TTS_VOICE_PRESETS` (ตอนนี้มีแค่ Fee)
 - **ล็อกอินเว็บจริงเพื่อวัด latency ผ่านหน้าเว็บ** (กฎ: ต้องถามก่อนล็อกอินเว็บจริง) — หรือมายมิ้นลองโทร `/call` เอง 2–3 สาย แล้วดูที่ `/dashboard/test-report` (หลัง deploy รอบถัดไป)
-- **อีเมลรับ alarm และยอดเครดิต (USD) สำหรับ AWS Budget** แจ้ง 50% / 80% → ใส่ใน stack `larntorha-alarms` (`AlarmEmail`, `BudgetUsd`)
 - **ราคา ElevenLabs ตามแพ็กเกจที่ใช้จริง** (ตอนนี้ใช้ $0.04/1,000 ตัวอักษรของ `eleven_v4_turbo`)
 - ตาราง DynamoDB `larntorha` (ว่าง สร้าง 21 พ.ย.) ไม่ได้ใช้ ตารางจริงคือของ stack `larntorha-app` — ลบได้ไหม
 - ข้อ 3: ผลลองเดโมเคส "เจ็บหน้าอก" บนเว็บจริงหลังเปิด Guardrail (ได้ 1669 ไหม การ์ดแดงเข้าไหม) — ยังไม่ได้รับผล

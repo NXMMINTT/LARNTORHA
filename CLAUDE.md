@@ -195,7 +195,7 @@
 
 | เฟส | มีแล้ว | ยังขาด |
 |---|---|---|
-| 0 | ECS Express Mode (Next.js + backend ใน task เดียว, HTTPS, canary + rollback) · Secrets Manager ครบ (รวม LINE, ElevenLabs) · webhook บน ECS · Guardrail v2 · รูปการ์ดเสิร์ฟจาก ECS (`/static/cards`) · alarm 4 ตัว (`larntorha-alarms`) · log ราย request ของ Next.js (EMF) · TTS cache S3 (`larntorha-tts-cache`, 30 วัน) | `ENV=production` (ต้องแก้ config ให้เปิดเดโมใน production ได้) · อีเมล alarm + budget 50/80% (รอยอดเครดิต) |
+| 0 | ECS Express Mode (Next.js + backend ใน task เดียว, HTTPS, canary + rollback) · Secrets Manager ครบ (รวม LINE, ElevenLabs) · webhook บน ECS · Guardrail v2 · รูปการ์ดเสิร์ฟจาก ECS (`/static/cards`) · alarm 4 ตัว (`larntorha-alarms`) · log ราย request ของ Next.js (EMF) · TTS cache S3 (`larntorha-tts-cache`, 30 วัน) · `ENV=production` (`larntorha:16`, 28 พ.ย.) · **✅ ปิดเฟส 0 (29 พ.ย.)** | อีเมล alarm + budget: **ข้ามโดยมายมิ้นตัดสินใจ (29 พ.ย.)** (template `alarms.yaml` รองรับไว้ ไม่ได้ deploy) |
 | 1 | หน้า `/call` + มาสคอต 3 สถานะ + ElevenLabs TTS ทีละประโยค (stream) + พูดแทรกด้วยปุ่ม · ประโยคแรก ~0.8 วิ ครบรอบ 1.4–2.0 วิ · error handling ครบ (M3) · prompt caching | ทดสอบ `/family/call` (deploy แล้ว `b16`) ในแอป LINE บนมือถือจริง: อสม. สร้างรหัส `LTE-` ให้ผู้สูงอายุเชื่อม LINE แล้วกดส่ง "น้องหลานโทรมา" · ทดสอบ 5 นาทีบนมือถือจริงใน LINE · โทรอัตโนมัติตามเวลา |
 | 2 | transcript → pipeline เดิม · การ์ด LINE ทุกสาย · red_flags ทุกประโยคระหว่างสาย + บังคับแนะนำ 1669 · เพื่อนคุย: ถามยา 1+1 ครั้ง (นับในโค้ด) | การ์ดแดงส่งระหว่างสาย · รอรับทราบ 5 นาที (EventBridge) · Knowledge Base |
 | 3 | ความจำข้ามวันแบบ short-term (00.10.1) · หน้า `/family` (ดูอย่างเดียว) | strategy ความจำ · ตั้งค่าน้องหลาน · ฝากเรื่อง · สังเกตสิ่งที่หายไป · เครื่องมือ อสม. ใหม่ |
