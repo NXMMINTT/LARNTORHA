@@ -119,14 +119,29 @@ test("call: answered after ringing → the AI intro starts within 1 s (answer_ms
   expect(ms).toBeLessThan(1000);
 });
 
-test("call: silence three times → polite goodbye and hang up, not stuck", async ({ page }) => {
+test("call: elder stays quiet → gentle nudge, then 'still there?', then a warm goodbye", async ({
+  page,
+}) => {
   test.setTimeout(150_000);
+  // Chromium's fake mic plays a beep (that counts as speech): give the page a truly silent mic.
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const ctx = new AudioContext();
+      return ctx.createMediaStreamDestination().stream;
+    };
+  });
   await login(page);
   await page.goto("/call");
   await page.getByRole("button", { name: "ให้น้องหลานโทรมา (ทดสอบ)" }).click();
   await page.getByRole("button", { name: "รับสาย" }).click();
-  await expect(page.getByText("ผมยังไม่ได้ยินเลยครับ")).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByText("ขอวางสายก่อนนะครับ")).toBeVisible({ timeout: 120_000 });
+  // Nobody speaks: a soft nudge first (not "I didn't hear you").
+  await expect(page.getByText(/ไม่รีบนะครับ|แล้วยังไงต่อครับ|ผมรอฟังอยู่นะครับ|ค่อย ๆ นึกได้เลยครับ/)).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(page.getByText(/ยังได้ยินผมอยู่ไหมครับ|ยังอยู่ในสายไหมครับ/)).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(page.getByText("ขอวางสายก่อนนะครับ")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole("button", { name: "โทรใหม่" })).toBeVisible({ timeout: 20_000 });
 });
 
