@@ -68,6 +68,7 @@
   | TTS ประโยคใหม่ (CloudWatch `/call/tts`) | p50 1.6 วิ · p90 2.9 วิ | ท่อนแรกและคำคั่นมาจาก cache |
 - **EventBridge ping ทุก 5 นาที 07:00–21:00:** stack `larntorha-agent-warm` (`infra/deploy/agent-warm.yaml`: Scheduler → Lambda อ่านแค่ PK/SK → ping session ของผู้สูงอายุ ≤ `MaxSessions`) · ทดสอบแล้ว 29/29 session (cold สูงสุด 3.8 วิ, รอบสองสูงสุด 0.46 วิ) ·
   **ค่าที่วัดจริงจาก CloudWatch: ~1.8 GB ต่อ session ที่ว่าง → ~$8–14/วัน ที่ 29 session เกินเกณฑ์ $5/วัน จึงปิด schedule แล้ว (`Enabled=DISABLED`, stack ยังอยู่ ไม่มีค่าใช้จ่าย) รอมายมิ้นตัดสินใจ** ดู `docs/COST.md`
+  - **29 พ.ย. ค่ำ มายมิ้นเปลี่ยนการตัดสินใจ:** เปิดตลอดช่วงแข่ง (เครดิตฟรี) → `Enabled=ENABLED`, ปิดเองที่ `EndDate` 9 ธ.ค. 23:59 (Scheduler `EndDate`), ข้ามผู้สูงอายุที่ไม่มี consent ข้อ 1 และบัญชีผู้ทดสอบที่ถอน consent (ระบบยังไม่มีสถานะ "ปิดการใช้งาน" ของผู้สูงอายุ จึงใช้ 2 ข้อนี้), พารามิเตอร์ `OnlyElders` สำหรับลดเหลือเดโม · ทดสอบเรียก Lambda: eligible 29, warmed 29 · เช็กกฎข้ามด้วยข้อมูลปลอม (ไม่มี consent, ถอน consent, OnlyElders) ผ่าน · IAM: Scan ได้เฉพาะ PK/SK/data แบบ projection (โค้ดอ่านแค่ consent, osm_id, withdrawn_at)
 - **เทส:** backend pytest ทั้งชุดผ่าน (+warm 4, ท่อนสอง stream, Converse fallback, elder warm, `answer_ms`) · frontend tsc/eslint/vitest 78 ผ่าน · Playwright `call.spec` + `family-call.spec` + `app.spec` 10/10 (backend ปลอมพอร์ต 8010)
 - **ยังไม่ได้ทำ:** การวิเคราะห์หลังวางสาย 9.1 วิ (ไม่ด่วน การ์ดแดงส่งระหว่างสายแล้ว) → จดใน "ไอเดีย"
 
@@ -328,7 +329,7 @@
 - `~/.aws/config` มี profile ชื่อภาษาไทยที่ encoding เพี้ยน ทำให้ boto3 อ่านไฟล์ไม่ได้ (ConfigParseError) · ตอนนี้ Kiro ใช้สำเนาที่มีแค่ `[default]` ผ่าน `AWS_CONFIG_FILE` ชั่วคราว ยังไม่ได้แก้ไฟล์จริง
 
 ## รอมายมิ้น
-- **E1 keep-warm (EventBridge):** วัดจริงแล้วเกิน $5/วัน (~$8–14/วัน ที่ 29 session) จึงปิดไว้ · ทางเลือก: (ก) ปิดถาวร ใช้แค่อุ่นเครื่องตอนเสียงเรียกเข้า (deploy แล้ว ไม่มีค่าใช้จ่ายเพิ่ม) · (ข) เปิดเฉพาะวันเดโม/วันทดสอบด้วย `MaxSessions=3` (~$0.8–1.5/วัน) · (ค) ping เฉพาะผู้สูงอายุที่ใกล้ถึงเวลาโทร (ต้องแก้ Lambda)
+- **Budget ตามเครดิตที่เหลือ:** ต้องการ (1) ยอดเครดิตที่เหลือ (USD) และ (2) อีเมลรับแจ้งเตือน → ใส่ใน stack `larntorha-alarms` (`BudgetUsd`, `AlarmEmail`, `BudgetStart`) template พร้อมแล้ว · ถ้าเครดิต < ~$195 ไม่พอถึง 9 ธ.ค. จะแจ้งก่อนแล้วลดเหลือผู้สูงอายุเดโม (`OnlyElders`)
 - **E1 ลองโทรจริง 2–3 สาย** ผ่าน `/call` หรือ `/family/call` แล้วดู "กดรับจนได้ยินเสียง" ที่ `/dashboard/test-report` (เป้า < 1 วิ)
 - **ลองสายน้องหลานใน LINE บนมือถือจริง (D4):** ล็อกอิน อสม. → หน้าผู้สูงอายุสมมติ (เช่น ยายสมศรี) → "สร้างรหัสเชื่อม LINE ของผู้สูงอายุ" → พิมพ์รหัส `LTE-…` ในแชต LINE OA จากมือถือที่จะรับสาย → กด "ให้น้องหลานโทรผ่าน LINE" → กด "รับสาย" ในข้อความ · บอกผมว่าไมค์ใน LINE ใช้ได้ไหม (iOS/Android) และคุยได้ต่อเนื่อง 5 นาทีไหม
 - **ห้าม push branch `deploy/aws` ขึ้น GitHub** — commit `9be0ed2` ใน branch นั้นมี AWS account ID (`main` ไม่มี) ดู `docs/SECURITY-REVIEW.md`

@@ -1,12 +1,14 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
   LarnTorHa alarms (CLAUDE.md 00.3 phase 0, 5A.5) on the app's EMF metrics in namespace LarnTorHa,
-  plus an optional monthly AWS Budget with alerts at 50% and 80%. AlarmEmail empty = alarms only
-  show in the console (no notification). BudgetUsd 0 = no budget.
+  plus an optional AWS Budget for the credit left (cost before credits, from BudgetStart) with email
+  alerts at 50%, 80% and 100% (actual) and 100% forecast. AlarmEmail empty = alarms only show in the
+  console (no notification). BudgetUsd 0 = no budget.
 
 Parameters:
   AlarmEmail: { Type: String, Default: "", Description: "Email for alarms and budget alerts (empty = none)" }
-  BudgetUsd: { Type: Number, Default: 0, Description: "Monthly budget in USD, e.g. the hackathon credit (0 = no budget)" }
+  BudgetUsd: { Type: Number, Default: 0, Description: "Credit left in USD when the budget starts (0 = no budget)" }
+  BudgetStart: { Type: String, Default: "2026-11-30", Description: "Day the credit-left amount was read (spend is counted from here)" }
 
 Conditions:
   HasEmail: !Not [!Equals [!Ref AlarmEmail, ""]]
@@ -90,15 +92,21 @@ Resources:
     Condition: HasBudget
     Properties:
       Budget:
-        BudgetName: larntorha-monthly
+        BudgetName: larntorha-credit
         BudgetType: COST
-        TimeUnit: MONTHLY
+        # One period from BudgetStart to the end of the programme, not a monthly reset.
+        TimeUnit: ANNUALLY
+        TimePeriod: { Start: !Ref BudgetStart, End: "2026-12-31" }
         BudgetLimit: { Amount: !Ref BudgetUsd, Unit: USD }
+        # Credits pay the bill, so cost after credits is ~0: measure what is being spent from them.
+        CostTypes: { IncludeCredit: false, IncludeRefund: false }
       NotificationsWithSubscribers: !If
         - HasBudgetEmail
         - - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 50, ThresholdType: PERCENTAGE }
             Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlarmEmail }]
           - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 80, ThresholdType: PERCENTAGE }
+            Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlarmEmail }]
+          - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 100, ThresholdType: PERCENTAGE }
             Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlarmEmail }]
           - Notification: { NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100, ThresholdType: PERCENTAGE }
             Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlarmEmail }]
