@@ -4,6 +4,7 @@ Same rules as the family LINE card (CLAUDE.md §0, §8): no 2Q/9Q, no risk reaso
 from the transcript, no อสม. summary and no mood. Only summary_family, status and medication.
 """
 
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 from app.domain.models import CallResult, Elder
@@ -51,7 +52,31 @@ def _summary(c: CallResult, elder: Elder) -> str | None:
     return a.summary_family
 
 
-def elder_view(repo: Repo, elder: Elder, days: int = 14) -> dict[str, Any]:
+HISTORY_DAYS = 7
+
+
+def _entry(c: CallResult, elder: Elder) -> dict[str, Any]:
+    level = _level(c)
+    a = c.analysis
+    return {
+        "date": bangkok_date(c.started_at),
+        "started_at": c.started_at.isoformat(),
+        "duration_sec": c.duration_sec,
+        "level": level,
+        "summary": _summary(c, elder),
+        # "วันนี้เล่าว่า…": already through the family filter, green calls only (§00.7)
+        "good_moment": a.good_moment if a is not None and level == "green" else None,
+        "med_taken": c.med_taken if c.outcome == "answered" else None,
+        "ai_summary": a is not None and a.ai_status == "ok",
+        "acknowledged": c.acknowledged_at is not None,
+    }
+
+
+def elder_view(repo: Repo, elder: Elder, now: datetime | None = None) -> dict[str, Any]:
+    """One linked elder for the family dashboard: status today, the last 7 days (one entry per
+    day, the most serious call of the day; days without a call are "none") and the day list.
+    Never medicine names (§00.2), 2Q/9Q, reasons, evidence, the อสม. summary or the transcript."""
+    now = now or datetime.now(UTC)
     calls = repo.list_calls(elder.id, 200)
     st = compute_status(calls[:14], repo.list_open_tasks(elder.id))
     by_day: dict[str, CallResult] = {}
@@ -59,22 +84,13 @@ def elder_view(repo: Repo, elder: Elder, days: int = 14) -> dict[str, Any]:
         k = bangkok_date(c.started_at)
         if k not in by_day or LEVEL_RANK[_level(c)] > LEVEL_RANK[_level(by_day[k])]:
             by_day[k] = c
-    entries = []
-    for date in sorted(by_day, reverse=True)[:days]:
-        c = by_day[date]
-        entries.append(
-            {
-                "date": date,
-                "started_at": c.started_at.isoformat(),
-                "duration_sec": c.duration_sec,
-                "level": _level(c),
-                "summary": _summary(c, elder),
-                "med_taken": c.med_taken if c.outcome == "answered" else None,
-                "ai_summary": c.analysis is not None and c.analysis.ai_status == "ok",
-                "acknowledged": c.acknowledged_at is not None,
-            }
-        )
+    today = bangkok_date(now)
+    week = [bangkok_date(now - timedelta(days=i)) for i in range(HISTORY_DAYS)]
+    history = [
+        _entry(by_day[d], elder) if d in by_day else {"date": d, "level": "none"} for d in week
+    ]
     osm = repo.get_osm(elder.osm_id)
+    times = sorted({t for m in elder.medications for t in m.times})
     return {
         "elder": {
             "id": elder.id,
@@ -82,13 +98,18 @@ def elder_view(repo: Repo, elder: Elder, days: int = 14) -> dict[str, Any]:
             "age": elder.age,
             "call_time": elder.call_time,
             "plan": elder.plan,
-            "medications": [m.model_dump() for m in elder.medications],
+            # Times only: the family page never shows medicine names (§00.2).
+            "med_times": times,
             "voice_confirmed": elder.consents.voice_confirmed_at is not None,
+            # The family's own elder: for the "โทรหายาย" button (tel: link).
+            "phone": elder.phone,
         },
         "osm": {"name": osm.name, "tambon": osm.tambon} if osm else None,
         # Card kind of the current status (same mapping as the LINE card); never the reasons.
         "status": CARD_FOR_STATUS[st.status] or "pending",
-        "days": entries,
+        "last_call_at": calls[0].started_at.isoformat() if calls else None,
+        "today": _entry(by_day[today], elder) if today in by_day else None,
+        "days": history,
     }
 
 

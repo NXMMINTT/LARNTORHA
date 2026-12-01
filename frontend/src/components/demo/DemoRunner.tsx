@@ -795,7 +795,7 @@ export function DemoRunner({
         <div
           role="radiogroup"
           aria-label="วิธีคุย"
-          className="inline-flex self-start rounded-full bg-console-low p-1 text-[13px]"
+          className="grid w-full grid-cols-1 gap-1 rounded-2xl bg-console-low p-1 text-[14px] sm:inline-flex sm:w-auto sm:self-start sm:rounded-full"
         >
           {(
             [
@@ -814,7 +814,7 @@ export function DemoRunner({
                 reset();
               }}
               disabled={pending}
-              className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-4 ${mode === value ? "bg-white font-bold text-brand-900 shadow-sm" : "text-ink-muted"}`}
+              className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-left ${mode === value ? "bg-white font-bold text-brand-900 shadow-sm" : "text-ink-muted"}`}
             >
               <I aria-hidden className="size-4" /> {label}
             </button>

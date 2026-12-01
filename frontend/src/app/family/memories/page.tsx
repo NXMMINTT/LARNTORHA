@@ -31,7 +31,7 @@ export default async function FamilyMemoriesPage() {
     <div className="theme-public flex flex-1 flex-col">
       <SiteHeader />
       <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 py-6">
-        <Link href="/family" className="text-[16px] font-semibold text-brand-600 underline">
+        <Link href="/family" className="inline-flex min-h-11 items-center text-[16px] font-semibold text-brand-600 underline">
           ← กลับไปหน้าข้อมูลผู้สูงอายุ
         </Link>
         <h1 className="m-0 text-2xl font-bold text-brand-900">น้องหลานจำอะไรได้บ้าง</h1>

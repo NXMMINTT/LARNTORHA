@@ -1,0 +1,296 @@
+[
+  {
+    "page": "home",
+    "size": "360",
+    "lang": "en",
+    "kind": "sticks-out",
+    "detail": "div \"ChoosefrequencyFamily-friendlyPrice per \" right=364"
+  },
+  {
+    "page": "home",
+    "size": "360",
+    "lang": "en",
+    "kind": "sticks-out",
+    "detail": "span \"\" right=420"
+  },
+  {
+    "page": "home",
+    "size": "360",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "ส"
+  },
+  {
+    "page": "login",
+    "size": "360",
+    "lang": "en",
+    "kind": "buttons-overlap",
+    "detail": "a \"Sign up\" × button \"ไทย\""
+  },
+  {
+    "page": "login",
+    "size": "360",
+    "lang": "en",
+    "kind": "buttons-overlap",
+    "detail": "input#password \"\" × button \"\""
+  },
+  {
+    "page": "register",
+    "size": "360",
+    "lang": "en",
+    "kind": "fonts",
+    "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "en",
+    "kind": "text-cut",
+    "detail": "span \"ตาสมชาย (เจ็บหน้าอก), ตาทองดี (2Q ผลบวก)\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "en",
+    "kind": "text-cut",
+    "detail": "a \"Grandma Somsri\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "en",
+    "kind": "text-cut",
+    "detail": "a \"Grandpa Somchai\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "en",
+    "kind": "text-cut",
+    "detail": "a \"Grandma Kham\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "en",
+    "kind": "text-cut",
+    "detail": "a \"Grandma Malee\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "en",
+    "kind": "text-cut",
+    "detail": "a \"Grandma Samlee\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "en",
+    "kind": "text-cut",
+    "detail": "a \"Grandma Bualoy\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "en",
+    "kind": "text-cut",
+    "detail": "a \"Grandpa Thongdee\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "en",
+    "kind": "text-cut",
+    "detail": "span \"today\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "en",
+    "kind": "small-tap-target",
+    "detail": "a \"Grandma Somsri\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "en",
+    "kind": "small-tap-target",
+    "detail": "a \"Grandpa Somchai\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "en",
+    "kind": "small-tap-target",
+    "detail": "a \"Grandma Kham\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "en",
+    "kind": "small-tap-target",
+    "detail": "a \"Grandma Malee\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "en",
+    "kind": "small-tap-target",
+    "detail": "a \"Grandma Samlee\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "ตาสมชาย (เจ็บหน้าอก), ตาทองดี (2Q ผลบวก), ยายบัวลอย (2Q ผลบวก)"
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "en",
+    "kind": "fonts",
+    "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "en",
+    "kind": "sticks-out",
+    "detail": "span \"\" right=407"
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "ยังไม่ได้กินยาความดันเช้า บอกว่าลืม"
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "ยังบ่ได้กินยาเลย ลืม"
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "ยังไม่ได้กินยาความดันเช้า บอกว่าลืม 2Q ผลบวก"
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "พูดคุยปกติ สื่อสารชัดเจน กินยาแล้ว"
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "ละครเมื่อคืนสนุกหลาย"
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "เดินออกกำลังกายได้ตามปกติ ไม่มีเวียนหัว กินยาแล้ว"
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "เย็นนี้จะเดินรอบหมู่บ้าน"
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "รับสาย พูดคุยปกติ เล่าเรื่องรดน้ำต้นไม้ กินยาเช้าแล้ว ไม่พบอาการผิดปกติ"
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "เช้านี้ไปรดน้ำต้นมะนาวมาแล้ว"
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "พูดคุยปกติ เล่าว่าหลานจะกลับมาช่วงปีใหม่ กินยาตามเวลา"
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "หลานบอกว่าปีใหม่จะกลับมา"
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "ไปวัดตอนเช้า รับประทานอาหารได้ กินยาแล้ว ไม่พบอาการผิดปกติ"
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "ไปวัดกับป้าแก้วมา"
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "ทำอาหารเองได้ นอนหลับดี กินยาครบ ไม่มีอาการผิดปกติ"
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "ทำแกงหน่อไม้กินเองเด้อ"
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "en",
+    "kind": "fonts",
+    "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
+  },
+  {
+    "page": "test-report",
+    "size": "360",
+    "lang": "en",
+    "kind": "fonts",
+    "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
+  },
+  {
+    "page": "demo",
+    "size": "360",
+    "lang": "en",
+    "kind": "fonts",
+    "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
+  },
+  {
+    "page": "family",
+    "size": "360",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "วันนี้คุยกันแล้ว คุณยายยังไม่ได้กินยาตอนเช้า"
+  }
+]

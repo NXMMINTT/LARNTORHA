@@ -1,0 +1,121 @@
+[
+  {
+    "page": "home",
+    "size": "360",
+    "lang": "th",
+    "kind": "sticks-out",
+    "detail": "span \"\" right=420"
+  },
+  {
+    "page": "login",
+    "size": "360",
+    "lang": "th",
+    "kind": "buttons-overlap",
+    "detail": "a \"สมัครบริการ\" × button \"EN\""
+  },
+  {
+    "page": "login",
+    "size": "360",
+    "lang": "th",
+    "kind": "buttons-overlap",
+    "detail": "input#password \"\" × button \"\""
+  },
+  {
+    "page": "register",
+    "size": "360",
+    "lang": "th",
+    "kind": "fonts",
+    "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "th",
+    "kind": "text-cut",
+    "detail": "span \"ตาสมชาย (เจ็บหน้าอก), ตาทองดี (2Q ผลบวก)\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "th",
+    "kind": "text-cut",
+    "detail": "span \"วันนี้\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "th",
+    "kind": "small-tap-target",
+    "detail": "a \"ยายสมศรี\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "th",
+    "kind": "small-tap-target",
+    "detail": "a \"ตาสมชาย\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "th",
+    "kind": "small-tap-target",
+    "detail": "a \"ยายคำ\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "th",
+    "kind": "small-tap-target",
+    "detail": "a \"ยายมาลี\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "th",
+    "kind": "small-tap-target",
+    "detail": "a \"ยายสำลี\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "th",
+    "kind": "fonts",
+    "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "th",
+    "kind": "sticks-out",
+    "detail": "span \"\" right=407"
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "th",
+    "kind": "buttons-overlap",
+    "detail": "button \"ส่ง\" × input \"\""
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "th",
+    "kind": "fonts",
+    "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
+  },
+  {
+    "page": "test-report",
+    "size": "360",
+    "lang": "th",
+    "kind": "fonts",
+    "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
+  },
+  {
+    "page": "demo",
+    "size": "360",
+    "lang": "th",
+    "kind": "fonts",
+    "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
+  }
+]

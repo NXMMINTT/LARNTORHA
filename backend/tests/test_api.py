@@ -639,9 +639,20 @@ def test_family_dashboard_is_family_safe(fam: dict[str, Any]) -> None:
     assert [e["elder"]["name"] for e in elders] == ["ยายสำลี"]
     dump = json.dumps(r.json(), ensure_ascii=False)
     assert not any(w in dump for w in BANNED)
-    for banned_key in ("evidence", "risk_reasons", "summary_osm", "mood", "phone", "reasons"):
+    for banned_key in ("evidence", "risk_reasons", "summary_osm", "mood", "reasons", "transcript"):
         assert f'"{banned_key}"' not in dump
-    assert elders[0]["status"] == "followup" and len(elders[0]["days"]) == 14
+    e = elders[0]
+    assert e["status"] == "followup" and len(e["days"]) == 7
+    # 7 calendar days, newest first; a day without a call is "none"
+    assert [d["date"] for d in e["days"]] == sorted((d["date"] for d in e["days"]), reverse=True)
+    # never medicine names (§00.2): only the times of the schedule
+    elder = fam["repo"].get_elder("eld_samlee")
+    assert "medications" not in e["elder"] and e["elder"]["med_times"]
+    assert not any(m.name in dump for m in elder.medications)
+    # the phone is the family's own elder only (the "โทรหายาย" button)
+    assert e["elder"]["phone"] == elder.phone
+    other = fam["repo"].get_elder("eld_somsri")
+    assert other.phone not in dump and other.name not in dump
 
 
 def test_family_dashboard_rejects_osm_session(fam: dict[str, Any]) -> None:

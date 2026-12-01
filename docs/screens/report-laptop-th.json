@@ -1,0 +1,51 @@
+[
+  {
+    "page": "login",
+    "size": "laptop",
+    "lang": "th",
+    "kind": "buttons-overlap",
+    "detail": "input#password \"\" × button \"\""
+  },
+  {
+    "page": "register",
+    "size": "laptop",
+    "lang": "th",
+    "kind": "fonts",
+    "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
+  },
+  {
+    "page": "dashboard",
+    "size": "laptop",
+    "lang": "th",
+    "kind": "fonts",
+    "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
+  },
+  {
+    "page": "elder-detail",
+    "size": "laptop",
+    "lang": "th",
+    "kind": "sticks-out",
+    "detail": "span \"\" right=1389"
+  },
+  {
+    "page": "elder-detail",
+    "size": "laptop",
+    "lang": "th",
+    "kind": "fonts",
+    "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
+  },
+  {
+    "page": "test-report",
+    "size": "laptop",
+    "lang": "th",
+    "kind": "fonts",
+    "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
+  },
+  {
+    "page": "demo",
+    "size": "laptop",
+    "lang": "th",
+    "kind": "fonts",
+    "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
+  }
+]

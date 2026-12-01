@@ -35,7 +35,7 @@ export function AskQuestion({
           <label htmlFor={`q-${elderId}`} className="text-[15px] text-ink-muted">
             ฝากได้วันละ 1 เรื่อง เช่น &ldquo;ช่วงนี้ไปวัดบ้างไหม&rdquo; · ไม่รับเรื่องยา เงิน บัญชี หรือรหัส OTP
           </label>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <input
               id={`q-${elderId}`}
               name="text"
@@ -46,7 +46,7 @@ export function AskQuestion({
               aria-invalid={state ? !state.ok : undefined}
               aria-describedby={state ? `q-msg-${elderId}` : undefined}
               placeholder={`อยากให้ถาม${elderName}ว่า…`}
-              className="min-h-12 flex-1 rounded-xl border border-line bg-white px-3 text-[17px]"
+              className="min-h-12 min-w-0 flex-1 basis-48 rounded-xl border border-line bg-white px-3 text-[17px]"
             />
             <button
               type="submit"

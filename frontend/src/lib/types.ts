@@ -269,9 +269,15 @@ export interface FamilyDay {
   duration_sec: number;
   level: FamilyLevel;
   summary: string | null;
+  good_moment: string | null; // "วันนี้เล่าว่า…" (green calls only)
   med_taken: boolean | null;
   ai_summary: boolean;
   acknowledged: boolean;
+}
+/** A day of the 7-day history without a call. */
+export interface FamilyNoCall {
+  date: string;
+  level: "none";
 }
 
 export interface FamilyElder {
@@ -281,12 +287,15 @@ export interface FamilyElder {
     age: number;
     call_time: string;
     plan: Plan;
-    medications: Medication[];
+    med_times: string[]; // times only: the family page never shows medicine names
     voice_confirmed: boolean;
+    phone: string; // the family's own elder, for "โทรหายาย"
   };
   osm: { name: string; tambon: string } | null;
   status: FamilyLevel | "pending";
-  days: FamilyDay[];
+  last_call_at: string | null;
+  today: FamilyDay | null;
+  days: (FamilyDay | FamilyNoCall)[]; // 7 calendar days, newest first
 }
 
 export interface FamilyDashboard {

@@ -471,7 +471,7 @@ export default function Home() {
       className={`theme-public ${anuphan.variable} flex flex-1 flex-col overflow-x-clip bg-white text-[17px] leading-relaxed text-ink`}
     >
       {/* floating pill nav */}
-      <header className="pointer-events-none sticky top-0 z-20 px-3 pt-3 md:px-6">
+      <header className="pointer-events-none sticky top-0 z-20 px-3 pt-3 max-md:pr-16 md:px-6">
         <div className="pointer-events-auto mx-auto flex max-w-[1120px] items-center justify-between gap-2 rounded-full border border-brand-100 bg-white/90 py-1.5 pl-3 pr-1.5 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.25)] backdrop-blur md:pl-4">
           <Link
             href="/"

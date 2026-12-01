@@ -29,7 +29,7 @@ export function HomeFooter() {
           <ul className="m-0 flex list-none flex-col gap-2 p-0 text-[15px]">
             {LINKS.map(([href, label]) => (
               <li key={href}>
-                <Link href={href} className="text-ink hover:text-brand-600">
+                <Link href={href} className="inline-flex min-h-11 items-center text-ink hover:text-brand-600">
                   {label}
                 </Link>
               </li>
@@ -44,12 +44,12 @@ export function HomeFooter() {
           </h2>
           <ul className="m-0 flex list-none flex-col gap-2 p-0 text-[15px]">
             <li>
-              <a href="tel:1669" className="text-ink hover:text-brand-600">
+              <a href="tel:1669" className="inline-flex min-h-11 items-center text-ink hover:text-brand-600">
                 เหตุฉุกเฉิน <b className="text-brand-600">1669</b>
               </a>
             </li>
             <li>
-              <a href="tel:1323" className="text-ink hover:text-brand-600">
+              <a href="tel:1323" className="inline-flex min-h-11 items-center text-ink hover:text-brand-600">
                 สุขภาพจิต <b className="text-brand-600">1323</b>
               </a>
             </li>
