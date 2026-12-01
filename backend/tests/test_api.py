@@ -282,6 +282,50 @@ def test_push_failure_does_not_crash(env: dict[str, Any]) -> None:
     assert notifications(env["repo"], "eld_somsri")[-1].ok is False
 
 
+def test_failed_cards_are_sent_again_on_retry(env: dict[str, Any]) -> None:
+    """Code review R1: the same call_id sent again after every push failed retries the cards."""
+    env["deps"].line = RecordingLine(fail=True)
+    link_guardian(env["repo"], "eld_somsri")
+    assert post_call(env["client"], call_id="call-retry").json()["notified"] == 0
+    assert env["repo"].get_call("eld_somsri", "call-retry").cards_pending
+    env["deps"].line = line = RecordingLine()
+    j = post_call(env["client"], call_id="call-retry").json()
+    assert j["duplicate"] and j["resent"] == 1 and [to for to, _ in line.pushes] == ["Ufamily"]
+    assert not env["repo"].get_call("eld_somsri", "call-retry").cards_pending
+    assert post_call(env["client"], call_id="call-retry").json().get("resent") is None
+    assert len(line.pushes) == 1  # sent once, not on every retry
+
+
+def test_call_without_record_consent_is_refused(env: dict[str, Any]) -> None:
+    """Code review S8: no conversation is analysed or kept without consent (1)."""
+    e = env["repo"].get_elder("eld_somsri")
+    e.consents.record_conversation = False
+    put_elder(env["repo"], e)
+    r = post_call(env["client"], call_id="call-noconsent1")
+    assert (r.status_code, r.json()["error"]) == (403, "no_consent")
+    assert env["analyzer"].calls == 0
+    assert (
+        post_call(env["client"], call_id="call-noconsent2", outcome="no_answer").status_code == 201
+    )
+
+
+def test_one_line_as_guardian_and_osm_gets_both_cards(env: dict[str, Any]) -> None:
+    """Code review R6: the retry key differs per role, so LINE does not drop the second card."""
+    keys: list[str] = []
+
+    class KeyLine(RecordingLine):
+        def push(self, to: str, messages: list[dict[str, Any]], key_seed: str) -> SendResult:
+            keys.append(key_seed)
+            return super().push(to, messages, key_seed)
+
+    env["deps"].line = line = KeyLine()
+    link_guardian(env["repo"], "eld_somsri", "Usame")
+    link_osm(env["repo"], "Usame")
+    post_call(env["client"], call_id="call-same", say="ลืมกินยาเมื่อเช้า")
+    assert [to for to, _ in line.pushes] == ["Usame", "Usame"]
+    assert len(set(keys)) == 2
+
+
 def test_no_answer_skips_analysis(env: dict[str, Any]) -> None:
     j = post_call(env["client"], outcome="no_answer").json()
     assert j["status"] == "unreachable"
@@ -385,6 +429,32 @@ def test_notify_osm_pushes_once(env: dict[str, Any]) -> None:
     assert [to for to, _ in env["line"].pushes] == ["Uosm"]
     hook(env["client"], postback("Ufamily", "ack"))
     assert repo.get_call("eld_somchai", "call_somchai_0").acknowledged_at is not None
+
+
+def test_notify_osm_failure_says_so_and_can_be_retried(env: dict[str, Any]) -> None:
+    """Code review R8: a failed push is not reported as sent, and the next tap tries again."""
+    repo = env["repo"]
+    link_guardian(repo, "eld_somchai")
+    link_osm(repo)
+    env["deps"].line = RecordingLine(fail=True)
+    hook(env["client"], postback("Ufamily", "notify_osm"))
+    assert "ไม่สำเร็จ" in env["deps"].line.sent[-1]["reply"]["messages"][0]["text"]
+    assert repo.get_call("eld_somchai", "call_somchai_0").osm_request_notified_at is None
+    env["deps"].line = line = RecordingLine()
+    hook(env["client"], postback("Ufamily", "notify_osm"))
+    assert [to for to, _ in line.pushes] == ["Uosm"]
+    assert repo.get_call("eld_somchai", "call_somchai_0").osm_request_notified_at is not None
+
+
+def test_menu_elder_info_shows_medicine_times_not_names(env: dict[str, Any]) -> None:
+    """Code review S5: §00.2, never a medicine name in LINE."""
+    link_guardian(env["repo"], "eld_somsri")
+    e = env["repo"].get_elder("eld_somsri")
+    assert e.medications
+    hook(env["client"], menu_tap("Ufamily", "elder"))
+    reply = last_reply(env)[0]["text"]
+    assert all(m.name not in reply for m in e.medications)
+    assert e.medications[0].times[0] in reply
 
 
 def menu_tap(user: str, key: str) -> dict[str, Any]:
@@ -727,6 +797,10 @@ def test_demo_is_rate_limited_per_user(env: dict[str, Any]) -> None:
     assert over.status_code == 429 and over.json()["error"] == "rate_limited"
     # another user (or the same IP without a key) still has its own budget
     assert c.get("/v1/demo/scenarios", headers={**H, "X-Client-Key": "bob-hash"}).status_code == 200
+    # Code review R9: the hang-up still goes through when the budget is used up
+    hist = [{"speaker": "ai", "text": "สวัสดีครับ"}, {"speaker": "elder", "text": "สบายดีจ้ะ"}]
+    body = {"elder_id": "eld_somsri", "call_id": "call_rate_0002", "transcript": hist}
+    assert c.post("/v1/demo/calls", headers=alice, json=body).status_code != 429
 
 
 def test_call_usage_adds_up_across_requests_and_lands_on_the_call(env: dict[str, Any]) -> None:

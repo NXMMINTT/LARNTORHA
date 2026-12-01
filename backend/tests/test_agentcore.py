@@ -207,6 +207,112 @@ def test_stream_still_says_1669_after_an_urgent_word(make: Any) -> None:
     assert events[-1]["turn"]["urgent"] and "1669" in events[-1]["turn"]["text"]
 
 
+SELF_HARM = [{"speaker": "ai", "text": "สวัสดีครับ"}, {"speaker": "elder", "text": "ใค่ตายแล้วเจ้า"}]
+
+
+def test_self_harm_forces_1323_in_every_path(make: Any) -> None:
+    """Code review E2/T1: 1669 and 1323 after self-harm talk, whatever the model says."""
+    from app.ai.live_call import URGENT_1323, URGENT_1669
+
+    client, repo = make(FakeRuntime({"text": "ผมอยู่ตรงนี้ครับ", "end": False}))
+    out = turn(client, a_seed_elder(repo), SELF_HARM)
+    assert URGENT_1669 in out["text"] and URGENT_1323 in out["text"]
+
+    client, repo = make(FakeStreamRuntime(["ผมอยู่ตรงนี้นะครับ เล่าให้ผมฟังได้ไหมครับ"]))
+    events = stream(client, a_seed_elder(repo), SELF_HARM)
+    said = [e["text"] for e in events if e["type"] == "sentence"]
+    assert said[:2] == [URGENT_1669, URGENT_1323]  # first, before the model's words (E5)
+    assert URGENT_1323 in events[-1]["turn"]["text"]
+
+    client, repo = make(FakeRuntime(fail=True))  # AgentCore and Converse down: the script
+    out = turn(client, a_seed_elder(repo), SELF_HARM)
+    assert out["source"] == "script" and URGENT_1323 in out["text"] and not out["end"]
+
+
+def test_script_answers_every_urgent_line_and_never_hangs_up(make: Any) -> None:
+    """Code review E3: the second urgent line used to get a goodbye."""
+    client, repo = make(FakeRuntime(fail=True))
+    history = [
+        {"speaker": "ai", "text": "สวัสดีครับ"},
+        {"speaker": "elder", "text": "เจ็บหน้าอก"},
+        {"speaker": "ai", "text": "อาการแบบนี้ แนะนำให้โทร 1669 ทันทีนะครับ"},
+        {"speaker": "elder", "text": "หายใจไม่ออกเลย"},
+    ]
+    out = turn(client, a_seed_elder(repo), history)
+    assert "1669" in out["text"] and out["end"] is False
+
+
+def test_urgent_word_before_a_short_reply_still_forces_1669(make: Any) -> None:
+    """Code review E4/E16: the danger word in an earlier line (or split over two lines)."""
+    client, repo = make(FakeRuntime({"text": "ครับผม", "end": False}))
+    eid = a_seed_elder(repo)
+    ai = {"speaker": "ai", "text": "สวัสดีครับ"}
+    two = [ai, {"speaker": "elder", "text": "เจ็บเอิกหลาย"}, {"speaker": "elder", "text": "ครับ"}]
+    assert "1669" in turn(client, eid, two)["text"]
+    split = [ai, {"speaker": "elder", "text": "เจ็บ"}, {"speaker": "elder", "text": "หน้าอก"}]
+    assert "1669" in turn(client, eid, split)["text"]
+
+
+def test_stream_reads_to_done_after_the_question(make: Any) -> None:
+    """Code review R16: the stream is read to "done" after the question (urgent flag), and the
+    call does not hang up on a goodbye that was never spoken."""
+    rt = FakeStreamRuntime(["วันนี้กินข้าวแล้วหรือยังครับ ", "พรุ่งนี้ผมโทรมาใหม่นะครับ"], end=True)
+    client, repo = make(rt)
+    events = stream(client, a_seed_elder(repo), HELLO)
+    said = [e["text"] for e in events if e["type"] == "sentence"]
+    assert said == ["วันนี้กินข้าวแล้วหรือยังครับ"]
+    assert events[-1]["turn"]["end"] is False  # the goodbye was not said: no hang-up
+
+
+UNKNOWN_DANGER = [
+    {"speaker": "ai", "text": "สวัสดีครับ"},
+    {"speaker": "elder", "text": "รู้สึกแปลก ๆ ตัวเย็นไปหมดเลย"},
+]
+
+
+def live(client: TestClient, path: str, eid: str, history: list[dict[str, str]]) -> Any:
+    body = {"elder_id": eid, "role": "ai", "history": history, "call_id": "call_agentflag01"}
+    return client.post(path, headers=H, json=body)
+
+
+def test_agent_urgent_flag_sends_the_red_card(make: Any) -> None:
+    """Code review E9/T3: the agent raised 🔴 on words the rules do not know."""
+    reply = {"text": "แนะนำให้โทร 1669 ทันทีนะครับ", "end": False, "urgent": "ลุกไม่ขึ้น"}
+    client, repo = make(FakeRuntime(reply))
+    eid = a_seed_elder(repo)
+    assert live(client, "/v1/demo/live/turn", eid, UNKNOWN_DANGER).status_code == 200
+    a = repo.get_alert(eid, "demo_call_agentflag01")
+    assert a and a.reason == "น้องหลานพบสัญญาณเร่งด่วนระหว่างสาย"  # never the elder's words
+
+    rt = FakeStreamRuntime(["แนะนำให้โทร 1669 ทันทีนะครับ"])
+    client, repo = make(rt)
+    real = rt.invoke_agent_runtime
+
+    def with_flag(**kw: Any) -> dict[str, Any]:
+        res = real(**kw)
+        res["response"].events[-1]["urgent"] = "ลุกไม่ขึ้น"
+        return res
+
+    rt.invoke_agent_runtime = with_flag  # type: ignore[method-assign]
+    eid = a_seed_elder(repo)
+    assert live(client, "/v1/demo/live/turn/stream", eid, UNKNOWN_DANGER).status_code == 200
+    assert repo.get_alert(eid, "demo_call_agentflag01")
+
+
+def test_a_failing_alert_never_blocks_the_1669_reply(make: Any, monkeypatch: Any) -> None:
+    """Code review E8/T3: DynamoDB or LINE trouble in raise_alert must not break the turn."""
+    import app.routers.demo as demo
+
+    def broken(*a: Any, **k: Any) -> None:
+        raise RuntimeError("dynamodb down")
+
+    monkeypatch.setattr(demo, "raise_alert", broken)
+    client, repo = make(FakeRuntime({"text": "ผมอยู่ตรงนี้ครับ", "end": False}))
+    urgent = [{"speaker": "ai", "text": "สวัสดีครับ"}, {"speaker": "elder", "text": "เจ็บหน้าอก"}]
+    r = live(client, "/v1/demo/live/turn", a_seed_elder(repo), urgent)
+    assert r.status_code == 200 and "1669" in r.json()["text"]
+
+
 def test_stream_first_line_is_not_streamed_and_says_ai(make: Any) -> None:
     client, repo = make(FakeRuntime())  # the opening line uses the one-piece call
     events = stream(client, a_seed_elder(repo), [])

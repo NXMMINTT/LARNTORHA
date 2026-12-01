@@ -15,7 +15,7 @@ Parameters:
   GuardrailVersion: { Type: String, Default: "" }
   ModelId: { Type: String, Default: anthropic.claude-sonnet-5 }
   LineSecretArn: { Type: String, Default: "", Description: "Secrets Manager secret (JSON keys LINE_CHANNEL_ACCESS_TOKEN, LINE_CHANNEL_SECRET), created outside the template" }
-  LineToUserIds: { Type: String, Default: "", Description: "Demo: LINE userIds that get the family card when no guardian has linked LINE" }
+  LineToUserIds: { Type: String, Default: "", Description: "Demo only: the presenter's LINE userId, linked as the demo elder's guardian on /v1/demo/reset (no fallback for other elders since 1 Dec)" }
   LineLoginChannelId: { Type: String, Default: "", Description: "LINE Login channel that owns the LIFF app (/family), same provider as the OA" }
   LiffId: { Type: String, Default: "", Description: "LIFF ID of the family dashboard (/family)" }
   TtsProvider: { Type: String, Default: fake, AllowedValues: [fake, elevenlabs] }

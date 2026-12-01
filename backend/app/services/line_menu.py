@@ -113,7 +113,8 @@ def _history(deps: Deps, elder: Elder) -> str:
 
 def _elder_info(elder: Elder) -> str:
     meds = (
-        "\n".join(f"• {m.name} ({', '.join(m.times)} น.)" for m in elder.medications)
+        # Times only, never medicine names (§00.2, code review S5), the same as /family.
+        "\n".join(f"• {', '.join(m.times)} น." for m in elder.medications)
         if elder.medications
         else "• ไม่มีตารางยา"
     )

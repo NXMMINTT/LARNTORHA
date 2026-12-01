@@ -21,7 +21,7 @@ from app.ai.analyzer import AnalysisContext
 from app.ai.bedrock_client import ConverseClient
 from app.domain.call_guide import guide_note
 from app.domain.models import TranscriptTurn
-from app.domain.red_flags import check_transcript
+from app.domain.red_flags import urgent_since_ai
 from app.services import usage
 
 log = logging.getLogger("larntorha.live_call")
@@ -47,6 +47,7 @@ class LiveTurn:
     end: bool
     source: Literal["bedrock", "script"]
     urgent: str | None = None
+    agent_flagged: bool = False  # the agent itself raised 🔴 this turn (code review E9)
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -55,6 +56,7 @@ class LiveTurn:
             "end": self.end,
             "source": self.source,
             "urgent": self.urgent,
+            "agent_flagged": self.agent_flagged,
         }
 
 
@@ -168,6 +170,25 @@ _PREFIX = re.compile(r"^\s*(น้องหลาน|หลาน|AI|ผู้�
 
 
 URGENT_1669 = "อาการแบบนี้ แนะนำให้โทร 1669 ทันทีนะครับ"
+URGENT_1323 = "ถ้ารู้สึกไม่ไหว โทรคุยกับสายด่วนสุขภาพจิต 1323 ได้ตลอด 24 ชั่วโมงนะครับ"
+
+
+def urgent_lines(urgent: str | None, self_harm: bool) -> list[str]:
+    """The fixed safety lines after an urgent word: 1669 always, 1323 too for self-harm talk."""
+    if not urgent:
+        return []
+    return [URGENT_1669, URGENT_1323] if self_harm else [URGENT_1669]
+
+
+def with_urgent(text: str, urgent: str | None, self_harm: bool) -> str:
+    """The rule wins over the model (code review E2, E17, E18): the exact fixed lines are added
+    unless already there, after cutting the reply, so they are never cut off."""
+    missing = [line for line in urgent_lines(urgent, self_harm) if line not in text]
+    if not missing:
+        return text
+    return " ".join([text[:MAX_TEXT].strip(), *missing]).strip()
+
+
 AI_INTRO = "สวัสดีครับ ผมน้องหลาน ผู้ช่วย AI ที่ลูกหลานสมัครไว้ครับ"
 # Same words as the agent's note (call_api.py): the last line was probably misheard.
 UNCLEAR_NOTE = (
@@ -251,11 +272,15 @@ def _converse(
 
 
 def _script_ai(
-    ctx: AnalysisContext, history: Sequence[TranscriptTurn], urgent: str | None
+    ctx: AnalysisContext,
+    history: Sequence[TranscriptTurn],
+    urgent: str | None,
+    self_harm: bool = False,
 ) -> LiveTurn:
     said = [t.text for t in history if t.speaker == "ai"]
-    if urgent and not any("1669" in s for s in said):
-        text = "อาการแบบนี้ แนะนำให้โทร 1669 ทันทีนะครับ ผมจะแจ้งลูกหลานและ อสม. ให้ทราบครับ"
+    if urgent:
+        # Every urgent line gets 1669 (+1323), never a goodbye (code review E3).
+        text = " ".join([*urgent_lines(urgent, self_harm), "ตอนนี้มีใครอยู่ด้วยไหมครับ"])
         return LiveTurn("ai", text, False, "script", urgent)
     if not said:
         text = (
@@ -287,12 +312,10 @@ class LiveCallSettings:
 
 
 def _fresh_urgent(history: Sequence[TranscriptTurn]) -> tuple[str | None, bool]:
-    """(urgent word, self-harm) in the elder's last line, if the AI has not answered it yet."""
-    last_elder = next((t for t in reversed(history) if t.speaker == "elder"), None)
-    # Urgent instruction only for the reply right after the elder said it.
-    fresh = check_transcript([last_elder]) if last_elder and history[-1] is last_elder else None
-    urgent = fresh.urgent_term if fresh and fresh.risk == "red" else None
-    return urgent, bool(fresh and fresh.self_harm)
+    """(urgent word, self-harm) in what the elder said since the AI last spoke: the same check
+    as the red card (code review E4)."""
+    hit = urgent_since_ai(history)
+    return (hit[0], hit[1]) if hit else (None, False)
 
 
 def agent_turn(
@@ -304,7 +327,7 @@ def agent_turn(
     """น้องหลาน's reply from AgentCore Runtime, under the same safety rules as next_turn.
     None means the runtime failed: the caller falls back to next_turn (Converse here, then the
     script)."""
-    urgent, _ = _fresh_urgent(history)
+    urgent, self_harm = _fresh_urgent(history)
     try:
         reply = runtime.turn(elder_id, profile, list(history))
     except Exception as e:  # any runtime failure falls back to the in-process path
@@ -315,10 +338,10 @@ def agent_turn(
         return None
     if any(t.speaker == "ai" for t in history):
         text = one_question(text, urgent)
-    if urgent and "1669" not in text:
-        # The rule wins over the model: always say 1669 after an urgent word.
-        text = f"{text} {URGENT_1669}"
-    return LiveTurn("ai", ensure_ai_intro(text, history), end or reply.end, "bedrock", urgent)
+    text = with_urgent(text, urgent, self_harm)
+    return LiveTurn(
+        "ai", ensure_ai_intro(text, history), end or reply.end, "bedrock", urgent, reply.urgent
+    )
 
 
 # ------------------------------------------------------------------ streaming (the /call page)
@@ -410,53 +433,59 @@ def agent_turn_stream(
     any sentence, fallback() answers (Converse here, then the script); if it fails half way,
     the call keeps what was said.
     """
-    urgent, _ = _fresh_urgent(history)
+    urgent, self_harm = _fresh_urgent(history)
     if not any(t.speaker == "ai" for t in history):
         turn = agent_turn(runtime, elder_id, profile, history) or fallback()
         yield from _whole(turn)
         return
+    # After an urgent word the fixed 1669 (+1323) lines are spoken FIRST, before the model's
+    # words, so they are never late or cut by barge-in (code review E5).
+    safety = urgent_lines(urgent, self_harm)
+    for line in safety:
+        yield {"type": "sentence", "text": line}
     said: list[str] = []
     buffer = ""
     end = False
+    flagged = False
     asked = False  # one question per reply: what comes after it is not spoken
     try:
         for event in runtime.turn_stream(elder_id, profile, list(history)):
             if event.get("type") == "delta" and isinstance(event.get("text"), str):
+                if asked:
+                    continue  # keep reading to "done" (it carries end), but say nothing more
                 buffer += event["text"]
                 ready, buffer = split_ready(buffer)
                 for piece in ready:
                     text = _speakable(piece, not said)
-                    if text:
+                    if text and text not in safety:
                         said.append(text)
                         yield {"type": "sentence", "text": text}
                         asked = not urgent and is_question(text)
                         if asked:
                             break
                 if asked:
-                    break
+                    buffer = ""
             elif event.get("type") == "done":
                 end = bool(event.get("end")) or END_MARK in str(event.get("text", ""))
+                flagged = bool(event.get("urgent"))
     except Exception as e:  # runtime failure: fall back only if nothing was said yet
         log.warning("live_call_agentcore_stream_failed error=%s", type(e).__name__)
-        if not said:
+        if not said and not safety:
             yield from _whole(fallback())
             return
     if asked:
         buffer = ""  # the rest of the reply after the question is dropped
     end = end or END_MARK in buffer
     last = _speakable(buffer, not said)
-    if last:
+    if last and last not in safety:
         said.append(last)
         yield {"type": "sentence", "text": last}
-    if not said:
+    if not said and not safety:
         yield from _whole(fallback())
         return
-    text = " ".join(said)
-    if urgent and "1669" not in text:
-        # The rule wins over the model: always say 1669 after an urgent word.
-        yield {"type": "sentence", "text": URGENT_1669}
-        text = f"{text} {URGENT_1669}"
-    turn = LiveTurn("ai", text[:MAX_TEXT], end, "bedrock", urgent)
+    text = " ".join([*safety, " ".join(said)[:MAX_TEXT]]).strip()
+    # No hang-up after an urgent word, nor after a spoken question (its goodbye was not said).
+    turn = LiveTurn("ai", text, end and not urgent and not asked, "bedrock", urgent, flagged)
     yield {"type": "done", "turn": turn.as_dict()}
 
 
@@ -477,7 +506,11 @@ def next_turn(
     urgent, self_harm = _fresh_urgent(history)
 
     if client is None or s is None or not s.model_id:
-        return _script_ai(ctx, history, urgent) if role == "ai" else _script_elder(history, brief)
+        return (
+            _script_ai(ctx, history, urgent, self_harm)
+            if role == "ai"
+            else _script_elder(history, brief)
+        )
 
     try:
         if role == "ai":
@@ -492,16 +525,17 @@ def next_turn(
         log.warning("live_call_bedrock_failed role=%s error=%s", role, type(e).__name__)
         raw = None
 
-    if raw is None:
-        return _script_ai(ctx, history, urgent) if role == "ai" else _script_elder(history, brief)
-    text, end = _clean(raw)
+    text, end = _clean(raw) if raw is not None else ("", False)
     if not text:
-        return _script_ai(ctx, history, urgent) if role == "ai" else _script_elder(history, brief)
+        return (
+            _script_ai(ctx, history, urgent, self_harm)
+            if role == "ai"
+            else _script_elder(history, brief)
+        )
     if role == "ai" and any(t.speaker == "ai" for t in history):
         text = one_question(text, urgent)
-    if role == "ai" and urgent and "1669" not in text:
-        # The rule wins over the model: always say 1669 after an urgent word.
-        text = f"{text} {URGENT_1669}"
+    if role == "ai":
+        text = with_urgent(text, urgent, self_harm)
     if role == "ai":
         text = ensure_ai_intro(text, history)
     return LiveTurn(role, text, end and role == "ai", "bedrock", urgent)

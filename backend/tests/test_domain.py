@@ -135,6 +135,37 @@ def test_regional_negation_is_not_red() -> None:
     assert check_transcript(elder_says("ไม่ได้ปวดหัวจังหูแล้ว")).risk == "green"
 
 
+def test_negation_only_counts_at_clause_start() -> None:
+    """Code review E1: "นอนไม่ได้ เจ็บหน้าอก" is chest pain, not "no chest pain"."""
+    for text in (
+        "นอนไม่ได้ เจ็บหน้าอก",
+        "นอนไม่ได้เจ็บหน้าอก",
+        "กินข้าวบ่ได้ เจ็บเอิกหลาย",
+        "ข้าวก็กินไม่ได้ หายใจไม่ออก",
+        "กินข้าวไม่ได้ ปวดหัวมาก",
+        "แม่นบ่ เจ็บอกหลาย",
+    ):
+        assert check_transcript(elder_says(text)).risk == "red", text
+    r = check_transcript(elder_says("นอนไม่ได้ อยากตาย"))
+    assert r.risk == "red" and r.self_harm
+    for text in ("ยายไม่ได้ล้มนะ", "วันนี้ไม่เจ็บหน้าอกแล้ว", "ไม่ได้ล้มจ้ะ สบายดี"):
+        assert check_transcript(elder_says(text)).risk != "red", text
+
+
+def test_more_danger_phrases() -> None:
+    """Code review E10: phrases that used to slip through."""
+    for text in (
+        "หายใจไม่ได้",
+        "หายใจไม่ค่อยออก",
+        "แขนขาไม่มีแรง",
+        "เจ็บที่หน้าอก",
+        "พูดไม่ค่อยชัด",
+    ):
+        assert check_transcript(elder_says(text)).risk == "red", text
+    r = check_transcript(elder_says("บ่อยากอยู่ต่อแล้ว"))
+    assert r.risk == "red" and r.self_harm
+
+
 def test_rules_ignore_ai_turns() -> None:
     turns = [TranscriptTurn(speaker="ai", text="มีเจ็บหน้าอกไหมคะ"), *elder_says("สบายดีจ้า")]
     assert check_transcript(turns).risk == "green"

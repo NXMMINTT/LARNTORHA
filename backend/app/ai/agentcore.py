@@ -47,6 +47,9 @@ class AgentError(Exception):
 class AgentReply:
     text: str
     end: bool
+    # The agent raised 🔴 itself this turn (flag_urgent, or its own word list). Code review E9:
+    # the backend sends the red card for it too, not only for the words red_flags.py knows.
+    urgent: bool = False
 
 
 def session_id(elder_id: str) -> str:
@@ -195,7 +198,7 @@ class AgentRuntime:
         text = data["text"].strip()
         if not text:
             raise AgentError("empty reply")
-        return AgentReply(text=text, end=bool(data.get("end")))
+        return AgentReply(text=text, end=bool(data.get("end")), urgent=bool(data.get("urgent")))
 
     def warm(self, elder_id: str) -> bool:
         """Wake this elder's runtime session while the phone rings ({"action": "warm"}: the agent
