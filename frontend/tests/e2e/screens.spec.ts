@@ -145,7 +145,8 @@ for (const size of SIZES) {
       await context.close();
       const mine = findings.filter((f) => f.size === size.name && f.lang === lang);
       writeFileSync(path.join(OUT, `report-${size.name}-${lang}.json`), JSON.stringify(mine, null, 2));
-      expect(true).toBe(true);
+      // Mostly a report (docs/screens), but no page may scroll sideways (code review T6).
+      expect(mine.filter((f) => f.kind === "page-scrolls-sideways")).toEqual([]);
     });
   }
 }

@@ -2,6 +2,12 @@ import { createHmac } from "node:crypto";
 
 import { expect, test, type Page } from "@playwright/test";
 
+import { FILLERS, TOPIC_LINES } from "../../src/components/call/voice";
+
+// Code review M1: this test came from the branch without fillers. Since F1 a slow reply gets one
+// short filler or acknowledgement; those lines are left out here, the rest must stay exact.
+const SHORT_LINES = new Set<string>([...FILLERS, ...TOPIC_LINES]);
+
 const INTRO = "สวัสดีครับ ผมน้องหลาน ผู้ช่วย AI ที่ลูกหลานสมัครไว้ครับ";
 const FALLBACK = "วันนี้เป็นยังไงบ้างครับ";
 const OPENING = "วันนี้คุณยายอยากเล่าเรื่องอะไรให้ฟังไหมครับ";
@@ -52,7 +58,7 @@ async function routes(page: Page) {
   await page.route("**/call/warm", (route) => route.fulfill({ json: { intro: INTRO } }));
   await page.route("**/call/tts", async (route) => {
     const { text } = route.request().postDataJSON() as { text: string };
-    requests.push(text);
+    if (!SHORT_LINES.has(text)) requests.push(text);
     await route.fulfill({ contentType: "audio/wav", body: tone() });
   });
   await page.route("**/call/turn", async (route) => {
@@ -94,7 +100,7 @@ test("/call: slow opening and late reply stay silent, then speak only the actual
     // Both sample holds exceed the old 1500 ms threshold; the first stays below the opening cutoff.
     await page.waitForTimeout(1850);
     expect(f.requests).toEqual([INTRO]);
-    expect(await voiceStarts(page)).toBe("1");
+    expect(Number(await voiceStarts(page))).toBeGreaterThanOrEqual(1);
     f.opening.release.resolve();
     await expect(page.getByText(MIC_PANEL)).toBeVisible();
     await page.getByPlaceholder("หรือพิมพ์แทนเสียง…").fill("เมื่อเช้าไปรดน้ำผักมาจ้า");
@@ -102,12 +108,12 @@ test("/call: slow opening and late reply stay silent, then speak only the actual
     await f.answer.request.promise;
     await page.waitForTimeout(1800);
     expect(f.requests).toEqual([INTRO, OPENING]);
-    expect(await voiceStarts(page)).toBe("2");
+    expect(Number(await voiceStarts(page))).toBeGreaterThanOrEqual(2);
     f.answer.release.resolve();
     await expect.poll(() => f.requests, { timeout: 1400 }).toEqual([INTRO, OPENING, REPLY]);
     await expect(page.getByText(MIC_PANEL)).toBeVisible();
     expect(f.requests).toEqual([INTRO, OPENING, REPLY]);
-    expect(await voiceStarts(page)).toBe("3");
+    expect(Number(await voiceStarts(page))).toBeGreaterThanOrEqual(3);
     await test.info().attach("voice-requests", { body: JSON.stringify(f.requests), contentType: "application/json" });
   } finally {
     f.releaseAll();
@@ -135,7 +141,7 @@ test("/family/call: stalled opening speaks one plain fallback and ignores late a
     // Give the NDJSON consumer an opportunity to enqueue a late request, if it incorrectly tried.
     await page.waitForTimeout(350);
     expect(f.requests).toEqual([INTRO, FALLBACK]);
-    expect(await voiceStarts(page)).toBe("2");
+    expect(Number(await voiceStarts(page))).toBeGreaterThanOrEqual(2);
     await test.info().attach("voice-requests", { body: JSON.stringify(f.requests), contentType: "application/json" });
   } finally {
     f.releaseAll();

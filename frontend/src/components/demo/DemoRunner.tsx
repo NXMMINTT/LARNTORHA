@@ -421,6 +421,9 @@ export function DemoRunner({
   const [voiceState, setVoiceState] = useState<Voice>("idle");
   const voiceOut = useVoiceOut();
   const voiceCallId = useRef("");
+  // One id per live call (voice and AI-only modes): a red line sends the red card during the
+  // call, and the summary is saved under the same id (code review E13).
+  const liveCallId = useRef("");
   const stopRingRef = useRef<(() => void) | null>(null);
   const greetingRef = useRef<ReturnType<typeof liveTurnAction> | null>(null);
   const introRef = useRef<Promise<string> | null>(null);
@@ -495,9 +498,10 @@ export function DemoRunner({
     let history = initial;
     let role: Turn["speaker"] = history.at(-1)?.speaker === "ai" ? "elder" : "ai";
     let ended = false;
+    if (!liveCallId.current) liveCallId.current = newCallId();
     for (let i = 0; i < MAX_AUTO_TURNS && runningRef.current; i++) {
       setTypingWho(role);
-      const res = await liveTurnAction(elderId, role, scenarioId, history);
+      const res = await liveTurnAction(elderId, role, scenarioId, history, liveCallId.current);
       if (gen !== callGen.current) return;
       setTypingWho(null);
       if (!res.ok) {
@@ -563,7 +567,14 @@ export function DemoRunner({
       setVoiceState("speaking");
       filler = voiceOut.say(ack.text);
     }, SLOW_MS);
-    const res = await liveTurnAction(elderId, "ai", null, history, undefined, voiceCallId.current);
+    const res = await liveTurnAction(
+      elderId,
+      "ai",
+      null,
+      history,
+      liveCallId.current,
+      voiceCallId.current,
+    );
     window.clearTimeout(timer);
     if (filler) await filler;
     if (gen !== callGen.current) return;
@@ -593,6 +604,7 @@ export function DemoRunner({
   function ring() {
     const callId = newCallId();
     voiceCallId.current = callId;
+    liveCallId.current = callId;
     voiceOut.begin(callId);
     setVoiceState("ringing");
     stopRingRef.current = startRingtone();
@@ -633,7 +645,19 @@ export function DemoRunner({
     // Then the rest of the opening (usually ready by now), or a plain question on timeout.
     setVoiceState("thinking");
     setTypingWho("ai");
-    const greeting = await waitForOpening(greetingRef.current ?? Promise.resolve(null));
+    const pending = greetingRef.current ?? Promise.resolve(null);
+    // Not ready after SLOW_MS: one short filler, the same as /call (F1, lost in the merge: M2).
+    const early = await Promise.race([
+      pending.then(
+        () => true,
+        () => true,
+      ),
+      new Promise<boolean>((r) => window.setTimeout(() => r(false), SLOW_MS)),
+    ]);
+    if (gen !== callGen.current) return;
+    if (!early && !(await speakLine(FILLER_MOODS.general[0], gen))) return;
+    setVoiceState("thinking");
+    const greeting = await waitForOpening(pending);
     const res = greeting.ready ? greeting.value : null;
     if (gen !== callGen.current) return;
     setTypingWho(null);
@@ -719,6 +743,8 @@ export function DemoRunner({
     fd.set("elder_id", elderId);
     fd.set("mode", "turns");
     fd.set("turns", JSON.stringify(history.map(({ speaker, text }) => ({ speaker, text }))));
+    if (liveCallId.current) fd.set("call_id", liveCallId.current);
+    liveCallId.current = "";
     startTransition(() => action(fd));
   }
 

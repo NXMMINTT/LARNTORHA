@@ -8,6 +8,7 @@ import {
   ApiError,
   getDashboard,
   getDemoScenarios,
+  getMe,
   getSttSession,
   isDemoMode,
   resetDemo,
@@ -218,8 +219,14 @@ export async function liveTurnAction(
   }
 }
 
+// The demo อสม. account (backend/app/repo/seed.py OSM_ID). Only it may reset the demo data.
+const DEMO_OSM_ID = "osm_0000000000000000demo";
+
 export async function resetDemoAction(): Promise<void> {
   if (!isDemoMode()) return;
+  // Code review S1: a cookie alone is not enough; the session must be the demo อสม.
+  const me = await getMe().catch(() => null);
+  if (!me || me.id !== DEMO_OSM_ID) return;
   await resetDemo();
   revalidatePath("/", "layout");
 }

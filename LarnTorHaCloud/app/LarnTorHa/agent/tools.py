@@ -241,9 +241,12 @@ def raise_urgent(reason: str, mental_health: bool = False) -> str:
         return f"Already sent. Keep telling the elder to call {hotline(mental_health)} now."
     send_line(urgent_card(reason, mental_health))
     if mental_health:
-        return ("Sent to the family and the อสม. Stay on the line, listen, and tell the elder to call 1323 now "
-                "(or 1669 if they are in danger right now). Say this system cannot send help itself.")
-    return "Sent to the family and the อสม. Tell the elder to call 1669 now, and say this system cannot call an ambulance."
+        # Code review E9: the app sends the card (it reads "urgent" from this turn); do not claim it arrived.
+        return ("The app is sending an alert to the family and the อสม. Stay on the line, listen, and tell the "
+                "elder to call 1323 now (or 1669 if they are in danger right now). Say this system cannot send "
+                "help itself.")
+    return ("The app is sending an alert to the family and the อสม. Tell the elder to call 1669 now, and say this "
+            "system cannot call an ambulance.")
 
 
 def send_line(card: str) -> None:
