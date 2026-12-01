@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from app.ai.analyzer import AnalysisContext
 from app.deps import Deps
+from app.domain.assistant_settings import voice_gender, voice_presets
 from app.domain.line_cards import family_card, osm_alert
 from app.domain.models import (
     CallAnalysis,
@@ -72,6 +73,12 @@ def history_lines(calls: list[CallResult]) -> list[str]:
     return out
 
 
+def gender_for(deps: Deps, elder_id: str) -> str:
+    """The voice the family picked in /family/settings: "male" (default) or "female"."""
+    presets = voice_presets(deps.settings.tts_voice_presets, deps.settings.elevenlabs_voice_id)
+    return voice_gender(deps.repo.get_assistant_settings(elder_id), presets)
+
+
 def _context(deps: Deps, elder: Elder, now: datetime | None = None) -> AnalysisContext:
     calls = deps.repo.list_calls(elder.id, 8)
     topics: list[str] = []
@@ -87,6 +94,7 @@ def _context(deps: Deps, elder: Elder, now: datetime | None = None) -> AnalysisC
         consent_2q=elder.consents.screening_2q,
         history=history_lines(calls),
         family_question=question,
+        gender=gender_for(deps, elder.id),
     )
 
 

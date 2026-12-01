@@ -94,6 +94,7 @@ def build_profile(
     memories: dict[str, list[str]] | None = None,
     family_question: str | None = None,
     settings: AssistantSettings | None = None,
+    gender: str = "male",
 ) -> dict[str, Any]:
     s = settings or AssistantSettings()
     return {
@@ -109,7 +110,8 @@ def build_profile(
         ),
         "family_question": family_question,
         "family_note": profile_note(s),
-        "voice": "male",
+        # The voice the family picked: the agent speaks as "ผม"/"ครับ" or "หนู"/"ค่ะ" (2 Dec).
+        "voice": "female" if gender == "female" else "male",
     }
 
 

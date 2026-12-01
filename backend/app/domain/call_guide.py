@@ -40,7 +40,11 @@ class Line(Protocol):
 
 
 def _sentences(text: str) -> list[str]:
-    return [s for s in re.split(r"(?<=[?!])\s+|\s{2,}|(?<=ครับ)\s+|(?<=คะ)\s+", text) if s.strip()]
+    return [
+        s
+        for s in re.split(r"(?<=[?!])\s+|\s{2,}|(?<=ครับ)\s+|(?<=คะ)\s+|(?<=ค่ะ)\s+", text)
+        if s.strip()
+    ]
 
 
 def asked(history: Iterable[Line]) -> dict[Topic, int]:

@@ -21,6 +21,12 @@ Parameters:
   TtsProvider: { Type: String, Default: fake, AllowedValues: [fake, elevenlabs] }
   ElevenLabsSecretArn: { Type: String, Default: "", Description: "Secrets Manager secret (JSON key ELEVENLABS_API_KEY), created outside the template" }
   ElevenLabsVoiceId: { Type: String, Default: "", Description: "Premade voice from the ElevenLabs library (no cloning)" }
+  TtsVoicePresets:
+    Type: String
+    # Voice ids are not secrets. Erin (ElevenLabs library, Thai, female) = the female voice; the default voice
+    # (ElevenLabsVoiceId, Fee) = the male voice. gender picks the pronoun and polite endings.
+    Default: '{"female": {"label": "\u0e40\u0e2a\u0e35\u0e22\u0e07\u0e1c\u0e39\u0e49\u0e2b\u0e0d\u0e34\u0e07", "voice_id": "nPo3ZIT6vLPCZroxrvvS", "gender": "female"}}'
+    Description: "Extra ready-made voices the family can pick (JSON key -> label, voice_id, gender)"
   ElevenLabsModelId: { Type: String, Default: eleven_v4_turbo }
   TtsCacheBucket: { Type: String, Default: "", Description: "S3 bucket for spoken sentences (empty = in-memory cache)" }
   ElderMemoryId: { Type: String, Default: "", Description: "AgentCore Memory id (ElderMemory) for per-elder memory (empty = off)" }
@@ -296,6 +302,7 @@ Resources:
             - { Name: LIFF_ID, Value: !Ref LiffId }
             - { Name: TTS_PROVIDER, Value: !Ref TtsProvider }
             - { Name: ELEVENLABS_VOICE_ID, Value: !Ref ElevenLabsVoiceId }
+            - { Name: TTS_VOICE_PRESETS, Value: !Ref TtsVoicePresets }
             - { Name: ELEVENLABS_MODEL_ID, Value: !Ref ElevenLabsModelId }
             - { Name: TTS_CACHE_BUCKET, Value: !Ref TtsCacheBucket }
           Secrets:

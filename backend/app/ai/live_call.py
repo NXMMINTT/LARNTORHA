@@ -22,6 +22,7 @@ from app.ai.bedrock_client import ConverseClient
 from app.domain.call_guide import guide_note
 from app.domain.models import TranscriptTurn
 from app.domain.red_flags import urgent_since_ai
+from app.domain.voice_words import Gender, as_gender, fix_endings, words
 from app.services import usage
 
 log = logging.getLogger("larntorha.live_call")
@@ -73,10 +74,18 @@ def _grandchild_prompt(
     # §00.2: น้องหลาน never says a medicine name, so the model does not get them at all.
     meds = f"มียาตามตาราง {len(ctx.medications)} รายการ" if ctx.medications else "ไม่มีในตาราง"
     topics = ", ".join(ctx.recent_topics) or "ไม่มี"
+    w = words(ctx.gender)
+    who = (
+        "น้องหลานใช้เสียงผู้หญิง ใช้คำว่า 'หนู' แทนตัวเอง ลงท้ายด้วย 'ค่ะ' และลงท้ายคำถามด้วย 'คะ' "
+        "ห้ามใช้ 'ผม' หรือ 'ครับ' "
+        if as_gender(ctx.gender) == "female"
+        else "น้องหลานเป็นเด็กผู้ชาย ใช้คำว่า 'ผม' แทนตัวเอง และลงท้ายด้วย 'ครับ' ทุกครั้ง "
+        "ห้ามใช้ 'หนู' 'ค่ะ' หรือ 'คะ' "
+    )
     p = (
         "คุณคือ 'น้องหลาน' ผู้ช่วย AI ของบริการหลานโทรหา ที่ลูกหลานสมัครไว้ให้โทรคุยกับผู้สูงอายุทุกวัน "
-        "น้องหลานเป็นเด็กผู้ชาย ใช้คำว่า 'ผม' แทนตัวเอง และลงท้ายด้วย 'ครับ' ทุกครั้ง "
-        "พูดภาษาไทยสุภาพ อบอุ่น ประโยคสั้น ใช้คำง่าย ตอบครั้งละไม่เกินสองประโยค "
+        + who
+        + "พูดภาษาไทยสุภาพ อบอุ่น ประโยคสั้น ใช้คำง่าย ตอบครั้งละไม่เกินสองประโยค "
         "ตอบเฉพาะคำพูดของน้องหลาน ไม่ต้องใส่ชื่อผู้พูดหรือคำบรรยาย\n"
         f"ผู้สูงอายุ: {ctx.name} อายุ {ctx.age} ปี · ยาตามตาราง: {meds} · เรื่องที่เคยคุย: {topics}\n"
         "ลำดับสาย: ประโยคแรกทักทายด้วยชื่อ และบอกว่าเป็นผู้ช่วย AI ที่ลูกหลานสมัครไว้ "
@@ -92,13 +101,13 @@ def _grandchild_prompt(
         "แขนขาอ่อนแรง หรือพูดไม่ชัดไหม "
         "ห้ามถามเรื่องเงิน บัญชี หรือรหัส OTP ถ้าผู้สูงอายุเล่าว่ามีคนขอ ให้บอกว่าอย่าให้ใคร และจะแจ้งลูกหลาน "
         "ห้ามสัญญาว่าใครจะไปถึงบ้านเมื่อไร และห้ามบอกว่าเรียกรถพยาบาลให้\n"
-        "เมื่อคุยครบแล้ว หรือผู้สูงอายุขอวางสายหรือขอให้หยุด ให้ลาสุภาพว่าพรุ่งนี้เวลาเดิมผมจะโทรมาใหม่ "
+        f"เมื่อคุยครบแล้ว หรือผู้สูงอายุขอวางสายหรือขอให้หยุด ให้ลาสุภาพว่าพรุ่งนี้เวลาเดิม{w.me}จะโทรมาใหม่ "
         f"แล้วต่อท้ายด้วย {END_MARK}"
     )
     if urgent:
         p += (
             f"\nสำคัญ: ผู้สูงอายุเพิ่งพูดถึง '{urgent}' ตอนนี้ให้แนะนำให้โทร 1669 ทันทีอย่างสงบ "
-            "บอกว่าผมจะแจ้งลูกหลานและ อสม. ให้ทราบ ห้ามแนะนำการรักษา"
+            f"บอกว่า{w.me}จะแจ้งลูกหลานและ อสม. ให้ทราบ ห้ามแนะนำการรักษา"
         )
         if self_harm:
             p += " และบอกว่าโทรคุยกับสายด่วนสุขภาพจิต 1323 ได้ตลอด 24 ชั่วโมง พูดอย่างอ่อนโยน"
@@ -111,7 +120,7 @@ def _grandchild_prompt(
     if note:
         p += f"\nตอนนี้: {note}"
     if not urgent and unclear_line(list(history)):
-        p += f"\n{UNCLEAR_NOTE}"
+        p += f"\n{unclear_note(ctx.gender)}"
     p += (
         "\nตอบ 1–2 ประโยค: รับสิ่งที่ผู้สูงอายุเพิ่งพูด 1 อย่าง แล้วถาม 1 คำถามเรื่องเดียว "
         "ถ้าเล่าหลายเรื่องให้เลือกเรื่องเดียว"
@@ -172,29 +181,66 @@ _PREFIX = re.compile(r"^\s*(น้องหลาน|หลาน|AI|ผู้�
 URGENT_1669 = "อาการแบบนี้ แนะนำให้โทร 1669 ทันทีนะครับ"
 URGENT_1323 = "ถ้ารู้สึกไม่ไหว โทรคุยกับสายด่วนสุขภาพจิต 1323 ได้ตลอด 24 ชั่วโมงนะครับ"
 
+# Every fixed line น้องหลาน says, written out for each voice (2 Dec: the family picks a male or a
+# female voice; "ผม"/"ครับ" or "หนู"/"ค่ะ"/"คะ"). Male stays the default.
+LINES: dict[Gender, dict[str, str]] = {
+    "male": {
+        "1669": URGENT_1669,
+        "1323": URGENT_1323,
+        "anyone_there": "ตอนนี้มีใครอยู่ด้วยไหมครับ",
+        "intro": "สวัสดีครับ ผม{name} ผู้ช่วย AI ที่ลูกหลานสมัครไว้ครับ",
+        "script_open": "สวัสดีครับ {elder} ผมชื่อน้องหลาน เป็นผู้ช่วย AI ที่ลูกหลานสมัครไว้"
+        "ให้โทรมาถามไถ่ทุกวันครับ วันนี้เป็นยังไงบ้างครับ",
+        "script_meds": "วันนี้กินยาตามเวลาแล้วหรือยังครับ",
+        "goodbye": "ขอบคุณที่เล่าให้ผมฟังนะครับ พรุ่งนี้เวลาเดิมผมโทรมาใหม่นะครับ",
+        "unclear_example": "ยายหมายถึง…ใช่ไหมครับ",
+    },
+    "female": {
+        "1669": "อาการแบบนี้ แนะนำให้โทร 1669 ทันทีนะคะ",
+        "1323": "ถ้ารู้สึกไม่ไหว โทรคุยกับสายด่วนสุขภาพจิต 1323 ได้ตลอด 24 ชั่วโมงนะคะ",
+        "anyone_there": "ตอนนี้มีใครอยู่ด้วยไหมคะ",
+        "intro": "สวัสดีค่ะ หนู{name} ผู้ช่วย AI ที่ลูกหลานสมัครไว้ค่ะ",
+        "script_open": "สวัสดีค่ะ {elder} หนูชื่อน้องหลาน เป็นผู้ช่วย AI ที่ลูกหลานสมัครไว้"
+        "ให้โทรมาถามไถ่ทุกวันค่ะ วันนี้เป็นยังไงบ้างคะ",
+        "script_meds": "วันนี้กินยาตามเวลาแล้วหรือยังคะ",
+        "goodbye": "ขอบคุณที่เล่าให้หนูฟังนะคะ พรุ่งนี้เวลาเดิมหนูโทรมาใหม่นะคะ",
+        "unclear_example": "ยายหมายถึง…ใช่ไหมคะ",
+    },
+}
 
-def urgent_lines(urgent: str | None, self_harm: bool) -> list[str]:
+
+def line(key: str, gender: object = "male") -> str:
+    return LINES[as_gender(gender)][key]
+
+
+def urgent_lines(urgent: str | None, self_harm: bool, gender: object = "male") -> list[str]:
     """The fixed safety lines after an urgent word: 1669 always, 1323 too for self-harm talk."""
     if not urgent:
         return []
-    return [URGENT_1669, URGENT_1323] if self_harm else [URGENT_1669]
+    out = [line("1669", gender)]
+    return [*out, line("1323", gender)] if self_harm else out
 
 
-def with_urgent(text: str, urgent: str | None, self_harm: bool) -> str:
+def with_urgent(text: str, urgent: str | None, self_harm: bool, gender: object = "male") -> str:
     """The rule wins over the model (code review E2, E17, E18): the exact fixed lines are added
     unless already there, after cutting the reply, so they are never cut off."""
-    missing = [line for line in urgent_lines(urgent, self_harm) if line not in text]
+    missing = [s for s in urgent_lines(urgent, self_harm, gender) if s not in text]
     if not missing:
         return text
     return " ".join([text[:MAX_TEXT].strip(), *missing]).strip()
 
 
-AI_INTRO = "สวัสดีครับ ผมน้องหลาน ผู้ช่วย AI ที่ลูกหลานสมัครไว้ครับ"
 # Same words as the agent's note (call_api.py): the last line was probably misheard.
 UNCLEAR_NOTE = (
     "[ระบบ] ระบบถอดเสียงประโยคล่าสุดไม่มั่นใจ อาจได้ยินผิด ห้ามตอบเหมือนเข้าใจแล้ว ห้ามลา "
     "ให้ถามทวนสั้น ๆ จากคำที่พอจับได้ เช่น 'ยายหมายถึง…ใช่ไหมครับ' หรือขอให้พูดอีกครั้ง"
 )
+
+
+def unclear_note(gender: object = "male") -> str:
+    return UNCLEAR_NOTE.replace(LINES["male"]["unclear_example"], line("unclear_example", gender))
+
+
 # The page plays the fixed intro (cached audio, no wait) and asks for the rest of the opening
 # while it plays: the second piece must not greet or introduce itself again.
 INTRO_DONE = (
@@ -203,11 +249,12 @@ INTRO_DONE = (
 )
 
 
-def intro_line(assistant_name: str | None = None) -> str:
+def intro_line(assistant_name: str | None = None, gender: object = "male") -> str:
     """The first piece of every call: a greeting and the AI disclosure (§00.2). Fixed per
-    assistant name, so its audio sits in the TTS cache and plays the moment the call is answered."""
+    assistant name and voice, so its audio sits in the TTS cache and plays the moment the call is
+    answered."""
     name = (assistant_name or "").strip() or "น้องหลาน"
-    return f"สวัสดีครับ ผม{name} ผู้ช่วย AI ที่ลูกหลานสมัครไว้ครับ"
+    return line("intro", gender).format(name=name)
 
 
 _GREETING = re.compile(r"^\s*สวัสดี(ครับ|ค่ะ|คะ)?\s*")
@@ -221,14 +268,14 @@ def _opening(text: str) -> str:
     return text[: min(cut, 100)]
 
 
-def ensure_ai_intro(text: str, history: Sequence[TranscriptTurn]) -> str:
+def ensure_ai_intro(text: str, history: Sequence[TranscriptTurn], gender: object = "male") -> str:
     """§00.2: น้องหลาน says it is an AI in the first sentence of every call. A rule, not a hope:
     if the model's opening line does not, the intro goes in front of it."""
     if any(t.speaker == "ai" for t in history):
         return text
     if "AI" in _opening(text).upper():
         return text
-    return f"{AI_INTRO} {_GREETING.sub('', text)}".strip()
+    return f"{intro_line(None, gender)} {_GREETING.sub('', text)}".strip()
 
 
 def _clean(text: str) -> tuple[str, bool]:
@@ -278,20 +325,16 @@ def _script_ai(
     self_harm: bool = False,
 ) -> LiveTurn:
     said = [t.text for t in history if t.speaker == "ai"]
+    g = ctx.gender
     if urgent:
         # Every urgent line gets 1669 (+1323), never a goodbye (code review E3).
-        text = " ".join([*urgent_lines(urgent, self_harm), "ตอนนี้มีใครอยู่ด้วยไหมครับ"])
+        text = " ".join([*urgent_lines(urgent, self_harm, g), line("anyone_there", g)])
         return LiveTurn("ai", text, False, "script", urgent)
     if not said:
-        text = (
-            f"สวัสดีครับ {ctx.name} ผมชื่อน้องหลาน เป็นผู้ช่วย AI ที่ลูกหลานสมัครไว้ให้โทรมาถามไถ่ทุกวันครับ "
-            "วันนี้เป็นยังไงบ้างครับ"
-        )
-        return LiveTurn("ai", text, False, "script")
+        return LiveTurn("ai", line("script_open", g).format(elder=ctx.name), False, "script")
     if len(said) == 1 and ctx.medications and not urgent:
-        return LiveTurn("ai", "วันนี้กินยาตามเวลาแล้วหรือยังครับ", False, "script")
-    text = "ขอบคุณที่เล่าให้ผมฟังนะครับ พรุ่งนี้เวลาเดิมผมโทรมาใหม่นะครับ"
-    return LiveTurn("ai", text, True, "script")
+        return LiveTurn("ai", line("script_meds", g), False, "script")
+    return LiveTurn("ai", line("goodbye", g), True, "script")
 
 
 def _script_elder(history: Sequence[TranscriptTurn], brief: ScenarioBrief | None) -> LiveTurn:
@@ -328,6 +371,7 @@ def agent_turn(
     None means the runtime failed: the caller falls back to next_turn (Converse here, then the
     script)."""
     urgent, self_harm = _fresh_urgent(history)
+    g = as_gender(profile.get("voice"))
     try:
         reply = runtime.turn(elder_id, profile, list(history))
     except Exception as e:  # any runtime failure falls back to the in-process path
@@ -336,11 +380,12 @@ def agent_turn(
     text, end = _clean(reply.text)
     if not text:
         return None
+    text = fix_endings(text, g)  # the words always match the voice
     if any(t.speaker == "ai" for t in history):
         text = one_question(text, urgent)
-    text = with_urgent(text, urgent, self_harm)
+    text = with_urgent(text, urgent, self_harm, g)
     return LiveTurn(
-        "ai", ensure_ai_intro(text, history), end or reply.end, "bedrock", urgent, reply.urgent
+        "ai", ensure_ai_intro(text, history, g), end or reply.end, "bedrock", urgent, reply.urgent
     )
 
 
@@ -440,7 +485,8 @@ def agent_turn_stream(
         return
     # After an urgent word the fixed 1669 (+1323) lines are spoken FIRST, before the model's
     # words, so they are never late or cut by barge-in (code review E5).
-    safety = urgent_lines(urgent, self_harm)
+    g = as_gender(profile.get("voice"))
+    safety = urgent_lines(urgent, self_harm, g)
     for line in safety:
         yield {"type": "sentence", "text": line}
     said: list[str] = []
@@ -456,7 +502,7 @@ def agent_turn_stream(
                 buffer += event["text"]
                 ready, buffer = split_ready(buffer)
                 for piece in ready:
-                    text = _speakable(piece, not said)
+                    text = fix_endings(_speakable(piece, not said), g)
                     if text and text not in safety:
                         said.append(text)
                         yield {"type": "sentence", "text": text}
@@ -476,7 +522,7 @@ def agent_turn_stream(
     if asked:
         buffer = ""  # the rest of the reply after the question is dropped
     end = end or END_MARK in buffer
-    last = _speakable(buffer, not said)
+    last = fix_endings(_speakable(buffer, not said), g)
     if last and last not in safety:
         said.append(last)
         yield {"type": "sentence", "text": last}
@@ -504,6 +550,7 @@ def next_turn(
     brief: ScenarioBrief | None,
 ) -> LiveTurn:
     urgent, self_harm = _fresh_urgent(history)
+    g = ctx.gender
 
     if client is None or s is None or not s.model_id:
         return (
@@ -532,10 +579,12 @@ def next_turn(
             if role == "ai"
             else _script_elder(history, brief)
         )
+    if role == "ai":
+        text = fix_endings(text, g)
     if role == "ai" and any(t.speaker == "ai" for t in history):
         text = one_question(text, urgent)
     if role == "ai":
-        text = with_urgent(text, urgent, self_harm)
+        text = with_urgent(text, urgent, self_harm, g)
     if role == "ai":
-        text = ensure_ai_intro(text, history)
+        text = ensure_ai_intro(text, history, g)
     return LiveTurn(role, text, end and role == "ai", "bedrock", urgent)

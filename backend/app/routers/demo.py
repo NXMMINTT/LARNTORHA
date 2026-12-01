@@ -45,7 +45,7 @@ from app.repo.seed import link_demo_line, seed
 from app.routers.common import DepsDep, client_key, require_internal
 from app.services import usage
 from app.services.alerts import demo_call_id, raise_alert, urgent_in_last_line
-from app.services.calls import CallError, CallIn, process_call
+from app.services.calls import CallError, CallIn, gender_for, process_call
 from app.services.calls import _context as call_context
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "transcripts"
@@ -283,6 +283,7 @@ def _live_turn(
             recall(deps, elder, body.call_id),
             ctx.family_question,
             deps.repo.get_assistant_settings(elder.id),
+            ctx.gender,
         )
         hosted = agent_turn(deps.agent_runtime, elder.id, profile, body.history)
         if hosted is not None:
@@ -329,8 +330,11 @@ def warm_call(deps: Deps, elder: Elder, call_id: str) -> dict[str, str]:
     except Exception as e:  # memory down: the call goes on without it
         log.warning("warm_recall_failed error=%s", type(e).__name__)
     chosen = deps.repo.get_assistant_settings(elder.id)
+    gender = gender_for(deps, elder.id)
     return {
-        "intro": intro_line(chosen.assistant_name if chosen else None),
+        "intro": intro_line(chosen.assistant_name if chosen else None, gender),
+        # The page picks its fixed lines (fillers, nudges, fallbacks) for this voice.
+        "gender": gender,
         # How the family wants the elder addressed, for the page's nudges ("ไม่รีบนะครับยาย…").
         "address": (chosen.address_as if chosen and chosen.address_as else elder.name),
     }
@@ -373,6 +377,7 @@ def live_turn_stream(body: LiveStreamIn, deps: DepsDep) -> StreamingResponse:
             recall(deps, elder, body.call_id),
             ctx.family_question,
             deps.repo.get_assistant_settings(elder.id),
+            ctx.gender,
         )
 
         def hosted_then_fallback() -> LiveTurn:
@@ -488,7 +493,7 @@ class DemoVoiceTtsIn(TtsIn):
 def demo_voice_tts(body: DemoVoiceTtsIn, deps: DepsDep) -> Response:
     """Only the fixed greeting or an exact server-authorized reply gets a cue."""
     cue: str | None
-    if body.opening and body.text.strip() == intro_line():
+    if body.opening and body.text.strip() in (intro_line(), intro_line(None, "female")):
         cue = "warm"
     else:
         cue = verify_demo_voice_grant(

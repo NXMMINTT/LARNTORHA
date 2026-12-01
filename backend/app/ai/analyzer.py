@@ -28,6 +28,7 @@ from app.domain.models import (
     max_risk,
 )
 from app.domain.red_flags import RuleResult, check_transcript
+from app.domain.voice_words import fix_endings
 from app.metrics import count
 
 log = logging.getLogger("larntorha.ai")
@@ -83,6 +84,8 @@ class AnalysisContext:
     history: list[str] = field(default_factory=list)
     # The family's question for today (already checked: no medicine, money or OTP).
     family_question: str | None = None
+    # The voice the family picked: "male" (ผม/ครับ, default) or "female" (หนู/ค่ะ/คะ).
+    gender: str = "male"
 
 
 @dataclass
@@ -132,13 +135,15 @@ def render_user_text(turns: Sequence[TranscriptTurn], ctx: AnalysisContext) -> s
     consent = "ยินยอม" if ctx.consent_2q else "ไม่ยินยอม (ต้องตอบ two_q = not_asked)"
     history = "\n".join(f"  - {h}" for h in ctx.history[:7]) or "  - ไม่มี"
     question = ctx.family_question or "ไม่มี"
+    voice = "ผู้หญิง (ลงท้าย ค่ะ/คะ)" if ctx.gender == "female" else "ผู้ชาย (ลงท้าย ครับ)"
     return (
         "บริบทของผู้สูงอายุ:\n"
         f"- ชื่อเรียก: {ctx.name}\n- อายุ: {ctx.age} ปี\n"
         f"- ยาตามตาราง: {meds}\n- เรื่องที่คุยใน 3 สายล่าสุด: {topics}\n"
         f"- การคัดกรอง 2Q: {consent}\n"
         f"- 7 สายก่อนหน้า (ใหม่ไปเก่า):\n{history}\n"
-        f"- เรื่องที่ลูกหลานฝากถามวันนี้: {question}\n\n"
+        f"- เรื่องที่ลูกหลานฝากถามวันนี้: {question}\n"
+        f"- เสียงน้องหลาน: {voice}\n\n"
         "<transcript>\n" + "\n".join(lines) + "\n</transcript>\n\n"
         "บันทึกผลด้วยเครื่องมือ record_call_analysis"
     )
@@ -241,16 +246,21 @@ def merge(
         two_q = "not_asked"
         warnings.append("ignored_2q_without_consent")
 
-    family = out.summary_family
+    # The family's texts speak in น้องหลาน's voice: endings follow the voice they picked (2 Dec).
+    family = fix_endings(out.summary_family, ctx.gender)
     if not family_text_is_safe(family, ctx, out.med_taken):
         family = family_template(ctx, risk)
         warnings.append("family_summary_replaced")
 
-    good = out.good_moment.strip() if out.good_moment else None
+    good = fix_endings(out.good_moment.strip(), ctx.gender) if out.good_moment else None
     if good and not family_text_is_safe(good, ctx, out.med_taken):
         good = None
         warnings.append("good_moment_dropped")
-    answer = out.family_answer.strip() if out.family_answer and ctx.family_question else None
+    answer = (
+        fix_endings(out.family_answer.strip(), ctx.gender)
+        if out.family_answer and ctx.family_question
+        else None
+    )
     if answer and not family_text_is_safe(answer, ctx, out.med_taken):
         answer = None
         warnings.append("family_answer_dropped")

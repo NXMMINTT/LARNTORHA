@@ -73,10 +73,17 @@ def profile_note(s: AssistantSettings) -> str | None:
 
 
 def voice_presets(presets_json: str, default_voice_id: str) -> dict[str, dict[str, str]]:
-    """{"default": ..., other presets}: label + voice id. Bad JSON = only the default."""
+    """{"default": ..., other presets}: label + voice id + gender ("male"/"female", the words
+    น้องหลาน uses with that voice). Bad JSON = only the default (Fee, male)."""
     import json
 
-    out = {"default": {"label": "ฟี — ผู้ชาย อบอุ่น (ค่าเริ่มต้น)", "voice_id": default_voice_id}}
+    out = {
+        "default": {
+            "label": "เสียงผู้ชาย (ค่าเริ่มต้น)",
+            "voice_id": default_voice_id,
+            "gender": "male",
+        }
+    }
     try:
         extra = json.loads(presets_json) if presets_json else {}
     except ValueError:
@@ -89,5 +96,15 @@ def voice_presets(presets_json: str, default_voice_id: str) -> dict[str, dict[st
                 and isinstance(v.get("voice_id"), str)
                 and re.fullmatch(r"[a-z0-9_]{1,20}", str(key))
             ):
-                out[str(key)] = {"label": v["label"][:60], "voice_id": v["voice_id"][:40]}
+                out[str(key)] = {
+                    "label": v["label"][:60],
+                    "voice_id": v["voice_id"][:40],
+                    "gender": "female" if v.get("gender") == "female" else "male",
+                }
     return out
+
+
+def voice_gender(chosen: "AssistantSettings | None", presets: dict[str, dict[str, str]]) -> str:
+    """The gender ("male"/"female") of the preset the family picked (unknown = the default)."""
+    key = chosen.voice if chosen else "default"
+    return (presets.get(key) or presets["default"]).get("gender", "male")

@@ -148,7 +148,9 @@ def get_settings(
     voices = voice_presets(deps.settings.tts_voice_presets, deps.settings.elevenlabs_voice_id)
     return {
         "settings": current.model_dump(),
-        "voices": [{"key": k, "label": v["label"]} for k, v in voices.items()],
+        "voices": [
+            {"key": k, "label": v["label"], "gender": v["gender"]} for k, v in voices.items()
+        ],
         "dialects": [{"key": k, "label": v} for k, v in DIALECT_TH.items()],
     }
 
