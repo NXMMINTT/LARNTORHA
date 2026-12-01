@@ -11,7 +11,7 @@ from agent import memory as elder_memory
 from agent import tools
 from agent.agent import CALL_STARTS, build_agent, prepare_turn
 from agent.guide import guide_note
-from agent.prompts import DEFAULT_VOICE
+from agent.prompts import DEFAULT_VOICE, VOICES
 
 ACTIONS = ("start", "say", "hangup")
 MAX_TEXT = 1000  # characters per turn; a spoken turn is far shorter
@@ -109,7 +109,7 @@ PROFILE_TOOL_ID = "website-profile-0"
 MAX_HISTORY = 60
 # The website saw low Transcribe confidence or a garbled run in the elder's last line (feedback 30 Nov).
 UNCLEAR_NOTE = ("ระบบถอดเสียงประโยคล่าสุดไม่มั่นใจ อาจได้ยินผิด ห้ามตอบเหมือนเข้าใจแล้ว ห้ามลา "
-                "ให้ถามทวนสั้น ๆ จากคำที่พอจับได้ เช่น 'ยายหมายถึง…ใช่ไหมครับ' หรือขอให้พูดอีกครั้ง")
+                "ให้ถามทวนสั้น ๆ จากคำที่พอจับได้ เช่น 'ยายหมายถึง…ใช่ไหม{q}' หรือขอให้พูดอีกครั้ง")
 INTRO_DONE = ("น้องหลานทักทายและบอกแล้วว่าเป็นผู้ช่วย AI ห้ามทักทายหรือแนะนำตัวซ้ำ พูดต่ออีก 1 ประโยคสั้น ๆ: "
               "เรียกชื่อแล้วเปิดเรื่องคุย ถ้ามีเรื่องที่จำได้ให้ถามต่อจากเรื่องนั้น")
 
@@ -134,8 +134,8 @@ def _profile(raw: object) -> dict | None:
         "last_story": (str(raw["last_story"])[:300] if raw.get("last_story") else None),
         "family_question": (str(raw["family_question"])[:120] if raw.get("family_question") else None),
         "family_note": (str(raw["family_note"])[:400] if raw.get("family_note") else None),
-        # Team decision 21 Nov: น้องหลาน is a boy ("ผม"/"ครับ") everywhere, whatever the caller sends.
-        "voice": "male",
+        # The voice the family picked (2 Dec): "female" = หนู/ค่ะ/คะ, anything else = male ผม/ครับ (default).
+        "voice": "female" if raw.get("voice") == "female" else "male",
         "consent": {"two_q": bool(raw.get("consent_2q")), "record_audio": False},
         "last_two_q": last_two_q,
         "medication_history": [],
@@ -156,7 +156,8 @@ def _replay(history: list, unclear: bool = False) -> tuple[list[dict], str]:
     if said:
         prompt = prepare_turn(" ".join(said))
         if unclear and not tools.CALL["urgent"]:
-            prompt += f"\n{tools.SYSTEM_TAG} {UNCLEAR_NOTE}"
+            voice = tools.CALL["elder"].get("voice", DEFAULT_VOICE)
+            prompt += f"\n{tools.SYSTEM_TAG} {UNCLEAR_NOTE.format(q=VOICES[voice]['q'])}"
     elif all(speaker == "ai" for speaker, _ in turns):
         # The website already played the fixed intro (greeting + "I am an AI", cached audio) and asks for the
         # rest of the opening while it plays.

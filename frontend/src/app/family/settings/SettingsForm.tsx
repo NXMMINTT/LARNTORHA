@@ -43,6 +43,7 @@ export function SettingsForm({ elderId, data }: { elderId: string; data: Assista
       <label className={label}>
         เสียง
         <span className={hint}>เลือกจากเสียงสำเร็จรูปเท่านั้น (ไม่โคลนเสียงคนจริง)</span>
+        <span className={hint}>เสียงผู้ชายแทนตัวว่า “ผม” ลงท้าย “ครับ” · เสียงผู้หญิงแทนตัวว่า “หนู” ลงท้าย “ค่ะ”</span>
         <select name="voice" defaultValue={v.voice} className={field}>
           {data.voices.map((o) => (
             <option key={o.key} value={o.key}>

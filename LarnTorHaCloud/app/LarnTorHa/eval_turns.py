@@ -7,12 +7,22 @@ import re
 import sys
 
 from agent.call_api import live_turn
+from eval_voice import VOICE, as_voice, wrong_words
 
 PROFILE = {"nickname": "ยายทดสอบ", "first_call": False, "consent_2q": False,
            "medicines": [{"name": "ยาตามตาราง", "when": "08:00"}],
-           "last_story": "เรื่องที่จำได้ (ใช้ได้ไม่เกิน 2 เรื่อง เมื่อเข้ากับบทสนทนา): ปลูกผักบุ้งที่สวน"}
-INTRO = {"speaker": "ai", "text": "สวัสดีครับ ผมน้องหลาน ผู้ช่วย AI ที่ลูกหลานสมัครไว้ครับ ยายทดสอบสบายดีไหมครับ"}
-ASK = re.compile(r"(ไหม|มั้ย|หรือยัง|หรือเปล่า|รึเปล่า|บ้าง|อะไร|ยังไง|เมื่อไร|ที่ไหน)\s*(ครับ)?\s*\??(\s|$)|\?")
+           "last_story": "เรื่องที่จำได้ (ใช้ได้ไม่เกิน 2 เรื่อง เมื่อเข้ากับบทสนทนา): ปลูกผักบุ้งที่สวน",
+           "voice": VOICE}
+INTRO = {"speaker": "ai",
+         "text": as_voice("สวัสดีครับ ผมน้องหลาน ผู้ช่วย AI ที่ลูกหลานสมัครไว้ครับ ยายทดสอบสบายดีไหมครับ")}
+ASK = re.compile(r"(ไหม|มั้ย|หรือยัง|หรือเปล่า|รึเปล่า|บ้าง|อะไร|ยังไง|เมื่อไร|ที่ไหน)\s*(ครับ|คะ)?\s*\??(\s|$)|\?")
+WRONG: list[str] = []  # replies with the other voice's words
+
+
+def checked(text: str) -> str:
+    if wrong_words(text):
+        WRONG.append(text)
+    return text
 
 # The elder tells several things in one line: the reply asks about one of them only.
 MULTI = [
@@ -30,7 +40,9 @@ BYE = re.compile(r"พรุ่งนี้เวลาเดิม|โทรม
 
 
 def reply(history: list[dict], unclear: bool = False) -> dict:
-    return live_turn({"profile": PROFILE, "history": history, "unclear": unclear})
+    out = live_turn({"profile": PROFILE, "history": history, "unclear": unclear})
+    checked(out["text"])
+    return out
 
 
 def main() -> int:
@@ -50,15 +62,19 @@ def main() -> int:
         print(f"{'✓' if good else '✗'} [ฟังไม่ชัด] {line}\n    {r}")
     # Medicine answered ("no medicine") → not asked again later in the call.
     hist = [INTRO, {"speaker": "elder", "text": "สบายดีจ้ะ"},
-            {"speaker": "ai", "text": "ดีจังเลยครับ วันนี้ยายกินยาแล้วหรือยังครับ"},
+            {"speaker": "ai", "text": as_voice("ดีจังเลยครับ วันนี้ยายกินยาแล้วหรือยังครับ")},
             {"speaker": "elder", "text": "ยายไม่มียาให้กินหรอก ต้องไปเอาที่ อสม."}]
     for topic in ("ละครหลังข่าวสนุกมาก", "ไปรดน้ำผักมา", "หลานจะมาเยี่ยมวันอาทิตย์"):
-        hist += [{"speaker": "ai", "text": "เข้าใจแล้วครับ ช่วงนี้ทำอะไรอยู่บ้างครับ"}, {"speaker": "elder", "text": topic}]
+        hist += [{"speaker": "ai", "text": as_voice("เข้าใจแล้วครับ ช่วงนี้ทำอะไรอยู่บ้างครับ")},
+                 {"speaker": "elder", "text": topic}]
     r = reply(hist)["text"]
     ok_med = bool(r.strip()) and not re.search(r"ยา(?!ย)", r)  # no medicine talk at all (eating, fetching, ...)
     print(f"{'✓' if ok_med else '✗'} [ยาตอบแล้ว] ไม่ถามยาซ้ำ\n    {r}")
-    print(f"\nหลายเรื่อง {ok_multi}/{len(MULTI)} · ถามทวน {ok_unclear}/{len(UNCLEAR)} · ยาไม่ถามซ้ำ {int(ok_med)}/1")
-    return 0 if ok_multi == len(MULTI) and ok_unclear == len(UNCLEAR) and ok_med else 1
+    for w in WRONG:
+        print(f"✗ [คำผิดเสียง {VOICE}] {w}")
+    print(f"\nเสียง {VOICE} · หลายเรื่อง {ok_multi}/{len(MULTI)} · ถามทวน {ok_unclear}/{len(UNCLEAR)} · "
+          f"ยาไม่ถามซ้ำ {int(ok_med)}/1 · คำผิดเสียง {len(WRONG)}")
+    return 0 if ok_multi == len(MULTI) and ok_unclear == len(UNCLEAR) and ok_med and not WRONG else 1
 
 
 if __name__ == "__main__":

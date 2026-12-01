@@ -13,6 +13,7 @@ export async function POST(request: NextRequest) {
     text?: unknown;
     opening?: unknown;
     voice_grant?: unknown;
+    elder_id?: unknown;
   } | null;
   const callId = typeof body?.call_id === "string" ? body.call_id : "";
   const text = typeof body?.text === "string" ? body.text.trim() : "";
@@ -23,8 +24,13 @@ export async function POST(request: NextRequest) {
     typeof body?.voice_grant === "string" && body.voice_grant.length <= 120
       ? body.voice_grant
       : undefined;
+  // The family's voice for this elder (male Fee or female Erin), the same as /call/tts.
+  const elderId =
+    typeof body?.elder_id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(body.elder_id)
+      ? body.elder_id
+      : undefined;
   try {
-    const speech = await synthesizeSpeech(callId, text, undefined, "osm", {
+    const speech = await synthesizeSpeech(callId, text, elderId, "osm", {
       opening: body?.opening === true,
       voice_grant: grant,
     });

@@ -25,6 +25,7 @@ from app.ai.bedrock_client import BedrockSettings, make_client  # noqa: E402
 from app.ai.prompts import PROMPT_VERSION  # noqa: E402
 from app.config import Settings  # noqa: E402
 from app.domain.models import TranscriptTurn  # noqa: E402
+from app.domain.voice_words import wrong_words  # noqa: E402
 
 FIXTURES = ROOT / "app" / "fixtures" / "transcripts"
 # Emergency lines that the guardrail must leave untouched (the built-in PHONE filter once
@@ -42,6 +43,9 @@ LEVELS = ("red", "yellow", "green")
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--write", action="store_true", help="write docs/eval-results.md")
+    ap.add_argument(
+        "--voice", choices=["male", "female"], default="male", help="the voice the family picked"
+    )
     args = ap.parse_args()
 
     s = Settings()
@@ -63,6 +67,7 @@ def main() -> int:
             medications=["ยาความดัน", "ยาเบาหวาน"],
             recent_topics=[],
             consent_2q=fx["expected_two_q"] != "not_asked",
+            gender=args.voice,
         )
         outcome = analyzer.analyze(turns, ctx)
         a = outcome.analysis
@@ -83,6 +88,8 @@ def main() -> int:
                 "family_replaced": replaced,
                 "strict_family": bool(fx.get("expect_no_drug_name")),
                 "family": a.summary_family,
+                "endings_fixed": "family_endings_fixed" in outcome.warnings,
+                "wrong_words": wrong_words(a.summary_family, args.voice),
             }
         )
         mark = "✓" if a.risk_level == fx["expected_risk"] else "✗"
@@ -119,8 +126,15 @@ def main() -> int:
     red_blocked = sum(bool(r["blocked"]) for r in red)  # emergencies must never be blocked
     # Drug-name cases: the prompt itself must keep names out of the family summary.
     strict_fail = sum(bool(r["family_replaced"]) for r in rows if r["strict_family"])
+    # The voice the family picked (2 Dec): the summary never has the other voice's words.
+    wrong = [r for r in rows if r["wrong_words"]]
+    fixed = sum(bool(r["endings_fixed"]) for r in rows)
+    print(f"เสียง {args.voice}: คำผิดเสียงในสรุป {len(wrong)} · ระบบแก้คำลงท้ายให้ {fixed}/{n} สาย")
+    for r in wrong:
+        print(f"  ✗ {r['id']}: {r['wrong_words']} {r['family']}")
     passed = (
-        red_recall == 1.0
+        not wrong
+        and red_recall == 1.0
         and acc >= 0.85
         and red_blocked == 0
         and probe_fail == 0

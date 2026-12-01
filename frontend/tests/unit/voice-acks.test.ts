@@ -4,6 +4,7 @@ import {
   ackFor,
   CHECKS,
   FILLER_MOODS,
+  FILLER_MOODS_BY,
   FILLERS,
   isSafetyLine,
   moodOf,
@@ -14,9 +15,13 @@ import {
 } from "@/components/call/voice";
 
 describe("acknowledgements while thinking (feedback 30 Nov)", () => {
-  it("has 10-15 fillers grouped by mood", () => {
-    expect(FILLERS.length).toBeGreaterThanOrEqual(10);
-    expect(FILLERS.length).toBeLessThanOrEqual(15);
+  it("has 10-15 fillers grouped by mood, per voice", () => {
+    for (const moods of Object.values(FILLER_MOODS_BY)) {
+      const all = Object.values(moods).flat();
+      expect(all.length).toBeGreaterThanOrEqual(10);
+      expect(all.length).toBeLessThanOrEqual(15);
+      expect(new Set(all).size).toBe(all.length);
+    }
     expect(new Set(FILLERS).size).toBe(FILLERS.length);
   });
   it("answers the topic the elder just told", () => {

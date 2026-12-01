@@ -291,13 +291,14 @@ export async function streamLiveTurn(
 }
 
 /** While the phone rings: wake the elder's AgentCore session, fetch memory, get the fixed intro. */
+type WarmResult = { intro: string; address?: string; gender?: "male" | "female" };
 export const warmCall = (body: { call_id: string; elder_id?: string }, who: "osm" | "elder" = "osm") =>
   who === "elder"
-    ? call<{ intro: string }>("POST", "/v1/elder/live/warm", {
+    ? call<WarmResult>("POST", "/v1/elder/live/warm", {
         body: { call_id: body.call_id },
         auth: "elder",
       })
-    : call<{ intro: string }>("POST", "/v1/demo/live/warm", { body });
+    : call<WarmResult>("POST", "/v1/demo/live/warm", { body });
 
 export const resetDemo = () => call<{ ok: boolean }>("POST", "/v1/demo/reset", { body: {} });
 

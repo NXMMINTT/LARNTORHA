@@ -32,10 +32,11 @@ import { Face, Mascot, type Pose } from "@/components/Brand";
 import { waitForOpening } from "@/components/call/openingWait";
 import {
   ackFor,
-  DEFAULT_INTRO,
-  FILLER_MOODS,
+  asGender,
+  FILLER_MOODS_BY,
+  type Gender,
+  LINES,
   newCallId,
-  OPENING_FALLBACK,
   SLOW_MS,
   startRingtone,
   useVoiceOut,
@@ -64,6 +65,8 @@ const RISK_DOT = { red: "bg-danger", yellow: "bg-warn", green: "bg-ok" } as cons
 const MOOD_TH = { good: "อารมณ์ดี", neutral: "ปกติ", low: "ซึม/เหงา", unclear: "ไม่ชัด" } as const;
 const TWO_Q_TH = { not_asked: "ไม่ได้ถาม", negative: "ผลลบ", positive: "ผลบวก" } as const;
 // TC2: the first line always says it is an AI assistant the family signed up for.
+/** The fixed default intro of either voice (the backend gives its audio the demo's warm cue). */
+const isFixedIntro = (text: string) => text === LINES.male.intro || text === LINES.female.intro;
 const OPENING = "สวัสดีครับ ผมชื่อน้องหลาน เป็นผู้ช่วย AI ที่ลูกหลานสมัครไว้ให้โทรมาถามไถ่ทุกวันครับ วันนี้เป็นยังไงบ้างครับ";
 
 const mmss = (s: number) =>
@@ -428,6 +431,8 @@ export function DemoRunner({
   const greetingRef = useRef<ReturnType<typeof liveTurnAction> | null>(null);
   const introRef = useRef<Promise<string> | null>(null);
   const lastFiller = useRef<string | null>(null);
+  // The voice the family picked for this elder (from /call/warm; male until it answers).
+  const genderRef = useRef<Gender>("male");
 
   // "ended" only while the summary runs or after it succeeded; an error leaves the call open to retry.
   const phase: Phase = hungUp && (pending || state.kind === "done") ? "ended" : callPhase;
@@ -560,7 +565,7 @@ export function DemoRunner({
     let filler: Promise<boolean> | null = null;
     // About what the elder just said when a topic is clear, else a filler of the right mood.
     const lastElder = [...history].reverse().find((t) => t.speaker === "elder");
-    const ack = ackFor(lastElder?.text ?? "", lastFiller.current);
+    const ack = ackFor(lastElder?.text ?? "", lastFiller.current, Math.random, genderRef.current);
     lastFiller.current = ack.text;
     void voiceOut.prefetch(ack.text);
     const timer = window.setTimeout(() => {
@@ -605,22 +610,26 @@ export function DemoRunner({
     const callId = newCallId();
     voiceCallId.current = callId;
     liveCallId.current = callId;
-    voiceOut.begin(callId);
+    voiceOut.begin(callId, elderId); // the family's voice for this elder
     setVoiceState("ringing");
     stopRingRef.current = startRingtone();
-    void voiceOut.prefetch(DEFAULT_INTRO, { opening: true });
-    for (const f of FILLER_MOODS.general) void voiceOut.prefetch(f);
+    genderRef.current = "male";
     const intro = fetch("/call/warm", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ call_id: callId, elder_id: elderId }),
     })
-      .then((r) => (r.ok ? (r.json() as Promise<{ intro?: unknown }>) : null))
-      .then((j) => (typeof j?.intro === "string" && j.intro ? j.intro : DEFAULT_INTRO))
-      .catch(() => DEFAULT_INTRO);
+      .then((r) => (r.ok ? (r.json() as Promise<{ intro?: unknown; gender?: unknown }>) : null))
+      .then((j) => {
+        genderRef.current = asGender(j?.gender);
+        return typeof j?.intro === "string" && j.intro ? j.intro : LINES[genderRef.current].intro;
+      })
+      .catch(() => LINES[genderRef.current].intro);
     introRef.current = intro;
     greetingRef.current = intro.then((text) => {
-      void voiceOut.prefetch(text, text === DEFAULT_INTRO ? { opening: true } : undefined);
+      // The intro first (it plays at the tap), then this voice's fillers.
+      void voiceOut.prefetch(text, isFixedIntro(text) ? { opening: true } : undefined);
+      for (const f of FILLER_MOODS_BY[genderRef.current].general) void voiceOut.prefetch(f);
       return liveTurnAction(elderId, "ai", null, [{ speaker: "ai", text }]).then((r) => {
         if (r.ok) void voiceOut.prefetch(r.turn.text);
         return r;
@@ -636,12 +645,12 @@ export function DemoRunner({
     setPhase("live");
     // The intro first, at once: it says น้องหลาน is an AI and is never cut.
     const intro = await Promise.race([
-      introRef.current ?? Promise.resolve(DEFAULT_INTRO),
-      new Promise<string>((r) => window.setTimeout(() => r(DEFAULT_INTRO), 800)),
+      introRef.current ?? Promise.resolve(LINES[genderRef.current].intro),
+      new Promise<string>((r) => window.setTimeout(() => r(LINES[genderRef.current].intro), 800)),
     ]);
     if (gen !== callGen.current) return;
     commit([{ speaker: "ai" as const, text: intro }]);
-    if (!(await speakLine(intro, gen, intro === DEFAULT_INTRO ? { opening: true } : undefined))) return;
+    if (!(await speakLine(intro, gen, isFixedIntro(intro) ? { opening: true } : undefined))) return;
     // Then the rest of the opening (usually ready by now), or a plain question on timeout.
     setVoiceState("thinking");
     setTypingWho("ai");
@@ -655,7 +664,7 @@ export function DemoRunner({
       new Promise<boolean>((r) => window.setTimeout(() => r(false), SLOW_MS)),
     ]);
     if (gen !== callGen.current) return;
-    if (!early && !(await speakLine(FILLER_MOODS.general[0], gen))) return;
+    if (!early && !(await speakLine(FILLER_MOODS_BY[genderRef.current].general[0], gen))) return;
     setVoiceState("thinking");
     const greeting = await waitForOpening(pending);
     const res = greeting.ready ? greeting.value : null;
@@ -664,7 +673,7 @@ export function DemoRunner({
     setNotice(
       res && res.ok && res.turn.source === "script" ? "Amazon Bedrock ไม่พร้อม ใช้บทสำรองแทน" : null,
     );
-    const rest = res && res.ok ? res.turn.text : OPENING_FALLBACK;
+    const rest = res && res.ok ? res.turn.text : LINES[genderRef.current].openingFallback;
     commit([
       {
         speaker: "ai" as const,

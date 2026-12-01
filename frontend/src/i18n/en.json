@@ -1016,5 +1016,13 @@
 "ระยะเวลาสนทนา": "Call length",
 "ไม่พบสัญญาณผิดปกติในสายนี้ (ไม่ได้หมายความว่าปลอดภัยแน่นอน)": "No warning signs in this call (this does not mean the person is safe)",
 "คุณยายสบายดี พูดคุยตามปกติ ทานข้าวและพักผ่อนเพียงพอ ผักบุ้งที่ปลูกไว้ขึ้นแล้ว": "Grandma is well, chatted as usual, eats and rests enough; the morning glory she planted has come up.",
-"คำคั่น/คำรับ/ชวนต่อ": "Fillers/replies/nudges"
+"คำคั่น/คำรับ/ชวนต่อ": "Fillers/replies/nudges",
+"เสียงผู้ชายแทนตัวว่า “ผม” ลงท้าย “ครับ” · เสียงผู้หญิงแทนตัวว่า “หนู” ลงท้าย “ค่ะ”": "The male voice says \"phom\" and ends with \"khrap\" · the female voice says \"nu\" and ends with \"kha\"",
+"เสียงผู้ชาย (ค่าเริ่มต้น)": "Male voice (default)",
+"เสียงผู้หญิง": "Female voice",
+"เสียงผู้ชาย (ฟี) — ค่าเริ่มต้น": "Male voice (Fee) — default",
+"เสียงผู้หญิง (เอริน)": "Female voice (Erin)",
+"ขอโทษค่ะ มีปัญหานิดหน่อย": "Sorry, there is a small problem",
+"ขอบคุณที่คุยกับน้องหลานนะคะ พรุ่งนี้จะโทรมาใหม่ค่ะ": "Thank you for talking with Nong Larn. I will call again tomorrow.",
+"ไม่เป็นไรค่ะ พรุ่งนี้น้องหลานจะโทรมาใหม่": "That's all right. Nong Larn will call again tomorrow."
 }

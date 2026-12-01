@@ -22,8 +22,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "elder_not_found" }, { status: 404 });
   }
   try {
-    const { intro } = await warmCall({ call_id: callId, elder_id: elderId });
-    return NextResponse.json({ intro }, { headers: { "Cache-Control": "no-store" } });
+    const { intro, address, gender } = await warmCall({ call_id: callId, elder_id: elderId });
+    // gender = the voice the family picked: the page says its fixed lines in that voice.
+    return NextResponse.json({ intro, address, gender }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return NextResponse.json({ error: "warm_failed" }, { status: 502 });
   }

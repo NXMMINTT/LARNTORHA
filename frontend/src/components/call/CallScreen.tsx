@@ -26,15 +26,14 @@ import { waitForOpening } from "./openingWait";
 import { streamTurn } from "./turnStream";
 import {
   ackFor,
-  CHECKS,
-  DEFAULT_INTRO,
-  FILLER_MOODS,
+  asGender,
+  FILLER_MOODS_BY,
+  type Gender,
   isSafetyLine,
+  LINES,
   newCallId,
   nextUnused,
-  NUDGES,
   Opening,
-  OPENING_FALLBACK,
   pickFiller,
   SLOW_MS,
   startRingtone,
@@ -54,10 +53,8 @@ const API: Record<CallMode, { base: string; stt: typeof sttSessionAction }> = {
 
 const MAX_AI_TURNS = 24; // same limit as /demo
 const MAX_CALL_MS = 10 * 60 * 1000;
-const RETRY_LINE = "ขอโทษครับ สัญญาณไม่ค่อยดี พูดอีกครั้งได้ไหมครับ";
-const NOT_HEARD = "ผมยังไม่ได้ยินเลยครับ ลองพูดอีกครั้งนะครับ";
-// After 3 quiet rounds in a row: a warm goodbye ({n} = how the family wants the elder addressed).
-const GIVE_UP = "ไม่เป็นไรนะครับ{n} วันนี้ผมขอวางสายก่อนนะครับ พรุ่งนี้เวลาเดิมผมโทรมาใหม่นะครับ";
+// The spoken fixed lines (retry, not heard, the goodbye after 3 quiet rounds, nudges) are in
+// voice.ts LINES, per voice (male ผม/ครับ, female หนู/ค่ะ).
 const AI_DOWN = "ขออภัย น้องหลานตอบไม่ได้ชั่วคราว ระบบอาจขัดข้องหรือตอบช้า กรุณาลองอีกครั้ง";
 const OFFLINE = "อินเทอร์เน็ตหลุด กรุณาตรวจสัญญาณ แล้วกดลองอีกครั้ง";
 const SEND_FAILED = "ขออภัย ส่งสรุปไม่สำเร็จ อาจเป็นเพราะอินเทอร์เน็ต กรุณากดส่งอีกครั้ง";
@@ -189,6 +186,9 @@ export function CallScreen({
   const openingRef = useRef<Opening | null>(null);
   const introRef = useRef<Promise<string> | null>(null);
   const lastFiller = useRef<string | null>(null);
+  // The voice the family picked (from /warm; male until it answers): which fixed lines to say.
+  const genderRef = useRef<Gender>("male");
+  const [gender, setGender] = useState<Gender>("male");
   const audioCache = useRef(new Map<string, Promise<string | null>>());
   const liveRef = useRef(false); // false once hung up: late replies are dropped
   const speakDone = useRef<(() => void) | null>(null);
@@ -256,7 +256,7 @@ export function CallScreen({
   );
 
   const nextFiller = useCallback(() => {
-    const f = pickFiller(lastFiller.current);
+    const f = pickFiller(lastFiller.current, "general", Math.random, genderRef.current);
     lastFiller.current = f;
     return f;
   }, []);
@@ -264,7 +264,7 @@ export function CallScreen({
   /** At most one per turn while thinking: about what the elder just said, else a mood filler. */
   const nextAck = useCallback(() => {
     const lastElder = [...turnsRef.current].reverse().find((t) => t.speaker === "elder");
-    const ack = ackFor(lastElder?.text ?? "", lastFiller.current);
+    const ack = ackFor(lastElder?.text ?? "", lastFiller.current, Math.random, genderRef.current);
     lastFiller.current = ack.text;
     return ack;
   }, []);
@@ -461,7 +461,7 @@ export function CallScreen({
         });
         return;
       }
-      await say(RETRY_LINE);
+      await say(LINES[genderRef.current].retry);
       listen();
       return;
     }
@@ -482,13 +482,14 @@ export function CallScreen({
         notHeard.current += 1;
         const name = addressRef.current || elderName;
         if (notHeard.current > 2) {
-          await say(withName(GIVE_UP, name));
+          await say(withName(LINES[genderRef.current].giveUp, name));
           return void hangUp();
         }
         // Quiet: a soft nudge first, then "can you still hear me?". Unheard speech: ask again.
-        let line = NOT_HEARD;
+        const lines = LINES[genderRef.current];
+        let line = lines.notHeard;
         if (silent) {
-          const pool = notHeard.current === 1 ? NUDGES : CHECKS;
+          const pool = notHeard.current === 1 ? lines.nudges : lines.checks;
           line = withName(nextUnused(pool, usedLines.current), name);
           countVoice(notHeard.current === 1 ? "nudge" : "check");
         }
@@ -548,9 +549,8 @@ export function CallScreen({
     aiFails.current = 0;
     statsRef.current = newStats();
     listenAt.current = null;
-    void audioFor(DEFAULT_INTRO);
+    void audioFor(LINES[genderRef.current].intro);
     usedLines.current = new Set();
-    for (const f of FILLER_MOODS.general) void audioFor(f);
     const opening = new Opening();
     openingRef.current = opening;
     const intro = fetch(`${api.base}/warm`, {
@@ -558,12 +558,22 @@ export function CallScreen({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ call_id: callId, elder_id: elder }),
     })
-      .then((r) => (r.ok ? (r.json() as Promise<{ intro?: unknown; address?: unknown }>) : null))
+      .then((r) =>
+        r.ok ? (r.json() as Promise<{ intro?: unknown; address?: unknown; gender?: unknown }>) : null,
+      )
       .then((j) => {
         if (typeof j?.address === "string") addressRef.current = j.address;
-        return typeof j?.intro === "string" && j.intro ? j.intro : DEFAULT_INTRO;
+        const g = asGender(j?.gender);
+        genderRef.current = g;
+        setGender(g);
+        // The fillers of this voice: cached in S3, ready long before anyone needs one.
+        for (const f of FILLER_MOODS_BY[g].general) void audioFor(f);
+        return typeof j?.intro === "string" && j.intro ? j.intro : LINES[g].intro;
       })
-      .catch(() => DEFAULT_INTRO);
+      .catch(() => {
+        for (const f of FILLER_MOODS_BY[genderRef.current].general) void audioFor(f);
+        return LINES[genderRef.current].intro;
+      });
     introRef.current = intro;
     void intro.then(async (text) => {
       if (opening.done) return;
@@ -614,7 +624,10 @@ export function CallScreen({
     };
     const intro =
       opening.intro ??
-      (await Promise.race([introRef.current ?? DEFAULT_INTRO, sleep(INTRO_WAIT_MS).then(() => DEFAULT_INTRO)]));
+      (await Promise.race([
+        introRef.current ?? LINES[genderRef.current].intro,
+        sleep(INTRO_WAIT_MS).then(() => LINES[genderRef.current].intro),
+      ]));
     const said = [intro];
     await say(intro, heard);
     let i = 0;
@@ -651,8 +664,9 @@ export function CallScreen({
     if (!liveRef.current) return;
     if (!bargeRef.current && said.length === 1) {
       countError("opening_fallback");
-      said.push(OPENING_FALLBACK);
-      await say(OPENING_FALLBACK, heard);
+      const fallback = LINES[genderRef.current].openingFallback;
+      said.push(fallback);
+      await say(fallback, heard);
     }
     if (!liveRef.current) return;
     turnsRef.current = [{ speaker: "ai", text: said.join(" ") }];
@@ -730,7 +744,7 @@ export function CallScreen({
     [],
   );
 
-  const m = MASCOT[phase];
+  const m = phase === "problem" ? { ...MASCOT.problem, label: LINES[gender].sorry } : MASCOT[phase];
   const inCall = phase === "speaking" || phase === "listening" || phase === "thinking";
 
   return (
@@ -817,13 +831,13 @@ export function CallScreen({
 
       {phase === "ready" && mode === "elder" && (
         <div className="mt-2 flex w-full flex-col items-center gap-4">
-          <p className="m-0 text-[20px] text-ink">น้องหลานโทรมาหา{elderName}ครับ</p>
+          <p className="m-0 text-[20px] text-ink">{withName(LINES[gender].calling, elderName)}</p>
           <div className="flex w-full items-start justify-around">
             <CallButton
               label="ไม่รับ"
               tone="red"
               onClick={() => {
-                setResult({ kind: "error", message: "ไม่เป็นไรครับ พรุ่งนี้น้องหลานจะโทรมาใหม่" });
+                setResult({ kind: "error", message: LINES[gender].tomorrow });
                 setPhase("ended");
               }}
               icon={<PhoneOff className="size-9" />}
@@ -979,7 +993,7 @@ export function CallScreen({
         <div className="flex w-full flex-col gap-3">
           {result?.kind === "done" && mode === "elder" && (
             <p className="m-0 rounded-2xl bg-white px-4 py-3 text-[19px] text-ink shadow-sm">
-              ขอบคุณที่คุยกับน้องหลานนะครับ พรุ่งนี้จะโทรมาใหม่ครับ
+              {LINES[gender].thanks}
             </p>
           )}
           {result?.kind === "done" && mode === "osm" && (

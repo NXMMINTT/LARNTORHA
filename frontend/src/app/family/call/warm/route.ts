@@ -11,8 +11,9 @@ export async function POST(request: NextRequest) {
   const callId = typeof body?.call_id === "string" && CALL_ID.test(body.call_id) ? body.call_id : "";
   if (!callId) return NextResponse.json({ error: "bad_request" }, { status: 422 });
   try {
-    const { intro } = await warmCall({ call_id: callId }, "elder");
-    return NextResponse.json({ intro }, { headers: { "Cache-Control": "no-store" } });
+    const { intro, address, gender } = await warmCall({ call_id: callId }, "elder");
+    // gender = the voice the family picked: the page says its fixed lines in that voice.
+    return NextResponse.json({ intro, address, gender }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     const status = e instanceof ApiError && (e.status === 429 || e.status === 401) ? e.status : 502;
     return NextResponse.json({ error: "warm_failed" }, { status });

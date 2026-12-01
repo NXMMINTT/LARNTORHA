@@ -248,6 +248,8 @@ def merge(
 
     # The family's texts speak in น้องหลาน's voice: endings follow the voice they picked (2 Dec).
     family = fix_endings(out.summary_family, ctx.gender)
+    if family != out.summary_family:
+        warnings.append("family_endings_fixed")  # the prompt missed the voice (eval counts it)
     if not family_text_is_safe(family, ctx, out.med_taken):
         family = family_template(ctx, risk)
         warnings.append("family_summary_replaced")
