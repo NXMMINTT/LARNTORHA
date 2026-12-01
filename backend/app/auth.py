@@ -136,6 +136,11 @@ class RateLimiter:
             q.append(now)
             return True
 
+    def forget(self, key: str) -> None:
+        """A successful login clears its key, so only wrong guesses add up."""
+        with self._lock:
+            self._hits.pop(key, None)
+
     def reset(self) -> None:
         with self._lock:
             self._hits.clear()

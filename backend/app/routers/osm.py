@@ -36,12 +36,15 @@ class NoteIn(BaseModel):
 
 @router.post("/login")
 def login(body: LoginIn, request: Request, deps: DepsDep) -> dict[str, str]:
-    if not deps.login_limiter.allow(f"{client_ip(request)}|{body.phone}"):
+    key = f"{client_ip(request)}|{body.phone}"
+    if not deps.login_limiter.allow(key):
         raise HTTPException(429, "rate_limited")
     osm = deps.repo.get_osm_by_phone(body.phone)
     ok = verify_password(body.password, osm.password_hash if osm else DUMMY_HASH)
     if osm is None or not ok:
         raise HTTPException(401, "invalid_credentials")
+    # Only wrong passwords count (the demo reset no longer clears this limiter: code review S1).
+    deps.login_limiter.forget(key)
     token, exp = issue_session(osm.id, deps.settings.session_secret)
     return {"session": token, "expires_at": exp.isoformat()}
 

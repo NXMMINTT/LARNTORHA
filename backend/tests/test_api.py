@@ -512,6 +512,18 @@ def test_login_and_wrong_password(env: dict[str, Any]) -> None:
     assert me["referral_code"] == "OSM-DEMO" and "password_hash" not in me
 
 
+def test_only_wrong_passwords_count_and_demo_reset_keeps_them(env: dict[str, Any]) -> None:
+    """Code review S1: /v1/demo/reset keeps the login limiter; good logins do not add up."""
+    c = env["client"]
+    for _ in range(6):
+        login(c)  # more than the limit of 5, all correct
+    wrong = {"phone": "0812345678", "password": "x"}
+    for _ in range(5):
+        assert c.post("/v1/osm/login", json=wrong, headers=H).status_code == 401
+    assert c.post("/v1/demo/reset", headers=H).status_code == 200
+    assert c.post("/v1/osm/login", json=wrong, headers=H).status_code == 429
+
+
 def test_internal_token_required(env: dict[str, Any]) -> None:
     r = env["client"].post(
         "/v1/osm/login", json={"phone": "0812345678", "password": "demo-password"}

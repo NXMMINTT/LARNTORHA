@@ -133,7 +133,8 @@ test("/family/call: stalled opening speaks one plain fallback and ignores late a
     await f.opening.request.promise;
     await page.getByRole("button", { name: "รับสาย" }).click();
     await expect(page.getByText(INTRO, { exact: true })).toBeVisible();
-    await expect.poll(() => f.requests, { timeout: 6500 }).toEqual([INTRO, FALLBACK]);
+    // intro + one filler after SLOW_MS + OPENING_MAX_WAIT_MS, then the plain question
+    await expect.poll(() => f.requests, { timeout: 10000 }).toEqual([INTRO, FALLBACK]);
     await expect(page.getByText(MIC_PANEL)).toBeVisible();
     const late = page.waitForResponse((res) => res.url().endsWith("/family/call/turn"));
     f.opening.release.resolve();
