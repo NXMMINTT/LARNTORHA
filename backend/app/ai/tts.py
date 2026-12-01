@@ -33,6 +33,7 @@ from typing import Any, Protocol
 import httpx
 
 from app import metrics
+from app.ai import audio_tags
 from app.services import usage
 
 log = logging.getLogger("larntorha.tts")
@@ -194,9 +195,12 @@ class TtsService:
         max_chars_per_call: int = 1500,
         max_call_sec: int = 600,
         clock: Callable[[], float] = time.monotonic,
+        *,
+        audio_tags_enabled: bool = False,
     ) -> None:
         self.provider, self.cache, self.max_chars_per_call = provider, cache, max_chars_per_call
         self.max_call_sec, self.clock = max_call_sec, clock
+        self.audio_tags_enabled = audio_tags_enabled
         self._billed: OrderedDict[str, int] = OrderedDict()
         self._started: OrderedDict[str, float] = OrderedDict()
 
@@ -230,9 +234,26 @@ class TtsService:
             self._billed.popitem(last=False)
         return total
 
-    def speak(self, call_id: str, text: str, voice_id: str | None = None) -> Speech:
-        text = normalize(text)
+    def speak(
+        self,
+        call_id: str,
+        text: str,
+        voice_id: str | None = None,
+        *,
+        audio_cue: str | None = None,
+        urgent: bool = True,
+    ) -> Speech:
+        """Optional internal A/B cue. A caller must explicitly confirm the line is non-urgent."""
         provider = self.voice(voice_id)
+        rendered = audio_tags.render(
+            text, audio_cue, enabled=self.audio_tags_enabled and provider.name == "elevenlabs",
+            model_id=provider.model_id, urgent=urgent,
+        )
+        plain_text = normalize(text)
+        text = normalize(rendered)
+        # A tag must not make an otherwise playable sentence exceed the request cap.
+        if len(text) > MAX_SENTENCE:
+            text = plain_text
         mime = provider.mime
         if not text:
             return Speech(None, mime, False, 0, "empty")
@@ -246,6 +267,9 @@ class TtsService:
             self._log(call_id, 0, cached=True)
             return Speech(audio, mime, True, 0, "cached")
         if self.billed_for(call_id) + len(text) > self.max_chars_per_call:
+            # Preserve plain playback when the optional markup alone would spend the call budget.
+            if text != plain_text:
+                return self.speak(call_id, plain_text, voice_id)
             metrics.count("tts_call_cap", provider=self.provider.name)
             log.info("tts call=%s over cap (%d chars)", call_ref(call_id), self.max_chars_per_call)
             return Speech(None, mime, False, 0, "call_cap")
@@ -287,6 +311,7 @@ def make_tts(
     region: str = "ap-southeast-1",
     max_chars_per_call: int = 1500,
     max_call_sec: int = 600,
+    audio_tags_enabled: bool = False,
 ) -> TtsService:
     p: TtsProvider
     if provider == "elevenlabs":
@@ -307,4 +332,6 @@ def make_tts(
         cache = S3Cache(cache_bucket, boto3.client("s3", region_name=region))
     else:
         cache = MemoryCache()
-    return TtsService(p, cache, max_chars_per_call, max_call_sec)
+    return TtsService(
+        p, cache, max_chars_per_call, max_call_sec, audio_tags_enabled=audio_tags_enabled
+    )

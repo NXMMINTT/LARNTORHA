@@ -22,6 +22,7 @@ import { Mascot, type Pose } from "@/components/Brand";
 import { micBlocked, useSpeech, type SpeechFail } from "@/components/demo/useSpeech";
 
 import { useBargeIn } from "./bargeIn";
+import { waitForOpening } from "./openingWait";
 import { streamTurn } from "./turnStream";
 import {
   ackFor,
@@ -365,7 +366,7 @@ export function CallScreen({
 
   /**
    * น้องหลาน's next line for the chat so far, spoken sentence by sentence as it streams in
-   * (/call/turn), with a filler if the first sentence is slow. If the stream fails before any
+   * (/call/turn), with one short acknowledgement if it is slow (F1). If the stream fails before any
    * sentence, the one-piece server action answers instead.
    */
   const reply = useCallback(async () => {
@@ -524,7 +525,7 @@ export function CallScreen({
   /**
    * Everything the first seconds need, before anyone answers: /warm wakes the elder's AgentCore
    * session and fetches memory and returns the fixed intro (greeting + "I am an AI"); its audio,
-   * the default intro's and the fillers' come from the TTS cache; the rest of the opening streams
+   * and the default intro's come from the TTS cache; the rest of the opening streams
    * into an Opening buffer. Nothing here waits for liveRef: it all runs while the phone rings.
    */
   const prepare = useCallback(() => {
@@ -555,6 +556,7 @@ export function CallScreen({
       .catch(() => DEFAULT_INTRO);
     introRef.current = intro;
     void intro.then(async (text) => {
+      if (opening.done) return;
       opening.intro = text;
       void audioFor(text);
       const history: Turn[] = [{ speaker: "ai", text }];
@@ -562,6 +564,7 @@ export function CallScreen({
         elder,
         history,
         (s) => {
+          if (opening.done) return;
           void audioFor(s); // fetch the audio now, the elder has not even answered yet
           opening.push(s);
         },
@@ -569,11 +572,13 @@ export function CallScreen({
         callId,
         `${api.base}/turn`,
       );
+      if (opening.done) return;
       if (res.ok || res.said.length) {
         opening.finish(res.ok ? res.turn.text : res.said.join(" "));
         return;
       }
       const one = await safeLiveTurn(mode, elder, history, callId);
+      if (opening.done) return;
       if (one.ok) {
         void audioFor(one.turn.text);
         opening.push(one.turn.text);
@@ -584,8 +589,8 @@ export function CallScreen({
 
   /**
    * The opening, from the tap: the intro plays at once (it says น้องหลาน is an AI and is never cut
-   * short by the rules), then the rest as it arrives; a filler if it is slow; a plain question
-   * if it never comes. The transcript gets one AI line with what was actually said.
+   * short by the rules), then the rest as it arrives. If the opening stalls, use a plain
+   * question only if nothing else was spoken. The transcript contains what was said.
    */
   const greet = useCallback(async () => {
     setProblem(null);
@@ -617,10 +622,19 @@ export function CallScreen({
         sleep(SLOW_MS).then(() => false),
       ]);
       if (!ready && fillers < 1 && liveRef.current) {
-        fillers += 1; // one filler per turn at most
+        fillers += 1; // one filler per turn at most (F1)
         countError("opening_filler");
         countVoice("filler");
         await say(nextFiller(), heard);
+        continue;
+      }
+      if (!ready) {
+        // still nothing: wait a little more, then the plain question (feature/tester-voice-preview)
+        const late = await waitForOpening(opening.next(i));
+        if (!late.ready) {
+          opening.finish(null); // ignore late opening audio after the fallback
+          break;
+        }
       }
     }
     if (!liveRef.current) return;
@@ -844,6 +858,9 @@ export function CallScreen({
           >
             ให้น้องหลานโทรมา (ทดสอบ)
           </button>
+          <Link href="/call/voice-preview" className="py-2 text-center text-sm font-semibold text-brand-700 underline">
+            ลองฟังเสียงเทียบ Inline Audio Tags
+          </Link>
           {!speech.supported && (
             <p className="m-0 text-[15px] text-danger">เบราว์เซอร์นี้ใช้ไมค์ไม่ได้ ลอง Chrome หรือ Safari</p>
           )}

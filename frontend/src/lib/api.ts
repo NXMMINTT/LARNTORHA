@@ -250,6 +250,7 @@ export const runDemoCall = (
 
 export const runLiveTurn = (body: {
   call_id?: string;
+  voice_call_id?: string;
   elder_id: string;
   role: "ai" | "elder";
   scenario_id: string | null;
@@ -309,18 +310,20 @@ export async function synthesizeSpeech(
   text: string,
   elderId?: string,
   who: "osm" | "elder" = "osm",
+  demoVoice?: { opening?: boolean; voice_grant?: string },
 ): Promise<{ audio: ArrayBuffer; mime: string; cached: boolean } | null> {
   const base = process.env.BACKEND_URL;
   const token = process.env.INTERNAL_API_TOKEN;
   if (!base || !token) throw new Error("BACKEND_URL and INTERNAL_API_TOKEN must be set");
-  const res = await fetch(`${base}${who === "elder" ? "/v1/elder" : "/v1/demo"}/tts`, {
+  const path = who === "elder" ? "/v1/elder/tts" : demoVoice ? "/v1/demo/voice/tts" : "/v1/demo/tts";
+  const res = await fetch(`${base}${path}`, {
     method: "POST",
     headers: {
       ...(await baseHeaders(token)),
       ...(await elderAuth(who)),
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ call_id: callId, text, elder_id: elderId }),
+    body: JSON.stringify({ call_id: callId, text, elder_id: elderId, ...demoVoice }),
     cache: "no-store",
   });
   if (res.status === 204) return null;
