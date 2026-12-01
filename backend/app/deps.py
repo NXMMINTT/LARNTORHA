@@ -8,6 +8,7 @@ from app.ai.analyzer import Analyzer, BedrockAnalyzer
 from app.ai.bedrock_client import BedrockSettings, ConverseClient, make_client
 from app.ai.fake import FakeAnalyzer
 from app.ai.memory import ElderMemoryStore, make_memory, make_translator
+from app.ai.memory_notes import DynamoPolicy, LocalPolicy, RollingNotes, make_rolling_notes
 from app.ai.tts import TtsService, make_tts
 from app.auth import RateLimiter
 from app.config import Settings
@@ -33,6 +34,7 @@ class Deps:
     tts: TtsService = field(default_factory=lambda: make_tts("fake"))
     # Per-elder memory on AgentCore Memory (None = off: no events written, nothing recalled).
     memory: ElderMemoryStore | None = None
+    rolling: RollingNotes | None = None
     login_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(5, 15 * 60))
     register_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(10, 60 * 60))
     demo_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(30, 60))
@@ -91,6 +93,14 @@ def build_deps(s: Settings) -> Deps:
             audio_tags_enabled=s.demo_mode,
         ),
         demo_limiter=RateLimiter(s.demo_requests_per_min, 60),
+        rolling=(
+            make_rolling_notes(
+                s.elder_memory_id, s.aws_region,
+                DynamoPolicy(repo.client, s.dynamodb_table) if isinstance(repo, DynamoRepo)
+                else LocalPolicy(),
+            )
+            if s.rolling_memory_enabled and s.elder_memory_id else None
+        ),
         memory=(
             make_memory(
                 s.elder_memory_id,

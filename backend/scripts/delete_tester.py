@@ -3,7 +3,7 @@
 Removes the tester's อสม. account, consent, their made-up elders with every item under them
 (calls, guardians, alerts, follow-ups, settings, questions, transcripts), the lookups that point
 to them, the usage counters of their calls, the AgentCore Memory records + events of their
-elders, and their password in Secrets Manager.
+elders (including the rolling notes of §00.10), and their password in Secrets Manager.
 
     cd backend
     uv run python scripts/delete_tester.py --table <app table> --phone 0990000001     # dry run
@@ -25,6 +25,7 @@ import boto3
 from botocore.exceptions import ClientError
 
 from app.ai.memory import make_memory
+from app.ai.memory_notes import DynamoPolicy, make_rolling_notes
 from app.domain.models import TESTER_PHONE_PREFIX
 from app.repo.dynamo import DynamoRepo, _encode, _key
 
@@ -57,6 +58,12 @@ def main() -> int:
         sys.exit(f"ลบได้เฉพาะบัญชีผู้ทดสอบ (ขึ้นต้น {TESTER_PHONE_PREFIX})")
     repo = DynamoRepo(a.table, a.region)
     memory = make_memory(a.memory_id, a.region) if a.memory_id else None
+    # Rolling notes live in their own hashed namespace: forget_all() does not reach them.
+    rolling = (
+        make_rolling_notes(a.memory_id, a.region, DynamoPolicy(repo.client, repo.table_name))
+        if a.memory_id
+        else None
+    )
     sm = boto3.client("secretsmanager", region_name=a.region)
     found = 0
     for phone in phones:
@@ -72,6 +79,8 @@ def main() -> int:
         for e in elders:  # type: ignore[union-attr]
             if memory:
                 memory.forget_all(e.id)
+            if rolling:
+                rolling.forget(e.id)  # before clear_demo, which then drops its policy item
             for cid in calls[e.id]:  # type: ignore[index]
                 raw = cid.removeprefix("demo_")
                 repo.client.delete_item(

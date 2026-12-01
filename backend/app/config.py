@@ -57,6 +57,7 @@ class Settings(BaseSettings):
     escalation_lambda_arn: str = ""
     escalation_role_arn: str = ""
     retain_transcript_days: int = 0
+    rolling_memory_enabled: bool = False
 
     # น้องหลาน's voice (CLAUDE.md §00.1). fake = silent audio for dev/tests, no network.
     tts_provider: Literal["fake", "elevenlabs"] = "fake"

@@ -30,6 +30,10 @@ inclusion: always
 
 ## Branch และการ deploy
 
+- **ก่อนเริ่มงานทุกครั้ง** (2 ธ.ค.): `git fetch` ทุก remote แล้วเทียบ main ในเครื่องกับ `codecommit/main` และ `origin/main` (`git rev-list --left-right --count main...codecommit/main`) ถ้าตามหลังให้ merge ก่อนเริ่ม
+
+- **ห้ามซ่อน error ของ git, deploy หรือคำสั่ง AWS ทุกกรณี** (2 ธ.ค.): ห้ามกลบด้วย `2>/dev/null`, `|| true`, `try/except: pass` หรือสรุปว่า "สำเร็จ" โดยไม่ดู exit code · ถ้า push ถูกปฏิเสธ (เช่น non-fast-forward) ให้หยุดแล้วรายงานมายมิ้น ห้าม force push หรือหาทางอ้อมเอง
+
 - ทำงานบน main ได้ commit ย่อยต่อฟีเจอร์ test ต้องผ่านก่อน commit
 
 - push ขึ้น CodeCommit (remote ที่ชี้ไป CodeCommit) ทุกครั้ง ส่วน GitHub มายมิ้น push เอง

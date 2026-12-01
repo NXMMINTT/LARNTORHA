@@ -4,9 +4,9 @@
 import { ClipboardCheck, Eye, Flag, MessageSquareText, Sparkles } from "lucide-react";
 import Link from "next/link";
 
-import { aiFeedbackAction, followUpAction } from "@/app/dashboard/actions";
+import { aiFeedbackAction, followUpAction, followUpReviewAction } from "@/app/dashboard/actions";
 import { formatThaiDateTime } from "@/lib/format";
-import type { DailyEntry, FeedbackReason, FollowUp, FollowUpKind } from "@/lib/types";
+import type { DailyEntry, FeedbackReason, FollowUp, FollowUpKind, PendingFollowUp } from "@/lib/types";
 
 export const FEEDBACK_LABEL: Record<FeedbackReason, string> = {
   wrong_status: "ระดับความเสี่ยงผิด",
@@ -95,7 +95,9 @@ export function DayTools({ elderId, d }: { elderId: string; d: DailyEntry }) {
 }
 
 /** Follow-ups by type for this elder: a form and the last 30 days. */
-export function FollowUpPanel({ elderId, items }: { elderId: string; items: FollowUp[] }) {
+export function FollowUpPanel({ elderId, items, pending }: {
+  elderId: string; items: FollowUp[]; pending: PendingFollowUp[];
+}) {
   return (
     <section
       className="rounded-3xl border border-line bg-white p-5 shadow-sm"
@@ -104,6 +106,34 @@ export function FollowUpPanel({ elderId, items }: { elderId: string; items: Foll
       <h2 className="m-0 mb-3 flex items-center gap-2 text-lg font-bold text-ink">
         <ClipboardCheck aria-hidden className="size-5 text-brand-600" /> บันทึกการติดตาม
       </h2>
+      {pending.length > 0 && (
+        <section aria-label="คิวติดตาม" className="mb-4 rounded-2xl bg-slate-50 p-3">
+          <h3 className="m-0 text-base font-bold">คิวติดตาม</h3>
+          <p className="mt-1 text-sm text-ink-muted">AI เสนอจากการเปลี่ยนแปลงที่สังเกตได้ อสม. เป็นผู้ตรวจและยืนยัน</p>
+          <ul className="m-0 flex list-none flex-col gap-3 p-0">
+            {pending.map((f) => (
+              <li key={f.call_id} className="rounded-xl border border-line bg-white p-3">
+                <p className="m-0"><strong>{f.status === "needs_review" ? "รอตรวจสอบ" : "รอติดตาม"}</strong> · {formatThaiDateTime(f.observed_at)}</p>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <Link className={btn} href={`/dashboard/elders/${encodeURIComponent(elderId)}/calls/${encodeURIComponent(f.call_id)}`}>ดูข้อมูลสาย</Link>
+                  {f.status === "needs_review" ? (
+                    <form action={followUpReviewAction.bind(null, elderId, f.call_id, "confirm")}>
+                      <button className={btn}>ยืนยันติดตาม</button>
+                    </form>
+                  ) : (
+                    <form action={followUpReviewAction.bind(null, elderId, f.call_id, "complete")}>
+                      <button className={btn}>ติดตามเสร็จแล้ว</button>
+                    </form>
+                  )}
+                  <form action={followUpReviewAction.bind(null, elderId, f.call_id, "cancel")}>
+                    <button className={btn}>ยกเลิกรายการ</button>
+                  </form>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <form action={followUpAction.bind(null, elderId)} className="flex flex-col gap-2">
         <fieldset className="m-0 flex flex-wrap gap-3 border-0 p-0">
           <legend className="sr-only">ประเภท</legend>

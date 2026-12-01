@@ -127,3 +127,24 @@
 - สำคัญ: แก้ 16 + บางส่วน 1 · ที่เหลือแก้ข้ามหลายไฟล์หรือไม่มี test คุม จึงยังไม่แก้ตามกติกาของรอบนี้
 - เล็กน้อย: จดไว้ (แก้ที่เป็นการลบโค้ด/แก้ comment 6 ข้อ)
 - รอตัดสินใจ: S2 รหัสบัญชีเดโม · E12 "ล้ม" เฉย ๆ ควรเป็นแดงไหม · M6 ลบ branch `codecommit/deploy/aws` · R7 การ์ดแดงซ้อนต่อสาย
+## รีวิวงาน b23 ของ Hermes ก่อน deploy b24 (2 ธ.ค.)
+
+ขอบเขต: `45bda10..a46e2e4` (ความจำ 30 วัน `ai/memory_notes.py`, คิวติดตามของ อสม.) หลัง merge `codecommit/main` เข้า main
+
+| # | ไฟล์:บรรทัด | ปัญหา | ระดับ | วิธีแก้ | สถานะ |
+|---|---|---|---|---|---|
+| B1 | backend/scripts/delete_tester.py:59 | "ลบข้อมูลผู้ทดสอบคำสั่งเดียว" เรียกแค่ `memory.forget_all` ซึ่งไม่ถึง namespace ของ rolling notes (`/elders/<sha256>/rolling-v1/`) → โน้ตของผู้ทดสอบค้างใน AgentCore ได้ถึง 31 วันหลังลบ (ขัด PDPA / §00.2 "ถอน consent แล้วลบความจำทั้งหมด") | ร้ายแรง | เรียก `RollingNotes.forget` ก่อน `clear_demo` | ✅ |
+| B2 | backend/app/routers/demo.py `reset` | ผู้สูงอายุเดโมใช้ id คงที่ `clear_demo` ลบ policy ใน DynamoDB แต่ไม่ลบโน้ตใน AgentCore → หลังรีเซ็ต น้องหลานหยิบเรื่องจากรอบเดโมก่อนมาพูด | สำคัญ | `rolling.forget` ทุกคนของ อสม. เดโมก่อน `clear_demo` (error ไม่ขวางรีเซ็ต) + test `test_demo_reset_forgets_rolling_notes` | ✅ |
+| B3 | (ยังไม่มี endpoint) | ยังไม่มีทางถอน consent (1) ของผู้สูงอายุ (§16) · ตอนนี้ไม่มี consent → ไม่บันทึก/ไม่หยิบ/ไม่แสดง แต่โน้ตเก่ายังอยู่จนหมดอายุ 31 วัน | สำคัญ | เมื่อทำ endpoint ถอน consent ต้องเรียก `rolling.forget` + `memory.forget_all` | ⏳ |
+| B4 | backend/app/routers/family.py:96,109 | ปุ่มลบความจำตอบ 404 ถ้า `deps.memory` เป็น None แม้มี `deps.rolling` (production ตั้งทั้งคู่ จึงไม่กระทบตอนนี้) | เล็กน้อย | เช็ก `deps.memory is None and deps.rolling is None` | ⏳ |
+| B5 | frontend/tests/e2e/osm-tools.spec.ts:45 | เทสคิวติดตามต้องใช้ backend ทดสอบเฉพาะที่ตั้ง `change_suggests_yellow` (FakeAnalyzer ไม่ตั้ง) จึง skip ในชุดปกติ · ถ้าตั้ง `E2E_FOLLOWUP_CALLS_TOKEN` กับ backend ธรรมดาจะ fail และทิ้งข้อมูลค้างให้ `screens` ล้นจอ | เล็กน้อย | ให้ FakeAnalyzer ตั้งค่าจากคำทดสอบ หรือจดวิธีรันไว้ | ⏳ |
+
+ผ่าน (ไม่ต้องแก้):
+- **consent (1) ทุกจุด:** บันทึก (`calls.py` เช็กซ้ำจาก repo ก่อนเขียน), หยิบ (`recall`), แสดงใน `/family/memories`, warm, สายสด, และ fallback ไม่ดึงหัวข้อเก่าที่ไม่ผ่านตัวกรองกลับมา
+- **ไม่เก็บ 2Q/9Q เลขบัญชี ที่อยู่:** โน้ตเป็นหัวข้อจากรายการคงที่ 8 หัวข้อ (`RULES`) ไม่เก็บถ้อยคำจริง · บรรทัดที่มีตัวเลข บัญชี เบอร์ ที่อยู่ โรค ยา 2q/9q เศร้า ทำร้าย ถูกตัดทิ้ง · เก็บเฉพาะสายเขียว ฟังชัด AI สรุปสำเร็จ
+- **ลูกหลานดูและลบได้:** `/family/memories` อ่านโน้ต · ลบทีละเรื่องลบทั้งหัวข้อ + ตั้งเส้นตัด (กันสายที่สรุปช้ามาเขียนทับ) · "ลบทั้งหมด" ลบทั้งโน้ตและความจำเดิม
+- **≤ 2 เรื่องต่อสาย:** `recall` ตัด `[:2]` หลังตัดซ้ำ และกรองหน้าต่าง 30 วัน
+- **namespace แยกคน:** sha256 ของ `elder_id` ทำให้ id แปลก ๆ ขยายการอ่านไม่ได้
+- **คิวติดตาม อสม.:** อ่านและเปลี่ยนสถานะผ่าน `dash.owned_elder` (ต้องเป็น อสม. ที่ดูแล + consent (3)) อสม. คนอื่นได้ 404 · เขียนคิวเฉพาะเมื่อมี consent (1)+(3) ไม่ใช่แดง/2Q/self-harm · เปลี่ยนสถานะแบบ conditional กันกดซ้อน
+
+เทสหลังแก้: backend ruff · mypy (app) · pytest 374 ผ่าน · frontend tsc · eslint · vitest 92 · build · Playwright 21 ผ่าน 1 skip (B5)

@@ -83,6 +83,8 @@
 
 ### 00.5 วิธีทำงาน
 
+- **ก่อนเริ่มงานทุกครั้ง** (มายมิ้นกำหนด 2 ธ.ค.): `git fetch` ทุก remote แล้วเทียบ `main` กับ `codecommit/main` และ `origin/main` ถ้าตามหลังให้ merge ก่อนเริ่ม
+- **ห้ามซ่อน error ของ git, deploy หรือคำสั่ง AWS ทุกกรณี** (มายมิ้นกำหนด 2 ธ.ค.): ห้ามกลบ output/exit code หรือรายงานว่าสำเร็จโดยไม่ได้ตรวจ · ถ้า push ถูกปฏิเสธต้องหยุดแล้วรายงาน ห้าม force push หรือหาทางอ้อมเอง
 - ทำทีละงาน สรุปสั้นๆ ว่าแก้อะไร ไฟล์ไหน ทดสอบอย่างไร แล้วรอผู้ใช้ก่อนไปงานถัดไป
 - รัน test ตาม §13 ให้ผ่านก่อนบอกว่าเสร็จ
 - เพิ่ม env ใหม่ให้ใส่ชื่อ (ไม่ใส่ค่า) ใน `.env.example` และ §11
@@ -836,6 +838,7 @@ BEDROCK_TIMEOUT_SEC=20
 RETAIN_TRANSCRIPT_DAYS=0
 AGENTCORE_RUNTIME_ARN=          # น้องหลานบน AgentCore Runtime (ว่าง = Converse ใน backend)
 ELDER_MEMORY_ID=                # AgentCore Memory (ElderMemory) ความจำรายคน §00.10 (ว่าง = ปิด)
+ROLLING_MEMORY_ENABLED=        # opt-in to topic notes with a 30-day recall window
 ESCALATION_LAMBDA_ARN=          # ตรวจการ์ดแดงระหว่างสายที่ 5 นาที (stack larntorha-escalation; ว่าง = คิดจากเวลาอย่างเดียว)
 ESCALATION_ROLE_ARN=            # role ที่ EventBridge Scheduler ใช้เรียก Lambda
 LIFF_ID=                        # LIFF ของ /family: ข้อความ "น้องหลานโทรมา" เปิด liff.line.me/<id>/call (§00.1)

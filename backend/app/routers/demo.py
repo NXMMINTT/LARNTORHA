@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from app import metrics
 from app.ai.agentcore import build_profile
+from app.ai.analyzer import AnalysisContext
 from app.ai.demo_cue import choose_demo_cue
 from app.ai.demo_voice_grant import issue_demo_voice_grant, verify_demo_voice_grant
 from app.ai.live_call import (
@@ -247,7 +248,7 @@ def live_turn(body: LiveTurnIn, deps: DepsDep) -> dict[str, Any]:
         )
     if body.role == "ai":
         alert_if_urgent(deps, elder, body.call_id, body.history)
-    with usage.recording(deps.repo, body.call_id):
+    with usage.recording(deps.repo, body.call_id or body.voice_call_id):
         turn = _live_turn(body, deps, elder, brief)
     if turn.get("agent_flagged") and not turn.get("urgent"):
         alert_from_agent(deps, elder, body.call_id, body.history)
@@ -271,16 +272,18 @@ def live_turn(body: LiveTurnIn, deps: DepsDep) -> dict[str, Any]:
 def _live_turn(
     body: LiveTurnIn, deps: Deps, elder: Elder, brief: ScenarioBrief | None
 ) -> dict[str, Any]:
+    ctx, memories = live_context(
+        deps, elder, body.call_id or body.voice_call_id, allow_recall=body.role == "ai"
+    )
     if body.role == "ai" and deps.agent_runtime is not None:
         # น้องหลาน on AgentCore Runtime; on any failure the in-process path below answers instead.
-        ctx = call_context(deps, elder)
         profile = build_profile(
             elder,
-            ctx.recent_topics,
+            [] if deps.settings.rolling_memory_enabled else ctx.recent_topics,
             deps.repo.list_calls(elder.id, 14),
             deps.repo.list_open_tasks(elder.id),
             datetime.now(UTC),
-            recall(deps, elder, body.call_id),
+            memories,
             ctx.family_question,
             deps.repo.get_assistant_settings(elder.id),
             ctx.gender,
@@ -294,9 +297,7 @@ def _live_turn(
         if deps.live_client is not None
         else None
     )
-    turn = next_turn(
-        deps.live_client, live_settings, body.role, call_context(deps, elder), body.history, brief
-    )
+    turn = next_turn(deps.live_client, live_settings, body.role, ctx, body.history, brief)
     return turn.as_dict()
 
 
@@ -355,7 +356,7 @@ def live_turn_stream(body: LiveStreamIn, deps: DepsDep) -> StreamingResponse:
     if elder is None:
         raise HTTPException(404, "elder_not_found")
     alert_if_urgent(deps, elder, body.call_id, body.history)
-    ctx = call_context(deps, elder)
+    ctx, memories = live_context(deps, elder, body.call_id)
     s = deps.settings
     live_settings = (
         LiveCallSettings(s.bedrock_model_id, s.bedrock_guardrail_id, s.bedrock_guardrail_version)
@@ -370,11 +371,11 @@ def live_turn_stream(body: LiveStreamIn, deps: DepsDep) -> StreamingResponse:
     if runtime is not None:
         profile = build_profile(
             elder,
-            ctx.recent_topics,
+            [] if deps.settings.rolling_memory_enabled else ctx.recent_topics,
             deps.repo.list_calls(elder.id, 14),
             deps.repo.list_open_tasks(elder.id),
             datetime.now(UTC),
-            recall(deps, elder, body.call_id),
+            memories,
             ctx.family_question,
             deps.repo.get_assistant_settings(elder.id),
             ctx.gender,
@@ -448,11 +449,37 @@ def _send_alert(deps: Deps, elder: Elder, call_id: str, reason: str, self_harm: 
         log.error("urgent_alert_failed error=%s", type(e).__name__)
 
 
+def live_context(
+    deps: Deps, elder: Elder, call_id: str | None, *, allow_recall: bool = True
+) -> tuple[AnalysisContext, dict[str, list[str]]]:
+    ctx = call_context(deps, elder)
+    memories = (
+        recall(deps, elder, call_id)
+        if allow_recall and (deps.settings.rolling_memory_enabled or deps.agent_runtime)
+        else {}
+    )
+    if deps.settings.rolling_memory_enabled:
+        # Losing AgentCore must not bring back older/sensitive call topics through the fallback.
+        ctx.recent_topics = memories.get("stories", [])
+    elif not elder.consents.record_conversation:
+        ctx.recent_topics = []
+    return ctx, memories
+
+
 def recall(deps: Deps, elder: Elder, call_id: str | None) -> dict[str, list[str]]:
     """≤ 2 remembered stories for the profile (fetched once per call, see ElderMemoryStore)."""
-    if deps.memory is None or not elder.consents.record_conversation:
+    if not elder.consents.record_conversation:
         return {}
-    return deps.memory.recall(elder.id, call_id)
+    if deps.settings.rolling_memory_enabled:
+        if deps.rolling is None:
+            return {}
+        try:
+            notes = deps.rolling.read(elder.id, call_id=call_id or "")
+            return {"stories": list(dict.fromkeys(n.text for n in notes))[:2]}
+        except Exception as exc:
+            log.warning("rolling note lookup failed: %s", type(exc).__name__)
+            return {}
+    return deps.memory.recall(elder.id, call_id) if deps.memory else {}
 
 
 def voice_for(deps: Deps, elder_id: str | None) -> str | None:
@@ -531,6 +558,14 @@ def _tts_response(body: TtsIn, deps: Deps, cue: str | None = None) -> Response:
 def reset(deps: DepsDep) -> dict[str, bool]:
     if not isinstance(deps.repo, (MemoryRepo, DynamoRepo)):
         raise HTTPException(409, "reset_only_for_memory_repo")
+    # The demo elders keep fixed ids, so their rolling notes (in AgentCore, not in the table)
+    # would come back after the reset: forget them first. Never blocks the reset.
+    if deps.rolling is not None:
+        for e in deps.repo.list_elders_by_osm(DEMO_OSM_ID):
+            try:
+                deps.rolling.forget(e.id)
+            except Exception as exc:
+                log.warning("demo reset: rolling notes not cleared: %s", type(exc).__name__)
     # Only the demo account's data (§00.6): testers' and real sign-ups' data stay.
     deps.repo.clear_demo(DEMO_OSM_ID)
     seed(deps.repo)

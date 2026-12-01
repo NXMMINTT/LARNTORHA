@@ -424,6 +424,7 @@ export function DemoRunner({
   const [voiceState, setVoiceState] = useState<Voice>("idle");
   const voiceOut = useVoiceOut();
   const voiceCallId = useRef("");
+  const answeredAt = useRef<number | null>(null);
   // One id per live call (voice and AI-only modes): a red line sends the red card during the
   // call, and the summary is saved under the same id (code review E13).
   const liveCallId = useRef("");
@@ -475,6 +476,9 @@ export function DemoRunner({
 
   function reset(nextScenario: string | null = scenarioId) {
     callGen.current += 1;
+    liveCallId.current = "";
+    voiceCallId.current = "";
+    answeredAt.current = null;
     setScenarioId(nextScenario);
     setPhase("idle");
     setHungUp(false);
@@ -608,7 +612,9 @@ export function DemoRunner({
    */
   function ring() {
     const callId = newCallId();
+    const gen = callGen.current;
     voiceCallId.current = callId;
+    answeredAt.current = null;
     liveCallId.current = callId;
     voiceOut.begin(callId, elderId); // the family's voice for this elder
     setVoiceState("ringing");
@@ -627,11 +633,17 @@ export function DemoRunner({
       .catch(() => LINES[genderRef.current].intro);
     introRef.current = intro;
     greetingRef.current = intro.then((text) => {
+      // A newer call (reset or hang-up) owns the line now: do nothing for this one.
+      if (gen !== callGen.current || voiceCallId.current !== callId) {
+        return { ok: false as const, message: "" };
+      }
       // The intro first (it plays at the tap), then this voice's fillers.
       void voiceOut.prefetch(text, isFixedIntro(text) ? { opening: true } : undefined);
       for (const f of FILLER_MOODS_BY[genderRef.current].general) void voiceOut.prefetch(f);
-      return liveTurnAction(elderId, "ai", null, [{ speaker: "ai", text }]).then((r) => {
-        if (r.ok) void voiceOut.prefetch(r.turn.text);
+      return liveTurnAction(elderId, "ai", null, [{ speaker: "ai", text }], callId, callId).then((r) => {
+        if (r.ok && gen === callGen.current && voiceCallId.current === callId) {
+          void voiceOut.prefetch(r.turn.text);
+        }
         return r;
       });
     });
@@ -641,6 +653,7 @@ export function DemoRunner({
     stopRingRef.current?.();
     stopRingRef.current = null;
     voiceOut.unlock(); // inside the tap, so the phone may play sound
+    answeredAt.current = performance.now();
     const gen = callGen.current;
     setPhase("live");
     // The intro first, at once: it says น้องหลาน is an AI and is never cut.
@@ -751,9 +764,13 @@ export function DemoRunner({
     const fd = new FormData();
     fd.set("elder_id", elderId);
     fd.set("mode", "turns");
+    if (voice && liveCallId.current && answeredAt.current !== null) {
+      fd.set("client", JSON.stringify({
+        duration_sec: Math.max(1, Math.round((performance.now() - answeredAt.current) / 1000)),
+      }));
+    }
     fd.set("turns", JSON.stringify(history.map(({ speaker, text }) => ({ speaker, text }))));
     if (liveCallId.current) fd.set("call_id", liveCallId.current);
-    liveCallId.current = "";
     startTransition(() => action(fd));
   }
 

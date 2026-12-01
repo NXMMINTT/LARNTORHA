@@ -7,6 +7,7 @@
 ## Deploy ล่าสุด
 | วันที่ | ImageTag | task def | ทำอะไร |
 |---|---|---|---|
+| 2 ธ.ค. | `b23-141c4cd` | `larntorha:26` | เปิด `RollingMemoryEnabled=true` และเพิ่ม IAM เฉพาะ Memory ของแอป · ทดสอบเขียน/อ่าน/ลบ แยกผู้ใช้ ตัดที่ 30 วัน และกันเขียนซ้ำใน AgentCore ชั่วคราวด้วยข้อมูลสมมติ และยืนยันว่าลบตัวชั่วคราวแล้ว · ECS healthy, `/login` `/family` `/family/call` 200, `/demo` `/call` 307 → `/login`, ไม่พบ error ในช่วงตรวจ · AgentCore Runtime `DEFAULT` v18 ไม่ได้เปลี่ยนในรอบนี้ · rollback = `ImageTag=b22-22905af` และคืน template ก่อนหน้า หรือปิดฟีเจอร์ด้วย `RollingMemoryEnabled=false` |
 | 2 ธ.ค. 00:30 | `b22-22905af` | `larntorha:25` | รอบรีวิวและเก็บบั๊ก (`docs/CODE-REVIEW.md`): บังคับ 1669+1323 ทุกเส้นทาง, การ์ดแดงส่งซ้ำเมื่อล้ม, agent ตั้ง urgent → การ์ดแดง, reset เดโมเฉพาะ อสม. เดโม ฯลฯ · agent deploy ก่อน (ข้อความ tool) · template เปลี่ยนแค่คำอธิบาย `LineToUserIds` · เช็กก่อน deploy: `b21-3aa5363` อยู่ใน main · ตรวจแล้ว: `/login` `/family` `/family/call` 200, `/demo` `/call` 307, log ไม่มี error · rollback = `ImageTag=b21-3aa5363` |
 | 1 ธ.ค. | `b21-3aa5363` | `larntorha:24` | G2 dashboard ลูกหลาน `/family` · G3 ตรวจทุกหน้า + ภาพหน้าจอ `docs/screens/` + แก้ (ปุ่มภาษา, `/demo` 360 px, ปุ่มเล็ก, คำแปลผิด 29 + เพิ่ม ~80) · DEMO-SCRIPT · template ไม่เปลี่ยน · เช็กก่อน deploy: `b20-e8a2429` อยู่ใน main · ตรวจแล้ว: `/` `/login` `/family` `/family/call` 200, `/demo` `/call` 307, log ไม่มี error · rollback = `ImageTag=b20-e8a2429` |
 | 1 ธ.ค. | `b20-e8a2429` | `larntorha:23` | merge `feature/tester-voice-preview` เข้า main (โทนเสียงเดโม + `/call/voice-preview`, คำคั่นใช้แบบ F1) · F1 ทั้งหมด · **แก้ LINE ส่งการ์ดผิดคน** · "ำ" ทุกจุดเทียบคำ · เปิด custom vocabulary (`TranscribeVocabulary=larntorha-th`, template เปลี่ยน) · agent deploy ก่อน · เช็กก่อน deploy: image ที่รันอยู่ `b19-2618b87` อยู่ใน main แล้ว · ตรวจแล้ว: `/login` 200, `/demo` `/call` 307, `/family` `/family/call` 200, log ไม่มี error · rollback = `ImageTag=b19-2618b87` + `TranscribeVocabulary` ว่าง |
@@ -21,6 +22,12 @@
 | 29 พ.ย. | `b14-d63a426` | `larntorha:17` | รอบ 1/5 ของวัน: B1 ความจำ (`ElderMemoryId` + IAM), B2 ไอเดีย 8 ข้อ · agent deploy ก่อน · rollback = `ImageTag=b13-5a194e6` + `ElderMemoryId` ว่าง |
 | 28 พ.ย. ค่ำ | `b13-5a194e6` | `larntorha:16` | รอบ 5/5 ของวัน: `ENV=production` (template เปลี่ยน), A8 หน้าผลทดสอบ + CSV, รีเซ็ตเฉพาะเดโม, การ์ดหน้าแรกไม่ใช้ GitHub · rollback = `ImageTag=b12-cd9cf02` + template ก่อนหน้า (`ENV: development`) |
 | 28 พ.ย. ค่ำ | `b12-cd9cf02` | `larntorha:15` | A6 รวม: error handling, แก้อ่าน stream, A1 เพื่อนคุย/ยา, A2 ตัวนับต้นทุน, A3 TTS cache (`TtsCacheBucket`), A5 log ราย request · agent บน AgentCore deploy ก่อน (caching + guide + usage) · rollback = `ImageTag=b11-307c27d` + `TtsCacheBucket` ว่าง |
+
+## ความจำแบบ 30 วันและคิวติดตาม (เปิดใน b23)
+
+- เมื่อเปิด `RollingMemoryEnabled` สายใหม่ใช้ประวัติของสายนั้นและโน้ตหัวข้อปลอดภัยย้อนหลังไม่เกิน 30 วัน (สูงสุด 2 เรื่อง) เฉพาะผู้ให้ความยินยอม ไม่บันทึกบทพูดดิบเป็นโน้ต และเส้นทางตอบสำรองไม่ดึงหัวข้อเก่ากลับมา
+- แยกคิว อสม. จากความจำและเหตุฉุกเฉิน/2Q: ผลวิเคราะห์ที่เข้าข่ายเป็นเพียงข้อเสนอ ต้องกดยืนยันก่อนติดตาม ปิดหรือยกเลิกด้วยมือ และรายการที่ยังเปิดอยู่ไม่หมดอายุพร้อมโน้ต
+- Backend 364 ผ่าน, 1 เคสภาษาถิ่นขาดชุดตัวอย่างใน Git และตกบน `main` เดิมด้วย · frontend 88 ผ่าน, Chrome E2E 6 ผ่าน · เทสต์สองสายและคิวติดตามใช้ข้อมูลจำลอง ไม่ได้ส่งสายหรือสร้างโน้ตทดสอบในระบบจริง
 
 ## สถานะเฟส (§00.3)
 - **เฟส 0: ✅ ปิดแล้ว (29 พ.ย.)** Secrets Manager, webhook บน ECS, รูปไม่ใช้ GitHub, CloudWatch alarm 4 ตัว, `ENV=production` · อีเมล alarm + budget alert: **ข้ามโดยมายมิ้นตัดสินใจ** (template `infra/deploy/alarms.yaml` รองรับไว้ ไม่ได้ deploy)

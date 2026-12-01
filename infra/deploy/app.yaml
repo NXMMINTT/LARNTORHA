@@ -30,6 +30,7 @@ Parameters:
   ElevenLabsModelId: { Type: String, Default: eleven_v4_turbo }
   TtsCacheBucket: { Type: String, Default: "", Description: "S3 bucket for spoken sentences (empty = in-memory cache)" }
   ElderMemoryId: { Type: String, Default: "", Description: "AgentCore Memory id (ElderMemory) for per-elder memory (empty = off)" }
+  RollingMemoryEnabled: { Type: String, Default: "false", AllowedValues: ["false", "true"] }
   TranscribeVocabulary: { Type: String, Default: "", Description: "Amazon Transcribe custom vocabulary th-TH (backend/scripts/transcribe_vocab.py, empty = none)" }
   EscalationLambdaArn: { Type: String, Default: "", Description: "5-minute red alert check (stack larntorha-escalation; empty = time-based only)" }
   EscalationRoleArn: { Type: String, Default: "", Description: "Role EventBridge Scheduler uses to run the check" }
@@ -196,6 +197,8 @@ Resources:
                     - bedrock-agentcore:ListMemoryRecords
                     - bedrock-agentcore:RetrieveMemoryRecords
                     - bedrock-agentcore:DeleteMemoryRecord
+                    - bedrock-agentcore:BatchCreateMemoryRecords
+                    - bedrock-agentcore:UpdateMemoryRecordExpirySpecification
                   Resource: !Sub "arn:aws:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:memory/${ElderMemoryId}"
                 - !Ref AWS::NoValue
               - !If
@@ -289,6 +292,7 @@ Resources:
             - { Name: BEDROCK_GUARDRAIL_VERSION, Value: !Ref GuardrailVersion }
             - { Name: AGENTCORE_RUNTIME_ARN, Value: !Ref AgentRuntimeArn }
             - { Name: ELDER_MEMORY_ID, Value: !Ref ElderMemoryId }
+            - { Name: ROLLING_MEMORY_ENABLED, Value: !Ref RollingMemoryEnabled }
             - { Name: TRANSCRIBE_VOCABULARY, Value: !Ref TranscribeVocabulary }
             - { Name: ESCALATION_LAMBDA_ARN, Value: !Ref EscalationLambdaArn }
             - { Name: ESCALATION_ROLE_ARN, Value: !Ref EscalationRoleArn }

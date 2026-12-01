@@ -28,6 +28,8 @@ import type {
   AssistantSettingsData,
   CallTranscript,
   FeedbackReason,
+  PendingFollowUp,
+  ReviewAction,
   FollowUp,
   FollowUpKind,
   WeeklyFollowUps,
@@ -172,8 +174,15 @@ export const addFollowUp = (elderId: string, kind: FollowUpKind, note: string | 
 
 export const getFollowUps = (elderId: string) =>
   osm(() =>
-    call<{ followups: FollowUp[] }>("GET", `/v1/osm/elders/${seg(elderId)}/followups?days=30`, {
-      auth: true,
+    call<{ followups: FollowUp[]; pending?: PendingFollowUp[] }>(
+      "GET", `/v1/osm/elders/${seg(elderId)}/followups?days=30`, { auth: true },
+    ),
+  );
+
+export const updateFollowUpReview = (elderId: string, callId: string, action: ReviewAction) =>
+  osm(() =>
+    call("POST", `/v1/osm/elders/${seg(elderId)}/followup-review/${seg(callId)}`, {
+      auth: true, body: { action },
     }),
   );
 

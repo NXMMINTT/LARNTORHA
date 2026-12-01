@@ -16,6 +16,8 @@ from app.domain.models import (
     FeedbackReason,
     FollowUp,
     FollowUpKind,
+    PendingAction,
+    PendingStatus,
     TesterConsent,
 )
 from app.routers.common import DepsDep, OsmDep, client_ip, require_internal
@@ -206,9 +208,54 @@ def list_followups(
     if dash.owned_elder(deps.repo, osm.id, elder_id) is None:
         raise HTTPException(404, "not_found")
     since = datetime.now(UTC) - timedelta(days=days)
+    pending = (
+        deps.repo.list_pending_followups(elder_id) if deps.settings.rolling_memory_enabled else []
+    )
     return {
-        "followups": [f.model_dump(mode="json") for f in deps.repo.list_followups(elder_id, since)]
+        "followups": [f.model_dump(mode="json") for f in deps.repo.list_followups(elder_id, since)],
+        "pending": [
+            f.model_dump(mode="json")
+            for f in sorted(pending, key=lambda f: f.observed_at, reverse=True)
+        ],
     }
+
+
+class PendingActionIn(BaseModel):
+    action: PendingAction
+
+
+PENDING_TRANSITIONS: dict[tuple[PendingStatus, PendingAction], PendingStatus] = {
+    ("needs_review", "confirm"): "open",
+    ("needs_review", "cancel"): "cancelled",
+    ("open", "complete"): "done",
+    ("open", "cancel"): "cancelled",
+}
+
+
+@router.post("/elders/{elder_id}/followup-review/{call_id}")
+def update_followup_review(
+    elder_id: str, call_id: str, body: PendingActionIn, osm: OsmDep, deps: DepsDep
+) -> dict[str, Any]:
+    if not deps.settings.rolling_memory_enabled or not dash.owned_elder(
+        deps.repo, osm.id, elder_id
+    ):
+        raise HTTPException(404, "not_found")
+    item = deps.repo.get_pending_followup(elder_id, call_id)
+    if item is None:
+        raise HTTPException(404, "not_found")
+    status = PENDING_TRANSITIONS.get((item.status, body.action))
+    if status is None:
+        raise HTTPException(409, "invalid_transition")
+    successor = item.model_copy(
+        update={
+            "status": status,
+            "updated_at": datetime.now(UTC),
+            "updated_by": osm.id,
+        }
+    )
+    if not deps.repo.write_pending_followup(successor, expected=item.status):
+        raise HTTPException(409, "stale_review")
+    return {"status": successor.status}
 
 
 @router.get("/followups/weekly")
