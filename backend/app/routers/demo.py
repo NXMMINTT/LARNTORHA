@@ -240,7 +240,7 @@ def live_turn(body: LiveTurnIn, deps: DepsDep) -> dict[str, Any]:
         )
     if body.role == "ai":
         alert_if_urgent(deps, elder, body.call_id, body.history)
-    with usage.recording(deps.repo, body.call_id):
+    with usage.recording(deps.repo, body.call_id or body.voice_call_id):
         turn = _live_turn(body, deps, elder, brief)
     if body.voice_call_id and body.role == "ai" and turn["speaker"] == "ai" and not turn["end"]:
         # Apply existing red rules without changing escalation. Unknown status is not consent.
@@ -267,11 +267,11 @@ def _live_turn(
         ctx = call_context(deps, elder)
         profile = build_profile(
             elder,
-            ctx.recent_topics,
+            [] if deps.settings.rolling_memory_enabled else ctx.recent_topics,
             deps.repo.list_calls(elder.id, 14),
             deps.repo.list_open_tasks(elder.id),
             datetime.now(UTC),
-            recall(deps, elder, body.call_id),
+            recall(deps, elder, body.call_id or body.voice_call_id),
             ctx.family_question,
             deps.repo.get_assistant_settings(elder.id),
         )
@@ -357,7 +357,7 @@ def live_turn_stream(body: LiveStreamIn, deps: DepsDep) -> StreamingResponse:
     if runtime is not None:
         profile = build_profile(
             elder,
-            ctx.recent_topics,
+            [] if deps.settings.rolling_memory_enabled else ctx.recent_topics,
             deps.repo.list_calls(elder.id, 14),
             deps.repo.list_open_tasks(elder.id),
             datetime.now(UTC),
@@ -397,9 +397,18 @@ def alert_if_urgent(
 
 def recall(deps: Deps, elder: Elder, call_id: str | None) -> dict[str, list[str]]:
     """≤ 2 remembered stories for the profile (fetched once per call, see ElderMemoryStore)."""
-    if deps.memory is None or not elder.consents.record_conversation:
+    if not elder.consents.record_conversation:
         return {}
-    return deps.memory.recall(elder.id, call_id)
+    if deps.settings.rolling_memory_enabled:
+        if deps.rolling is None:
+            return {}
+        try:
+            notes = deps.rolling.read(elder.id, call_id=call_id or "")
+            return {"stories": list(dict.fromkeys(n.text for n in notes))[:2]}
+        except Exception as exc:
+            log.warning("rolling note lookup failed: %s", type(exc).__name__)
+            return {}
+    return deps.memory.recall(elder.id, call_id) if deps.memory else {}
 
 
 def voice_for(deps: Deps, elder_id: str | None) -> str | None:

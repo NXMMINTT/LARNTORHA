@@ -8,6 +8,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, model_validator
 
 from app.ai.analyzer import AnalysisContext
+from app.ai.memory_notes import choose_topic
 from app.deps import Deps
 from app.domain.line_cards import family_card, osm_alert
 from app.domain.models import (
@@ -190,7 +191,8 @@ def process_call(deps: Deps, req: CallIn, now: datetime | None = None) -> dict[s
 
     # 4b. per-elder memory (§00.10): the chat as events of this call, only with consent (1).
     # Never blocks the call: the LINE card matters more than the memory.
-    if deps.memory is not None and turns and elder.consents.record_conversation:
+    if (not s.rolling_memory_enabled and deps.memory is not None and turns
+            and elder.consents.record_conversation):
         try:
             deps.memory.record_call(elder.id, call.id, turns)
         except Exception as e:
@@ -232,6 +234,18 @@ def process_call(deps: Deps, req: CallIn, now: datetime | None = None) -> dict[s
         cards.append({"to": "osm", "kind": card_kind, "message": alert})
         if osm and osm.line_user_id and card_kind:
             notified += _send(deps, elder, call.id, "osm", card_kind, osm.line_user_id, alert)
+
+    # Save minimized notes after the existing notifications. Never redo analysis or enqueue audio.
+    if deps.rolling is not None and elder.consents.record_conversation:
+        try:
+            if (
+                (current := repo.get_elder(elder.id))
+                and current.consents.record_conversation
+                and (topic := choose_topic(call, turns))
+            ):
+                deps.rolling.save(elder.id, call.id, now, topic)
+        except Exception as exc:
+            log.warning("rolling note not saved: %s", type(exc).__name__)
 
     # 10. response
     return {

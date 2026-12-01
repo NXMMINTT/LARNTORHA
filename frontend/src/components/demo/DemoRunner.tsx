@@ -421,6 +421,7 @@ export function DemoRunner({
   const [voiceState, setVoiceState] = useState<Voice>("idle");
   const voiceOut = useVoiceOut();
   const voiceCallId = useRef("");
+  const answeredAt = useRef<number | null>(null);
   const stopRingRef = useRef<(() => void) | null>(null);
   const greetingRef = useRef<ReturnType<typeof liveTurnAction> | null>(null);
   const introRef = useRef<Promise<string> | null>(null);
@@ -592,7 +593,9 @@ export function DemoRunner({
    */
   function ring() {
     const callId = newCallId();
+    const gen = callGen.current;
     voiceCallId.current = callId;
+    answeredAt.current = null;
     voiceOut.begin(callId);
     setVoiceState("ringing");
     stopRingRef.current = startRingtone();
@@ -608,9 +611,14 @@ export function DemoRunner({
       .catch(() => DEFAULT_INTRO);
     introRef.current = intro;
     greetingRef.current = intro.then((text) => {
+      if (gen !== callGen.current || voiceCallId.current !== callId) {
+        return { ok: false as const, message: "" };
+      }
       void voiceOut.prefetch(text, text === DEFAULT_INTRO ? { opening: true } : undefined);
-      return liveTurnAction(elderId, "ai", null, [{ speaker: "ai", text }]).then((r) => {
-        if (r.ok) void voiceOut.prefetch(r.turn.text);
+      return liveTurnAction(elderId, "ai", null, [{ speaker: "ai", text }], undefined, callId).then((r) => {
+        if (r.ok && gen === callGen.current && voiceCallId.current === callId) {
+          void voiceOut.prefetch(r.turn.text);
+        }
         return r;
       });
     });
@@ -620,6 +628,7 @@ export function DemoRunner({
     stopRingRef.current?.();
     stopRingRef.current = null;
     voiceOut.unlock(); // inside the tap, so the phone may play sound
+    answeredAt.current = performance.now();
     const gen = callGen.current;
     setPhase("live");
     // The intro first, at once: it says น้องหลาน is an AI and is never cut.
@@ -718,6 +727,12 @@ export function DemoRunner({
     const fd = new FormData();
     fd.set("elder_id", elderId);
     fd.set("mode", "turns");
+    if (voice && voiceCallId.current && answeredAt.current !== null) {
+      fd.set("call_id", voiceCallId.current);
+      fd.set("client", JSON.stringify({
+        duration_sec: Math.max(1, Math.round((performance.now() - answeredAt.current) / 1000)),
+      }));
+    }
     fd.set("turns", JSON.stringify(history.map(({ speaker, text }) => ({ speaker, text }))));
     startTransition(() => action(fd));
   }

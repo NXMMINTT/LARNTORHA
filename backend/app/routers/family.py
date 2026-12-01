@@ -10,7 +10,8 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from app.ai.memory import CHRONIC, FAMILY_HIDDEN, usable
+from app.ai.memory import CHRONIC, FAMILY_HIDDEN, MemoryRecord, usable
+from app.ai.memory_notes import Note
 from app.auth import issue_family_session, verify_family_session
 from app.domain.assistant_settings import DIALECT_TH, AssistantSettings, voice_presets
 from app.domain.family_question import check_question
@@ -56,14 +57,19 @@ def memories(deps: DepsDep, user: Annotated[str, Depends(current_line_user)]) ->
     """§00.2 / 00.7: what น้องหลาน remembers about each elder this guardian is linked to."""
     out = []
     for elder in linked_elders(deps.repo, user):
-        records = deps.memory.records(elder.id, limit=100) if deps.memory else []
+        records: list[Note | MemoryRecord] = []
+        if elder.consents.record_conversation:
+            if deps.settings.rolling_memory_enabled:
+                records.extend(deps.rolling.read(elder.id) if deps.rolling else [])
+            elif deps.memory:
+                records.extend(deps.memory.records(elder.id, limit=100))
         # §0: nothing about 2Q / depression ever reaches the family; "delete all" still removes it.
         shown = [r for r in records if not FAMILY_HIDDEN.search(r.text)]
         out.append(
             {
                 "elder_id": elder.id,
                 "elder_name": elder.name,
-                "enabled": deps.memory is not None and elder.consents.record_conversation,
+                "enabled": bool(deps.rolling or deps.memory) and elder.consents.record_conversation,
                 "records": [
                     {
                         "id": r.id,
@@ -89,7 +95,8 @@ def delete_memory(
 ) -> dict[str, bool]:
     if deps.memory is None or elder_id not in {e.id for e in linked_elders(deps.repo, user)}:
         raise HTTPException(404, "not_found")
-    if not deps.memory.delete(elder_id, record_id):
+    deleted = deps.rolling.delete(elder_id, record_id) if deps.rolling else False
+    if not deleted and not deps.memory.delete(elder_id, record_id):
         raise HTTPException(404, "not_found")
     return {"ok": True}
 
@@ -101,7 +108,8 @@ def delete_all_memories(
     """Delete everything kept about this elder (records and the call events they came from)."""
     if deps.memory is None or elder_id not in {e.id for e in linked_elders(deps.repo, user)}:
         raise HTTPException(404, "not_found")
-    return {"ok": True, "deleted": deps.memory.forget_all(elder_id)}
+    notes_deleted = deps.rolling.forget(elder_id) if deps.rolling else 0
+    return {"ok": True, "deleted": notes_deleted + deps.memory.forget_all(elder_id)}
 
 
 class QuestionIn(BaseModel):

@@ -836,6 +836,7 @@ BEDROCK_TIMEOUT_SEC=20
 RETAIN_TRANSCRIPT_DAYS=0
 AGENTCORE_RUNTIME_ARN=          # น้องหลานบน AgentCore Runtime (ว่าง = Converse ใน backend)
 ELDER_MEMORY_ID=                # AgentCore Memory (ElderMemory) ความจำรายคน §00.10 (ว่าง = ปิด)
+ROLLING_MEMORY_ENABLED=        # opt-in to topic notes with a 30-day recall window
 ESCALATION_LAMBDA_ARN=          # ตรวจการ์ดแดงระหว่างสายที่ 5 นาที (stack larntorha-escalation; ว่าง = คิดจากเวลาอย่างเดียว)
 ESCALATION_ROLE_ARN=            # role ที่ EventBridge Scheduler ใช้เรียก Lambda
 LIFF_ID=                        # LIFF ของ /family: ข้อความ "น้องหลานโทรมา" เปิด liff.line.me/<id>/call (§00.1)
