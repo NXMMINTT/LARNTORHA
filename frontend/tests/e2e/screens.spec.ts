@@ -85,7 +85,14 @@ async function check(page: Page, lang: string) {
         out.push({ kind: "text-cut", detail: label(el) });
       }
     }
-    const clickables = [...document.querySelectorAll("a[href],button,input,select,textarea")].filter(visible);
+    // Inside a closed <details> nothing can be seen or tapped, though Chrome still gives it a box.
+    const shown = (el: Element) => {
+      const d = el.closest("details");
+      return !d || (d as HTMLDetailsElement).open || el.closest("summary") !== null;
+    };
+    const clickables = [...document.querySelectorAll("a[href],button,input,select,textarea")]
+      .filter(visible)
+      .filter(shown);
     for (let i = 0; i < clickables.length; i++) {
       for (let j = i + 1; j < clickables.length; j++) {
         const a = clickables[i], b = clickables[j];

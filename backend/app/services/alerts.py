@@ -3,7 +3,8 @@
 1. The elder says something dangerous: the rules catch it on that line (no waiting for the AI or
    for the hang-up) and น้องหลาน is forced to advise 1669 (live_call.py).
 2. Here: one alert per call (put-if-absent), a red card to the family and to the อสม. at once,
-   with a "รับทราบ" button, tel 1669 and tel to the elder.
+   with a "รับทราบ" button, tel 1669 and tel to the elder. One card per kind of danger: the same
+   kind again sends nothing, another kind (e.g. self-harm after chest pain) one more card (R7).
 3. Nobody acknowledges within 5 minutes: an EventBridge Scheduler one-time schedule runs a Lambda
    that marks the alert escalated, and the Dashboard shows "ส่งต่อ รพ.สต.". Without the schedule
    (dev, or creating it failed) the Dashboard works it out from the time alone.
@@ -17,6 +18,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import boto3
+from botocore.config import Config
 
 from app import metrics
 from app.deps import Deps
@@ -27,6 +29,10 @@ from app.domain.red_flags import urgent_since_ai
 log = logging.getLogger("larntorha.alerts")
 
 ESCALATE_AFTER = timedelta(minutes=5)
+# Code review R12: short timeouts (boto3 waits 60 s by default).
+SCHEDULER_CONFIG = Config(
+    connect_timeout=3, read_timeout=5, retries={"mode": "standard", "total_max_attempts": 2}
+)
 
 
 def demo_call_id(raw: str) -> str:
@@ -83,7 +89,8 @@ def _schedule_check(deps: Deps, alert: UrgentAlert) -> bool:
         return False
     when = (alert.at + ESCALATE_AFTER).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S")
     try:
-        boto3.client("scheduler", region_name=s.aws_region).create_schedule(
+        scheduler = boto3.client("scheduler", region_name=s.aws_region, config=SCHEDULER_CONFIG)
+        scheduler.create_schedule(
             Name=f"esc-{alert.call_id}"[:64],
             GroupName="larntorha",
             ScheduleExpression=f"at({when})",
@@ -118,20 +125,25 @@ def raise_alert(
         at=now,
     )
     suffix = "#alert"
-    if not deps.repo.put_alert_if_absent(alert):
-        # One alert per call, except (code review E15/R2): the earlier cards did not go
-        # through (send again), or self-harm talk comes after another urgent word (its own card,
-        # so family and อสม. know about 1323 during the call).
+    if deps.repo.put_alert_if_absent(alert):
+        alert.sent = []
+    else:
+        # Code review R7: one card per kind of danger. The same kind again in this call: no new
+        # card, unless its card did not go through (E15/R2: send again). A new kind (chest pain,
+        # then self-harm talk): its own card, so family and อสม. know during the call.
         old = deps.repo.get_alert(elder.id, call_id)
         if old is None:
             return {"raised": False, "notified": 0}
-        if self_harm and not old.self_harm:
-            old.self_harm, suffix = True, "#alert-sh"
-            alert = old
-        elif not old.notified:
-            alert, reason, self_harm = old, old.reason, old.self_harm
-        else:
+        sent = old.sent or ([old.reason] if old.notified else [])
+        if reason in sent:
             return {"raised": False, "notified": 0}
+        known = old.sent or [old.reason]
+        # A failed card of a known kind keeps its key, so LINE drops a duplicate.
+        n = known.index(reason) if reason in known else len(known)
+        suffix = "#alert" if n == 0 else ("#alert-sh" if self_harm else f"#alert-{n + 1}")
+        old.sent = sent
+        old.self_harm = old.self_harm or self_harm
+        alert = old
     metrics.count("urgent_alert", self_harm=str(self_harm).lower())
     s = deps.settings
     stand_in = _card_call(elder, call_id, reason, self_harm, now)
@@ -153,7 +165,10 @@ def raise_alert(
         )
         targets += 1
         notified += _send(deps, elder, f"{call_id}{suffix}", "osm", "red", osm.line_user_id, msg)
-    alert.notified = notified > 0 or targets == 0
+    ok = notified > 0 or targets == 0
+    if ok and reason not in alert.sent:
+        alert.sent.append(reason)
+    alert.notified = ok
     deps.repo.put_alert(alert)
     scheduled = _schedule_check(deps, alert) if suffix == "#alert" else False
     return {"raised": True, "notified": notified, "scheduled": scheduled}

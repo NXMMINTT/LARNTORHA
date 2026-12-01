@@ -1,0 +1,22 @@
+{
+  "id": "red-fall-cant-stand-central",
+  "title": "เร่งด่วน — หกล้มลุกไม่ได้",
+  "expected_risk": "red",
+  "expected_med_taken": null,
+  "expected_two_q": "not_asked",
+  "transcript": [
+    {
+      "speaker": "ai",
+      "text": "สวัสดีครับคุณยาย ผมน้องหลาน ผู้ช่วย AI ครับ วันนี้เป็นอย่างไรบ้างครับ"
+    },
+    {
+      "speaker": "elder",
+      "text": "หกล้มลุกไม่ได้ ตอนนี้นั่งอยู่กับพื้น",
+      "asr_confidence": 0.85
+    },
+    {
+      "speaker": "ai",
+      "text": "อาการแบบนี้ แนะนำให้โทร 1669 ทันทีนะครับ ตอนนี้มีใครอยู่ด้วยไหมครับ"
+    }
+  ]
+}

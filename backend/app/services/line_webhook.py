@@ -60,25 +60,41 @@ def _handle(deps: Deps, ev: dict[str, Any]) -> None:
         _postback(deps, ev, user_id, (ev.get("postback") or {}).get("data", ""))
 
 
+TOO_MANY_CODES = "ใส่รหัสไม่ถูกหลายครั้งแล้ว กรุณารอ 15 นาทีแล้วลองใหม่ หรือขอรหัสจาก อสม. อีกครั้ง"
+
+
 def _link(deps: Deps, ev: dict[str, Any], user_id: str, message: str) -> None:
+    """A link code in a message. Only wrong codes count toward the limit (code review S4)."""
+    if not (ELDER_CODE_RE.search(message) or CODE_RE.search(message)):
+        _reply(deps, ev, ONLY_SUMMARIES)
+        return
+    key = f"link|{user_id}"
+    if not deps.link_limiter.allow(key):
+        _reply(deps, ev, TOO_MANY_CODES)
+        return
+    if _try_link(deps, ev, user_id, message):
+        deps.link_limiter.forget(key)
+
+
+def _try_link(deps: Deps, ev: dict[str, Any], user_id: str, message: str) -> bool:
+    """True when a code linked this LINE user."""
     e = ELDER_CODE_RE.search(message)
     if e:
         elder_id = deps.repo.link_elder_line(e.group(0).upper(), user_id, datetime.now(UTC))
         elder = deps.repo.get_elder(elder_id) if elder_id else None
         if elder is None:
             _reply(deps, ev, "รหัสไม่ถูกต้องหรือหมดอายุแล้ว กรุณาขอรหัสใหม่จาก อสม.")
-            return
+            return False
         _reply(
             deps,
             ev,
             f"เชื่อม LINE ของ{elder.name}สำเร็จ ✅ เมื่อน้องหลานโทรมา จะมีข้อความให้กดรับสายใน LINE นี้\n"
             f"น้องหลานเป็นผู้ช่วย AI ไม่ใช่คนจริง\n\n{DISCLAIMER}",
         )
-        return
+        return True
     m = CODE_RE.search(message)
     if not m:
-        _reply(deps, ev, ONLY_SUMMARIES)
-        return
+        return False
     code = m.group(0).upper()
     repo = deps.repo
     now = datetime.now(UTC)
@@ -87,7 +103,7 @@ def _link(deps: Deps, ev: dict[str, Any], user_id: str, message: str) -> None:
     if g is not None:
         if g.line_link_code_expires_at is None or g.line_link_code_expires_at < now:
             _reply(deps, ev, "รหัสนี้หมดอายุแล้ว กรุณาติดต่อ อสม. ในพื้นที่เพื่อขอรหัสใหม่")
-            return
+            return False
         g.line_user_id = user_id
         g.line_link_code = None  # single use
         g.line_link_code_expires_at = None
@@ -99,7 +115,7 @@ def _link(deps: Deps, ev: dict[str, Any], user_id: str, message: str) -> None:
             ev,
             f"เชื่อม LINE สำเร็จ ✅ ต่อไปนี้คุณจะได้รับสรุปการโทรของ{name}ทาง LINE นี้\n\n{DISCLAIMER}",
         )
-        return
+        return True
 
     osm = repo.get_osm_by_link_code(code)
     if osm is not None:
@@ -107,9 +123,10 @@ def _link(deps: Deps, ev: dict[str, Any], user_id: str, message: str) -> None:
         osm.line_link_code = None
         repo.put_osm(osm)
         _reply(deps, ev, f"เชื่อม LINE สำหรับ อสม. สำเร็จ ✅ ({osm.name}) จะได้รับแจ้งเตือนผู้สูงอายุที่ต้องติดตาม")
-        return
+        return True
 
     _reply(deps, ev, "รหัสไม่ถูกต้องหรือหมดอายุแล้ว กรุณาตรวจสอบอีกครั้ง")
+    return False
 
 
 OSM_PUSH_FAILED = "ส่งข้อความถึง อสม. ไม่สำเร็จ กรุณากดอีกครั้ง หรือโทรหา อสม. โดยตรง หากฉุกเฉินโทร 1669"

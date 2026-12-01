@@ -114,3 +114,43 @@ def test_no_alert_for_safe_or_negated_lines(env: dict[str, Any]) -> None:  # noq
     turn(c, "ไม่ได้เจ็บหน้าอกแล้วจ้า", "call_alert_d1234567")
     turn(c, "สบายดีจ้า ไปวัดมา", "call_alert_e1234567")
     assert line.pushes == []
+
+
+def test_one_red_card_per_kind_and_the_after_call_card_names_them_all(env: dict[str, Any]) -> None:  # noqa: F811
+    """Code review R7: the first card at once; the same kind again sends nothing; another kind
+    (chest, breathing, self-harm) one card each; the card after hang-up lists every kind."""
+    c, repo_, line = env["client"], env["repo"], env["line"]
+    link_guardian(repo_, "eld_somsri")
+    cid = "call_alert_r7123456"
+    turn(c, "เจ็บหน้าอก", cid)
+    assert len(line.pushes) == 1
+    turn(c, "ยังเจ็บหน้าอกอยู่", cid)  # same kind
+    assert len(line.pushes) == 1
+    turn(c, "หายใจไม่ออกด้วย", cid)  # new kind: its own card
+    assert len(line.pushes) == 2
+    turn(c, "หายใจไม่ค่อยออกเลย หายใจไม่ออก", cid)
+    assert len(line.pushes) == 2
+    r = turn(c, "อยากตาย", cid)  # self-harm: its own card with 1323
+    assert "1323" in r.json()["text"] and len(line.pushes) == 3
+    assert "1323" in json.dumps(line.pushes[-1][1], ensure_ascii=False)
+    a = repo_.get_alert("eld_somsri", f"demo_{cid}")
+    assert a and a.sent == ["เจ็บหน้าอก", "หายใจไม่ออก", "พูดถึงการทำร้ายตัวเอง"] and a.self_harm
+
+    # Hang-up: the after-call card names all kinds (a call without self-harm, so the card is
+    # not the generic self-harm wording).
+    transcript = [
+        {"speaker": "ai", "text": "สวัสดีครับ ผมน้องหลาน ผู้ช่วย AI ครับ"},
+        {"speaker": "elder", "text": "เจ็บหน้าอก"},
+        {"speaker": "ai", "text": "อาการแบบนี้ แนะนำให้โทร 1669 ทันทีนะครับ"},
+        {"speaker": "elder", "text": "หายใจไม่ออกด้วย"},
+    ]
+    before = len(line.pushes)
+    res = c.post(
+        "/v1/demo/calls",
+        json={"elder_id": "eld_somsri", "call_id": "call_alert_r7999999", "transcript": transcript},
+        headers=H,
+    )
+    assert res.status_code == 200, res.text
+    card = json.dumps([m for to, m in line.pushes[before:] if to == "Ufamily"], ensure_ascii=False)
+    assert "เรื่องที่พบระหว่างสาย: เจ็บหน้าอก · หายใจไม่ออก" in card
+    assert not any(w in card for w in BANNED)

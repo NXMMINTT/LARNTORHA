@@ -132,6 +132,42 @@ RED_TERMS[SELF_HARM_LABEL] = [
     "บ่ใค่มีชีวิต",
 ]
 
+# Code review E12 (2 Dec): "ล้ม" alone is yellow, and น้องหลาน asks at once (live_call.fall_check):
+# hurt where / can you get up yourself / did your head hit. The question carries FALL_ASK_MARK
+# (both voices); the elder's answer to it is red on these words, as is "หกล้มลุกไม่ได้" or "หัวฟาด"
+# straight away (RED_TERMS above).
+FALL_ASK_MARK = "ลุกเองได้ไหม"
+FALL_HURT_LABEL = "ล้มแล้วเจ็บมาก/เลือดออก"
+FALL_ANSWER_TERMS: dict[str, list[str]] = {
+    "ล้มศีรษะกระแทก/ลุกไม่ได้": [
+        "ลุกเองไม่ได้",
+        "ลุกเองบ่ได้",
+        "ลุกไม่ไหว",
+        "ลุกเองไม่ไหว",
+        "กระแทก",
+        "หัวโน",
+        "หัวไปโดน",
+    ],
+    FALL_HURT_LABEL: [
+        "เจ็บมาก",
+        "ปวดมาก",
+        "เจ็บหลาย",
+        "ปวดหลาย",
+        "เจ็บจังหู",
+        "เจ็บแฮง",
+        "เลือดออก",
+        "เลือดไหล",
+        "กระดูกหัก",
+        "ขาหัก",
+        "แขนหัก",
+        "สะโพกหัก",
+    ],
+}
+RED_TERMS[FALL_HURT_LABEL] = []  # a label of its own (cards, R7 kinds); only after the question
+
+# "ล้ม" told as something from the past is not a fall to check now (eval tricky-fall-last-year).
+_PAST_FALL = re.compile(r"เคย|ปีก่อน|ปีที่แล้ว|ปีกลาย|เดือนก่อน|เดือนที่แล้ว|นานแล้ว|ตอนเด็ก|สมัยก่อน")
+
 YELLOW_TERMS: dict[str, list[str]] = {
     "ล้ม": ["หกล้ม", "ล้ม"],
     "ยังไม่ได้กินยา": [
@@ -265,13 +301,16 @@ def _negated(text: str, start: int) -> bool:
     return False
 
 
-def _hits(text: str) -> list[_Hit]:
+def _hits(text: str, after_fall_ask: bool = False) -> list[_Hit]:
     text = compose_thai(text)
     _, norm, idx = _normalize_with_map(text)
     # compact index -> index in text (compact = text without spaces)
     orig = [i for i, ch in enumerate(text) if not _SPACE.match(ch)]
     found: list[_Hit] = []
-    for level, table in (("red", RED_TERMS), ("yellow", YELLOW_TERMS)):
+    tables: list[tuple[str, dict[str, list[str]]]] = [("red", RED_TERMS), ("yellow", YELLOW_TERMS)]
+    if after_fall_ask:
+        tables.insert(1, ("red", FALL_ANSWER_TERMS))
+    for level, table in tables:
         for label, phrases in table.items():
             for phrase in phrases:
                 p = normalize(phrase)
@@ -291,10 +330,14 @@ def _hits(text: str) -> list[_Hit]:
 
 def check_transcript(turns: Sequence[TranscriptTurn]) -> RuleResult:
     result = RuleResult()
+    asked_fall = False  # the elder is answering น้องหลาน's fall question (E12)
     for turn in turns:
+        if turn.speaker == "ai":
+            asked_fall = FALL_ASK_MARK in turn.text
+            continue
         if turn.speaker != "elder":
             continue
-        for h in _hits(turn.text):
+        for h in _hits(turn.text, asked_fall):
             flag = f"negated:{h.label}" if h.negated else h.label
             if flag not in result.flags:
                 result.flags.append(flag)
@@ -318,14 +361,39 @@ def urgent_since_ai(turns: Sequence[TranscriptTurn]) -> tuple[str, bool] | None:
     are joined, so a danger phrase that speech-to-text split over two lines is still found (E16).
     """
     tail: list[str] = []
+    asked: list[TranscriptTurn] = []  # the AI line before: was it the fall question? (E12)
+    for t in reversed(turns):
+        if t.speaker == "ai":
+            asked = [t]
+            break
+        if t.speaker == "elder":
+            tail.append(t.text)
+    if not tail:
+        return None
+    r = check_transcript(
+        [*asked, TranscriptTurn(speaker="elder", text=" ".join(reversed(tail)))]
+    )
+    if r.risk != "red" or not r.urgent_term:
+        return None
+    return r.urgent_term, r.self_harm
+
+
+def fall_since_ai(turns: Sequence[TranscriptTurn]) -> bool:
+    """The elder just said they fell ("ล้ม", not negated, not long ago, nothing red), and
+    น้องหลาน has not asked the fall question yet in this call: ask it now (E12)."""
+    if any(t.speaker == "ai" and FALL_ASK_MARK in t.text for t in turns):
+        return False
+    tail: list[str] = []
     for t in reversed(turns):
         if t.speaker == "ai":
             break
         if t.speaker == "elder":
             tail.append(t.text)
     if not tail:
-        return None
-    r = check_transcript([TranscriptTurn(speaker="elder", text=" ".join(reversed(tail)))])
-    if r.risk != "red" or not r.urgent_term:
-        return None
-    return r.urgent_term, r.self_harm
+        return False
+    text = " ".join(reversed(tail))
+    hits = _hits(text)
+    if any(h.level == "red" and not h.negated for h in hits):
+        return False
+    falls = [h for h in hits if h.label == "ล้ม" and not h.negated]
+    return bool(falls) and not _PAST_FALL.search(_SPACE.sub("", text))

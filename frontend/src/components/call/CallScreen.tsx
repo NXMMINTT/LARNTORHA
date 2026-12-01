@@ -21,7 +21,7 @@ import { elderHangUpAction, elderSttAction, elderTurnAction } from "@/app/family
 import { Mascot, type Pose } from "@/components/Brand";
 import { micBlocked, useSpeech, type SpeechFail } from "@/components/demo/useSpeech";
 
-import { useBargeIn } from "./bargeIn";
+import { type Preroll, useBargeIn } from "./bargeIn";
 import { waitForOpening } from "./openingWait";
 import { streamTurn } from "./turnStream";
 import {
@@ -357,13 +357,15 @@ export function CallScreen({
     api.stt,
   );
 
+  // What the elder said over น้องหลาน (barge-in) opens the next listen (code review E7).
+  const takeHeldRef = useRef<() => Preroll | null>(() => null);
   const listen = useCallback(() => {
     if (!liveRef.current) return;
     setProblem(null);
     setPhase("listening");
     setCaption("");
     listenAt.current = performance.now();
-    speech.listen();
+    speech.listen(() => takeHeldRef.current());
   }, [speech]);
 
   /**
@@ -711,6 +713,9 @@ export function CallScreen({
     countError("barge_in"); // counted with the call's numbers (not an error, just how often)
     interrupt();
   });
+  useEffect(() => {
+    takeHeldRef.current = barge.take;
+  }, [barge.take]);
 
   const answer = useCallback(async () => {
     stopRingRef.current?.();

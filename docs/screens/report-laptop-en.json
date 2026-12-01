@@ -32,42 +32,7 @@
     "size": "laptop",
     "lang": "en",
     "kind": "text-cut",
-    "detail": "a \"Grandma Somsri\""
-  },
-  {
-    "page": "dashboard",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "text-cut",
-    "detail": "a \"Grandpa Somchai\""
-  },
-  {
-    "page": "dashboard",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "text-cut",
     "detail": "a \"Grandma Kham\""
-  },
-  {
-    "page": "dashboard",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "text-cut",
-    "detail": "a \"Grandma Malee\""
-  },
-  {
-    "page": "dashboard",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "text-cut",
-    "detail": "a \"Grandma Samlee\""
-  },
-  {
-    "page": "dashboard",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "text-cut",
-    "detail": "a \"Grandma Bualoy\""
   },
   {
     "page": "dashboard",
@@ -110,20 +75,6 @@
     "lang": "en",
     "kind": "sticks-out",
     "detail": "span \"\" right=1389"
-  },
-  {
-    "page": "elder-detail",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "buttons-overlap",
-    "detail": "input \"\" × a \"Sign up\""
-  },
-  {
-    "page": "elder-detail",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "buttons-overlap",
-    "detail": "input \"\" × a \"Log in\""
   },
   {
     "page": "elder-detail",
@@ -290,7 +241,140 @@
     "page": "family",
     "size": "laptop",
     "lang": "en",
+    "kind": "text-cut",
+    "detail": "h1 \"LINE\""
+  },
+  {
+    "page": "family",
+    "size": "laptop",
+    "lang": "en",
     "kind": "not-translated",
-    "detail": "วันนี้คุยกันแล้ว คุณยายยังไม่ได้กินยาตอนเช้า"
+    "detail": "เข้าสู่ระบบ"
+  },
+  {
+    "page": "family",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "เข้าสู่ระบบด้วยวิธีอื่น"
+  },
+  {
+    "page": "family",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "เข้าสู่ระบบด้วยคิวอาร์โค้ด"
+  },
+  {
+    "page": "family",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "กรณีเข้าสู่ระบบไม่ได้"
+  },
+  {
+    "page": "family",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "ลืมอีเมลหรือรหัสผ่าน?"
+  },
+  {
+    "page": "family",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "ลิงก์ LY Corporation"
+  },
+  {
+    "page": "family",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "นโยบายความเป็นส่วนตัว"
+  },
+  {
+    "page": "family",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "ข้อกำหนดการใช้บริการ"
+  },
+  {
+    "page": "family-memories",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "เปิดหน้านี้จากเมนู \"ข้อมูลผู้สูงอายุ\" ใน LINE หลานโทรหา"
+  },
+  {
+    "page": "family-settings",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "เปิดหน้านี้จากเมนู \"ข้อมูลผู้สูงอายุ\" ใน LINE หลานโทรหา"
+  },
+  {
+    "page": "family-call",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "text-cut",
+    "detail": "h1 \"LINE\""
+  },
+  {
+    "page": "family-call",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "เข้าสู่ระบบ"
+  },
+  {
+    "page": "family-call",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "เข้าสู่ระบบด้วยวิธีอื่น"
+  },
+  {
+    "page": "family-call",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "เข้าสู่ระบบด้วยคิวอาร์โค้ด"
+  },
+  {
+    "page": "family-call",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "กรณีเข้าสู่ระบบไม่ได้"
+  },
+  {
+    "page": "family-call",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "ลืมอีเมลหรือรหัสผ่าน?"
+  },
+  {
+    "page": "family-call",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "ลิงก์ LY Corporation"
+  },
+  {
+    "page": "family-call",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "นโยบายความเป็นส่วนตัว"
+  },
+  {
+    "page": "family-call",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "ข้อกำหนดการใช้บริการ"
   }
 ]

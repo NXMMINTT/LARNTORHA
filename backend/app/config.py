@@ -6,6 +6,8 @@ from typing import Literal
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+DEV_DEMO_PASSWORD = "demo-password"  # noqa: S105 - the public dev/test password, refused in production
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
@@ -58,6 +60,9 @@ class Settings(BaseSettings):
     escalation_role_arn: str = ""
     retain_transcript_days: int = 0
     rolling_memory_enabled: bool = False
+    # Code review S2: the demo อสม.'s password. "demo-password" in dev/tests only; production
+    # gets a generated one from Secrets Manager (stack secret DemoOsmPassword).
+    demo_osm_password: str = DEV_DEMO_PASSWORD
 
     # น้องหลาน's voice (CLAUDE.md §00.1). fake = silent audio for dev/tests, no network.
     tts_provider: Literal["fake", "elevenlabs"] = "fake"
@@ -101,6 +106,11 @@ class Settings(BaseSettings):
             problems.append("DEMO_MODE in production needs DEMO_REQUESTS_PER_MIN between 1 and 60")
         if self.seed_demo and not self.demo_mode:
             problems.append("SEED_DEMO in production needs DEMO_MODE (it creates the demo account)")
+        # Code review S2: the public dev password would open the real console to anyone.
+        if (self.seed_demo or self.demo_mode) and (
+            self.demo_osm_password == DEV_DEMO_PASSWORD or len(self.demo_osm_password) < 16
+        ):
+            problems.append("DEMO_OSM_PASSWORD (16+ characters, not the dev one) is required")
         if self.ai_provider != "bedrock":
             problems.append("AI_PROVIDER must be bedrock in production")
         for name in ("bedrock_model_id", "bedrock_guardrail_id", "bedrock_guardrail_version"):

@@ -21,7 +21,7 @@ from app.ai.analyzer import AnalysisContext
 from app.ai.bedrock_client import ConverseClient
 from app.domain.call_guide import guide_note
 from app.domain.models import TranscriptTurn
-from app.domain.red_flags import urgent_since_ai
+from app.domain.red_flags import FALL_ASK_MARK, fall_since_ai, urgent_since_ai
 from app.domain.voice_words import Gender, as_gender, fix_endings, words
 from app.services import usage
 
@@ -194,6 +194,7 @@ LINES: dict[Gender, dict[str, str]] = {
         "script_meds": "วันนี้กินยาตามเวลาแล้วหรือยังครับ",
         "goodbye": "ขอบคุณที่เล่าให้ผมฟังนะครับ พรุ่งนี้เวลาเดิมผมโทรมาใหม่นะครับ",
         "unclear_example": "ยายหมายถึง…ใช่ไหมครับ",
+        "fall_check": "ล้มเหรอครับ ตอนนี้เจ็บตรงไหนไหมครับ ลุกเองได้ไหม หัวกระแทกหรือเปล่าครับ",
     },
     "female": {
         "1669": "อาการแบบนี้ แนะนำให้โทร 1669 ทันทีนะคะ",
@@ -205,12 +206,26 @@ LINES: dict[Gender, dict[str, str]] = {
         "script_meds": "วันนี้กินยาตามเวลาแล้วหรือยังคะ",
         "goodbye": "ขอบคุณที่เล่าให้หนูฟังนะคะ พรุ่งนี้เวลาเดิมหนูโทรมาใหม่นะคะ",
         "unclear_example": "ยายหมายถึง…ใช่ไหมคะ",
+        "fall_check": "ล้มเหรอคะ ตอนนี้เจ็บตรงไหนไหมคะ ลุกเองได้ไหม หัวกระแทกหรือเปล่าคะ",
     },
 }
 
 
 def line(key: str, gender: object = "male") -> str:
     return LINES[as_gender(gender)][key]
+
+
+if not all(FALL_ASK_MARK in v["fall_check"] for v in LINES.values()):  # the answer check needs it
+    raise RuntimeError("every fall_check line must contain FALL_ASK_MARK")
+
+
+def fall_check(history: Sequence[TranscriptTurn], gender: object = "male") -> LiveTurn | None:
+    """Code review E12: the elder just said they fell. น้องหลาน asks at once (hurt where / up by
+    yourself / head hit), whatever the model would say; the answer is judged by the rules
+    (red_flags FALL_ANSWER_TERMS: red + 1669 on "ลุกเองไม่ได้", "เจ็บมาก", "เลือดออก" ...)."""
+    if not any(t.speaker == "ai" for t in history) or not fall_since_ai(history):
+        return None
+    return LiveTurn("ai", line("fall_check", gender), False, "script")
 
 
 def urgent_lines(urgent: str | None, self_harm: bool, gender: object = "male") -> list[str]:
@@ -372,6 +387,8 @@ def agent_turn(
     script)."""
     urgent, self_harm = _fresh_urgent(history)
     g = as_gender(profile.get("voice"))
+    if not urgent and (fall := fall_check(history, g)) is not None:
+        return fall
     try:
         reply = runtime.turn(elder_id, profile, list(history))
     except Exception as e:  # any runtime failure falls back to the in-process path
@@ -486,6 +503,9 @@ def agent_turn_stream(
     # After an urgent word the fixed 1669 (+1323) lines are spoken FIRST, before the model's
     # words, so they are never late or cut by barge-in (code review E5).
     g = as_gender(profile.get("voice"))
+    if not urgent and (fall := fall_check(history, g)) is not None:
+        yield from _whole(fall)  # E12: the fall question at once, no model call
+        return
     safety = urgent_lines(urgent, self_harm, g)
     for line in safety:
         yield {"type": "sentence", "text": line}
@@ -551,6 +571,8 @@ def next_turn(
 ) -> LiveTurn:
     urgent, self_harm = _fresh_urgent(history)
     g = ctx.gender
+    if role == "ai" and not urgent and (fall := fall_check(history, g)) is not None:
+        return fall
 
     if client is None or s is None or not s.model_id:
         return (

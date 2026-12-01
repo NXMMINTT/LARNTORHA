@@ -106,7 +106,7 @@ export function ElderTable({ rows }: { rows: DashboardRow[] }) {
                 <span className="flex flex-wrap items-center gap-2">
                   <Link
                     href={`/dashboard/elders/${r.elder_id}`}
-                    className="inline-flex items-center gap-0.5 text-[16px] font-bold text-ink underline-offset-4 hover:underline"
+                    className="inline-flex min-h-11 items-center gap-0.5 text-[16px] font-bold text-ink underline-offset-4 hover:underline"
                   >
                     {r.name}
                     <ChevronRight aria-hidden className="size-4 text-ink-muted" />

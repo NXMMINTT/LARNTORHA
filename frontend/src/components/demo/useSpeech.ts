@@ -114,6 +114,14 @@ function failCode(code: string): SpeechFail {
  */
 export type SttSession = () => Promise<{ ok: true; url: string } | { ok: false }>;
 
+/** Audio the speaker already said before listen() (a barge-in, code review E7). */
+export type GetPreroll = () => { rate: number; samples: Float32Array } | null;
+
+/** The preroll as 16 kHz PCM for Transcribe. */
+export function prerollPcm(p: { rate: number; samples: Float32Array }): Int16Array {
+  return new Resampler(p.rate).push(p.samples);
+}
+
 export function useSpeech(
   onFinal: (text: string, confidence?: number) => void,
   onFail?: (code: SpeechFail) => void,
@@ -131,7 +139,7 @@ export function useSpeech(
 
   useEffect(() => () => sessionRef.current?.cancel(false), []);
 
-  const listen = useCallback(() => {
+  const listen = useCallback((getPreroll?: GetPreroll) => {
     if (sessionRef.current || (!canStream() && !getCtor())) return;
     setError(null);
     setInterim("");
@@ -231,6 +239,8 @@ export function useSpeech(
 
     function fallback() {
       if (!active) return;
+      getPreroll?.(); // Web Speech cannot take recorded audio: drop it, never send it later
+
       clearTimeout(timer);
       closeMic();
       const Ctor = getCtor();
@@ -415,6 +425,17 @@ export function useSpeech(
             fail("transcribe");
           }
         };
+
+        // A barge-in: the elder is already talking. Their words go first, and the utterance is not
+        // "silence" even if they stopped before the mic opened (E7).
+        const held = getPreroll?.() ?? null;
+        if (held && held.samples.length) {
+          streaming = true;
+          queuePcm(prerollPcm(held));
+          vad.speaking = true;
+          vad.startT = 0;
+          vad.lastVoiceT = 0;
+        }
 
         // Judge exact 20 ms windows, independent of the AudioWorklet's render quantum size.
         const frame = new Float32Array(Math.round(context.sampleRate * 0.02));

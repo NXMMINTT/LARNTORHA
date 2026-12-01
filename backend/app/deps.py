@@ -1,5 +1,6 @@
 """Wiring: settings + repo + analyzer + LINE client, built once per app."""
 
+import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -17,7 +18,9 @@ from app.repo.base import Repo
 from app.repo.dynamo import DynamoRepo
 from app.repo.memory import MemoryRepo
 from app.repo.osm_accounts import load_into
-from app.repo.seed import link_demo_line, seed
+from app.repo.seed import ensure_demo_password, link_demo_line, seed
+
+log = logging.getLogger("larntorha.deps")
 
 
 @dataclass
@@ -37,6 +40,8 @@ class Deps:
     rolling: RollingNotes | None = None
     login_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(5, 15 * 60))
     register_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(10, 60 * 60))
+    # Code review S4: wrong LINE link codes per LINE user (6 digits must not be guessable)
+    link_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(5, 15 * 60))
     demo_limiter: RateLimiter = field(default_factory=lambda: RateLimiter(30, 60))
 
 
@@ -58,9 +63,11 @@ def build_deps(s: Settings) -> Deps:
     else:
         repo = MemoryRepo()
     if s.seed_demo and repo.get_osm_by_phone("0812345678") is None:
-        seed(repo)
+        seed(repo, password=s.demo_osm_password)
         if not s.is_production:
             link_demo_line(repo, s.line_to_user_ids)
+    elif s.seed_demo and ensure_demo_password(repo, s.demo_osm_password):
+        log.info("demo account password updated")
     if s.repo_driver != "dynamodb":
         # DynamoDB keeps the accounts in the table (create_osm.py writes there directly).
         load_into(repo, Path(s.osm_accounts_file))

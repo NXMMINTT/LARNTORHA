@@ -11,13 +11,6 @@
     "size": "360",
     "lang": "th",
     "kind": "buttons-overlap",
-    "detail": "a \"สมัครบริการ\" × button \"EN\""
-  },
-  {
-    "page": "login",
-    "size": "360",
-    "lang": "th",
-    "kind": "buttons-overlap",
     "detail": "input#password \"\" × button \"\""
   },
   {
@@ -45,41 +38,6 @@
     "page": "dashboard",
     "size": "360",
     "lang": "th",
-    "kind": "small-tap-target",
-    "detail": "a \"ยายสมศรี\""
-  },
-  {
-    "page": "dashboard",
-    "size": "360",
-    "lang": "th",
-    "kind": "small-tap-target",
-    "detail": "a \"ตาสมชาย\""
-  },
-  {
-    "page": "dashboard",
-    "size": "360",
-    "lang": "th",
-    "kind": "small-tap-target",
-    "detail": "a \"ยายคำ\""
-  },
-  {
-    "page": "dashboard",
-    "size": "360",
-    "lang": "th",
-    "kind": "small-tap-target",
-    "detail": "a \"ยายมาลี\""
-  },
-  {
-    "page": "dashboard",
-    "size": "360",
-    "lang": "th",
-    "kind": "small-tap-target",
-    "detail": "a \"ยายสำลี\""
-  },
-  {
-    "page": "dashboard",
-    "size": "360",
-    "lang": "th",
     "kind": "fonts",
     "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
   },
@@ -89,13 +47,6 @@
     "lang": "th",
     "kind": "sticks-out",
     "detail": "span \"\" right=407"
-  },
-  {
-    "page": "elder-detail",
-    "size": "360",
-    "lang": "th",
-    "kind": "buttons-overlap",
-    "detail": "button \"ส่ง\" × input \"\""
   },
   {
     "page": "elder-detail",
@@ -117,5 +68,61 @@
     "lang": "th",
     "kind": "fonts",
     "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
+  },
+  {
+    "page": "family",
+    "size": "360",
+    "lang": "th",
+    "kind": "text-cut",
+    "detail": "h1 \"LINE\""
+  },
+  {
+    "page": "family",
+    "size": "360",
+    "lang": "th",
+    "kind": "small-tap-target",
+    "detail": "button \"ลืมอีเมลหรือรหัสผ่าน?\""
+  },
+  {
+    "page": "family",
+    "size": "360",
+    "lang": "th",
+    "kind": "small-tap-target",
+    "detail": "a \"นโยบายความเป็นส่วนตัว\""
+  },
+  {
+    "page": "family",
+    "size": "360",
+    "lang": "th",
+    "kind": "small-tap-target",
+    "detail": "a \"ข้อกำหนดการใช้บริการ\""
+  },
+  {
+    "page": "family-call",
+    "size": "360",
+    "lang": "th",
+    "kind": "text-cut",
+    "detail": "h1 \"LINE\""
+  },
+  {
+    "page": "family-call",
+    "size": "360",
+    "lang": "th",
+    "kind": "small-tap-target",
+    "detail": "button \"ลืมอีเมลหรือรหัสผ่าน?\""
+  },
+  {
+    "page": "family-call",
+    "size": "360",
+    "lang": "th",
+    "kind": "small-tap-target",
+    "detail": "a \"นโยบายความเป็นส่วนตัว\""
+  },
+  {
+    "page": "family-call",
+    "size": "360",
+    "lang": "th",
+    "kind": "small-tap-target",
+    "detail": "a \"ข้อกำหนดการใช้บริการ\""
   }
 ]

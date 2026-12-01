@@ -170,6 +170,9 @@ class UrgentAlert(BaseModel):
     escalated_at: datetime | None = None  # set by the 5-minute check (EventBridge Scheduler)
     # False when no push went through: the next red line of the call sends again (review R2)
     notified: bool = True
+    # Code review R7: one card per kind of danger in a call. The kinds whose card went out
+    # (empty on alerts saved before R7: then `reason` is the only one).
+    sent: list[str] = Field(default_factory=list)
 
 
 TESTER_PHONE_PREFIX = "09900000"  # scripts/create_testers.py (made-up numbers)

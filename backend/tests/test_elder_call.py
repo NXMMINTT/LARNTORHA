@@ -1,6 +1,7 @@
 """The call in LINE for the elder (§00.1): LTE code links the elder's LINE, "น้องหลานโทรมา" push,
 LIFF login with the ID token, then the same call pipeline as /call."""
 
+import json
 from datetime import UTC, datetime
 from typing import Any
 
@@ -13,6 +14,7 @@ from tests.test_api import (  # noqa: F401 - fixtures
     RecordingLine,
     env,
     hook,
+    link_guardian,
     login,
     put_elder,
     repo,
@@ -137,3 +139,30 @@ def test_wrong_elder_code_is_refused(el: dict[str, Any]) -> None:
     c = el["client"]
     assert hook(c, text_event("Uelder", "LTE-000000")).status_code == 200
     assert elder_login(c).status_code == 403
+
+
+def test_barge_in_words_reach_the_rules_1669_and_red_card(el: dict[str, Any]) -> None:
+    """Code review E7: the elder talks over น้องหลาน. The page now transcribes the held audio, so
+    the history ends with น้องหลาน's sentence cut short and the elder's words; they must get the
+    1669 line first and the red card at once, during the call."""
+    c, r_, line = el["client"], el["repo"], el["line"]
+    osm = login(c)
+    link(c, osm)
+    link_guardian(r_, "eld_somsri")
+    auth = {**H, "Authorization": f"Bearer {elder_login(c).json()['session']}"}
+    cut = "วันนี้ยายทำอะไรมาบ้างครับ เมื่อวานยายเล่าว่า"  # cut by the barge-in
+    hist = [{"speaker": "ai", "text": cut}, {"speaker": "elder", "text": "เจ็บหน้าอกมากเลยลูก"}]
+    pushes = len(line.pushes)
+    r = c.post(
+        "/v1/elder/live/turn/stream",
+        json={"call_id": "callbarge01", "history": hist},
+        headers=auth,
+    )
+    assert r.status_code == 200, r.text
+    events = [json.loads(x) for x in r.text.splitlines() if x.strip()]
+    said = [e["text"] for e in events if e["type"] == "sentence"]
+    assert said and "1669" in said[0]
+    assert events[-1]["turn"]["urgent"]
+    assert r_.get_alert("eld_somsri", "demo_callbarge01") is not None
+    red = [m for _, m in line.pushes[pushes:] if "1669" in str(m)]
+    assert red, "the red card goes out during the call"

@@ -60,7 +60,7 @@ def _prod(**kw: object) -> Settings:
 
 
 def test_production_may_run_the_demo_on_dynamodb_with_a_rate_limit() -> None:
-    s = _prod(demo_mode=True, seed_demo=True)
+    s = _prod(demo_mode=True, seed_demo=True, demo_osm_password="A1b2C3d4E5f6G7h8J9")
     assert s.is_production and s.demo_mode
 
 

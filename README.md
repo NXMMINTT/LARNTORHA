@@ -88,7 +88,7 @@ cd frontend && cp .env.example .env && npm install && npm run dev
 
 - ตั้ง `INTERNAL_API_TOKEN` ให้เป็นค่าเดียวกันทั้งสองฝั่ง และตั้ง `SESSION_SECRET` / `CALLS_API_TOKEN` (สุ่มค่าได้ด้วย `python -c "import secrets;print(secrets.token_urlsafe(32))"`)
 - **ใช้ Bedrock จริง:** ตั้ง `AI_PROVIDER=bedrock` และ `BEDROCK_MODEL_ID=anthropic.claude-sonnet-5` แล้ว `aws sso login` ก่อน ถ้าไม่มี AWS ให้ใช้ `AI_PROVIDER=fake` (กฎ + template)
-- **โหมดเดโม:** ตั้ง `DEMO_MODE=true` ทั้งสองฝั่ง ระบบจะเปิด `/v1/demo/*` และบัญชีเดโม (เบอร์ `0812345678` · รหัสผ่าน `demo-password`)
+- **โหมดเดโม:** ตั้ง `DEMO_MODE=true` ทั้งสองฝั่ง ระบบจะเปิด `/v1/demo/*` และบัญชีเดโม (เบอร์ `0812345678` · รหัสผ่าน `demo-password` **เฉพาะในเครื่อง** · ระบบจริงใช้รหัสจาก Secrets Manager ดู docs/PROGRESS.md)
 - ข้อมูล seed เป็นบุคคลสมมติทั้งหมด
 
 หรือใช้ `docker compose up --build` (frontend + backend + DynamoDB Local)

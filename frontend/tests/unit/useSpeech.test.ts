@@ -313,6 +313,45 @@ describe("Transcribe speech lifecycle", () => {
   });
 });
 
+describe("barge-in preroll (code review E7)", () => {
+  it("sends the words said over น้องหลาน first, and ends on them even if the elder already stopped", async () => {
+    const onFinal = vi.fn();
+    const getPreroll = vi.fn(() => ({ rate: 16000, samples: new Float32Array(16000).fill(0.1) }));
+    const hook = useSpeech(onFinal);
+    hook.listen(getPreroll);
+    await settle();
+    const socket = FakeSocket.instances[0];
+    socket.open();
+    expect(getPreroll).toHaveBeenCalledOnce();
+    // One second of held audio = ten 100 ms packets, sent before any live audio.
+    expect(socket.send).toHaveBeenCalledTimes(10);
+    const first = decodeEventStream(new Uint8Array(socket.send.mock.calls[0][0]));
+    expect(new DataView(first.payload.buffer).getInt16(0, true)).toBe(3276);
+    socket.transcript("a", "เจ็บหน้าอก", false);
+    // Quiet from here: not "silence" (no timeout), the utterance ends with the held words.
+    const worklet = FakeWorklet.instances[0];
+    worklet.audio(0, 2200);
+    socket.onclose?.();
+    expect(onFinal).toHaveBeenCalledExactlyOnceWith("เจ็บหน้าอก");
+  });
+
+  it("a listen without a barge-in is unchanged", async () => {
+    const { socket, worklet } = await listen();
+    worklet.audio(0, 1000);
+    expect(socket.send).not.toHaveBeenCalled();
+  });
+
+  it("Web Speech cannot take the audio: it is dropped, never sent later", async () => {
+    vi.mocked(sttSessionAction).mockRejectedValue(new Error("unavailable"));
+    const getPreroll = vi.fn(() => ({ rate: 16000, samples: new Float32Array(160) }));
+    const hook = useSpeech(vi.fn());
+    hook.listen(getPreroll);
+    await settle();
+    expect(getPreroll).toHaveBeenCalledOnce();
+    expect(FakeRecognition.instances[0].start).toHaveBeenCalledOnce();
+  });
+});
+
 describe("Web Speech fallback", () => {
   it("falls back when the session action fails and stop retains interim text", async () => {
     vi.mocked(sttSessionAction).mockRejectedValue(new Error("unavailable"));

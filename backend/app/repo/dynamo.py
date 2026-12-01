@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 import boto3
 from boto3.dynamodb.types import TypeDeserializer, TypeSerializer
+from botocore.config import Config
 from botocore.exceptions import ClientError
 from pydantic import BaseModel
 
@@ -67,6 +68,12 @@ def _condition_failed(exc: ClientError, index: int) -> bool:
     )
 
 
+# Code review R12: boto3 waits 60 s by default; a stuck call must not hold a live call's reply.
+DYNAMO_CONFIG = Config(
+    connect_timeout=3, read_timeout=10, retries={"mode": "standard", "total_max_attempts": 3}
+)
+
+
 class DynamoRepo:
     def __init__(
         self,
@@ -79,7 +86,9 @@ class DynamoRepo:
         self.client = (
             client
             if client is not None
-            else boto3.client("dynamodb", region_name=region, endpoint_url=endpoint_url)
+            else boto3.client(
+                "dynamodb", region_name=region, endpoint_url=endpoint_url, config=DYNAMO_CONFIG
+            )
         )
 
     def _get(self, pk: str, sk: str) -> Item | None:

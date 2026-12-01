@@ -9,6 +9,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
 
+import { pickClientIp } from "./clientIp";
 import { ELDER_COOKIE, FAMILY_COOKIE, SESSION_COOKIE } from "./constants";
 import type {
   DailyDigest,
@@ -79,7 +80,7 @@ async function baseHeaders(token: string): Promise<Record<string, string>> {
 
 async function clientIp(): Promise<string | null> {
   const h = await requestHeaders();
-  return h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip");
+  return pickClientIp(h.get("x-forwarded-for"), h.get("x-real-ip"));
 }
 
 async function call<T>(

@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta, timezone
 from typing import Any, Literal
 
 from app.domain.models import CallAnalysis, CallResult, CardKind, Elder
+from app.domain.red_flags import RED_TERMS, SELF_HARM_LABEL
 
 BKK = timezone(timedelta(hours=7))  # Asia/Bangkok has no DST
 THAI_MONTHS = [
@@ -202,6 +203,11 @@ def family_card_data(kind: CardKind, elder: Elder, call: CallResult) -> FamilyCa
             section = [f"มีเรื่องที่ต้องการความช่วยเหลือเร่งด่วน กรุณาติดต่อคุณ{name}ทันที"]
         else:
             section = [a.summary_family if a else "พบสัญญาณอันตรายระหว่างสาย"]
+            # Code review R7: the after-call card names every kind of danger of the call (the
+            # in-call cards came one per kind). Rule labels only, never the elder's words.
+            kinds = red_kinds(a)
+            if kinds:
+                section.append("เรื่องที่พบระหว่างสาย: " + " · ".join(kinds))
         buttons = [
             CardButton("โทร 1669", "tel", "1669", filled=True, icon="phone"),
             CardButton("แจ้ง อสม.", "postback", "notify_osm", icon="users"),
@@ -225,6 +231,17 @@ def family_card_data(kind: CardKind, elder: Elder, call: CallResult) -> FamilyCa
         )
 
     raise ValueError(f"not a family card kind: {kind}")
+
+
+def red_kinds(a: CallAnalysis | None) -> list[str]:
+    """The red rule labels of the call (not negated, not self-harm), in order, once each."""
+    if a is None:
+        return []
+    out: list[str] = []
+    for f in a.rule_flags:
+        if f in RED_TERMS and f != SELF_HARM_LABEL and f not in out:
+            out.append(f)
+    return out
 
 
 # ------------------------------------------------------------------ 3. render

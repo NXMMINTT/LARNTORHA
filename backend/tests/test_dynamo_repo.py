@@ -19,7 +19,7 @@ from app.deps import build_deps
 from app.domain.models import Guardian, NotificationLog, Osm
 from app.main import create_app
 from app.repo.base import Repo
-from app.repo.dynamo import DynamoRepo
+from app.repo.dynamo import DYNAMO_CONFIG, DynamoRepo
 from app.repo.memory import MemoryRepo
 from app.repo.seed import DEMO_LINE_ELDER, OSM_ID, seed
 from tests.factories import NOW, call, elder, task
@@ -114,7 +114,10 @@ def test_constructor_passes_configuration(dynamodb_client: DynamoDBClient) -> No
         configured = DynamoRepo("custom-table", REGION, "http://localhost:8000")
         assert configured.table_name == "custom-table"
         factory.assert_called_once_with(
-            "dynamodb", region_name=REGION, endpoint_url="http://localhost:8000"
+            "dynamodb",
+            region_name=REGION,
+            endpoint_url="http://localhost:8000",
+            config=DYNAMO_CONFIG,  # short timeouts (code review R12)
         )
         factory.reset_mock()
         DynamoRepo(TABLE, REGION, client=dynamodb_client)

@@ -3,7 +3,8 @@
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from app.auth import hash_password
+from app.auth import hash_password, verify_password
+from app.config import DEV_DEMO_PASSWORD
 from app.domain.line_cards import BKK
 from app.domain.models import (
     CallAnalysis,
@@ -86,7 +87,7 @@ def _call_time(now: datetime, days_ago: int, hhmm: str, jitter: int) -> datetime
     return (day - timedelta(days=days_ago + shift) + timedelta(minutes=jitter)).astimezone(UTC)
 
 
-def seed(repo: Repo, now: datetime | None = None) -> None:
+def seed(repo: Repo, now: datetime | None = None, password: str = DEV_DEMO_PASSWORD) -> None:
     now = now or datetime.now(UTC)
     created = now - timedelta(days=30)
     repo.put_osm(
@@ -95,7 +96,7 @@ def seed(repo: Repo, now: datetime | None = None) -> None:
             name="พี่แดง (ตัวอย่าง)",
             phone="0812345678",
             tambon="ต.บ้านตัวอย่าง",
-            password_hash=hash_password("demo-password"),
+            password_hash=hash_password(password),
             referral_code="OSM-DEMO",
             created_at=created,
         )
@@ -346,3 +347,14 @@ def link_demo_line(repo: Repo, line_user_ids: str) -> None:
         g.line_link_code = None
         g.line_link_code_expires_at = None
         repo.put_guardian(g)
+
+
+def ensure_demo_password(repo: Repo, password: str) -> bool:
+    """Code review S2: the demo อสม. already in the table keeps the password it was seeded with;
+    at start-up it is changed to the configured one. True when it was changed."""
+    osm = repo.get_osm(OSM_ID)
+    if osm is None or verify_password(password, osm.password_hash):
+        return False
+    osm.password_hash = hash_password(password)
+    repo.put_osm(osm)
+    return True

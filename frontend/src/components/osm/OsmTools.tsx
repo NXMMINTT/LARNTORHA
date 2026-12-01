@@ -73,7 +73,7 @@ export function DayTools({ elderId, d }: { elderId: string; d: DailyEntry }) {
           </summary>
           <form
             action={aiFeedbackAction.bind(null, elderId, d.call_id)}
-            className="mt-2 flex flex-col gap-2"
+            className="mt-2 flex flex-col gap-3"
           >
             <fieldset className="m-0 flex flex-wrap gap-3 border-0 p-0">
               <legend className="sr-only">เหตุผล</legend>
@@ -83,8 +83,13 @@ export function DayTools({ elderId, d }: { elderId: string; d: DailyEntry }) {
                 </label>
               ))}
             </fieldset>
-            <input name="note" maxLength={200} placeholder="บันทึกสั้น ๆ (ไม่บังคับ)" className={input} />
-            <button type="submit" className={`${btn} self-start`}>
+            <input
+              name="note"
+              maxLength={200}
+              placeholder="บันทึกสั้น ๆ (ไม่บังคับ)"
+              className={`${input} w-full`}
+            />
+            <button type="submit" className={`${btn} mt-1 min-w-24 justify-center self-start`}>
               ส่ง
             </button>
           </form>
@@ -143,8 +148,16 @@ export function FollowUpPanel({ elderId, items, pending }: {
             </label>
           ))}
         </fieldset>
-        <input name="note" maxLength={300} placeholder="บันทึก (ไม่บังคับ)" className={input} />
-        <button type="submit" className={`${btn} self-start bg-brand-600 text-white`}>
+        <input
+          name="note"
+          maxLength={300}
+          placeholder="บันทึก (ไม่บังคับ)"
+          className={`${input} w-full`}
+        />
+        <button
+          type="submit"
+          className={`${btn} mt-1 min-w-24 justify-center self-start bg-brand-600 text-white`}
+        >
           บันทึก
         </button>
       </form>

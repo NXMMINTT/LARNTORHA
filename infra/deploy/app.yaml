@@ -63,6 +63,13 @@ Resources:
     Properties:
       Description: LarnTorHa INTERNAL_API_TOKEN (shared by frontend and backend)
       GenerateSecretString: { PasswordLength: 48, ExcludePunctuation: true }
+  # Code review S2: the demo อสม.'s password (the public "demo-password" is dev only). Read it with
+  # aws secretsmanager get-secret-value --secret-id <DemoOsmPasswordArn output> (docs/PROGRESS.md).
+  DemoOsmPassword:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: LarnTorHa demo อสม. account password (0812345678)
+      GenerateSecretString: { PasswordLength: 20, ExcludePunctuation: true }
 
   # ---------------------------------------------------------------- data
   Table:
@@ -118,6 +125,7 @@ Resources:
                   - !Ref SessionSecret
                   - !Ref CallsApiToken
                   - !Ref InternalApiToken
+                  - !Ref DemoOsmPassword
                   - !If [HasLine, !Ref LineSecretArn, !Ref AWS::NoValue]
                   - !If [HasElevenLabs, !Ref ElevenLabsSecretArn, !Ref AWS::NoValue]
 
@@ -313,6 +321,7 @@ Resources:
             - { Name: SESSION_SECRET, ValueFrom: !Ref SessionSecret }
             - { Name: CALLS_API_TOKEN, ValueFrom: !Ref CallsApiToken }
             - { Name: INTERNAL_API_TOKEN, ValueFrom: !Ref InternalApiToken }
+            - { Name: DEMO_OSM_PASSWORD, ValueFrom: !Ref DemoOsmPassword }
             - !If
               - HasLine
               - { Name: LINE_CHANNEL_ACCESS_TOKEN, ValueFrom: !Sub "${LineSecretArn}:LINE_CHANNEL_ACCESS_TOKEN::" }
@@ -345,3 +354,4 @@ Outputs:
   Endpoint: { Value: !GetAtt Service.Endpoint }
   ServiceArn: { Value: !GetAtt Service.ServiceArn }
   TableName: { Value: !Ref Table }
+  DemoOsmPasswordArn: { Value: !Ref DemoOsmPassword, Description: "Secret with the demo อสม. password (read it, never write it down)" }

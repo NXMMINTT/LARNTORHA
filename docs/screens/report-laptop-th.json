@@ -47,5 +47,19 @@
     "lang": "th",
     "kind": "fonts",
     "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
+  },
+  {
+    "page": "family",
+    "size": "laptop",
+    "lang": "th",
+    "kind": "text-cut",
+    "detail": "h1 \"LINE\""
+  },
+  {
+    "page": "family-call",
+    "size": "laptop",
+    "lang": "th",
+    "kind": "text-cut",
+    "detail": "h1 \"LINE\""
   }
 ]

@@ -568,7 +568,7 @@ def reset(deps: DepsDep) -> dict[str, bool]:
                 log.warning("demo reset: rolling notes not cleared: %s", type(exc).__name__)
     # Only the demo account's data (§00.6): testers' and real sign-ups' data stay.
     deps.repo.clear_demo(DEMO_OSM_ID)
-    seed(deps.repo)
+    seed(deps.repo, password=deps.settings.demo_osm_password)
     # On purpose in production too: the presenter's LINE is linked again as ยายสำลี's guardian,
     # so the demo works right after a reset (docs/DEMO-SCRIPT.md). Only the demo elder.
     link_demo_line(deps.repo, deps.settings.line_to_user_ids)

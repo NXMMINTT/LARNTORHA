@@ -92,7 +92,7 @@ export function SchedulePanel({ items }: { items: ScheduleItem[] }) {
                   </span>
                   <Link
                     href={`/dashboard/elders/${i.elder_id}`}
-                    className="truncate text-[15px] font-semibold text-ink hover:underline"
+                    className="truncate py-3 text-[15px] font-semibold text-ink hover:underline"
                   >
                     {i.name}
                   </Link>
@@ -140,7 +140,7 @@ export function StreaksPanel({ items }: { items: StreakItem[] }) {
                 <span className="min-w-0">
                   <Link
                     href={`/dashboard/elders/${s.elder_id}`}
-                    className="text-[15px] font-semibold text-ink hover:underline"
+                    className="inline-flex min-h-11 items-center text-[15px] font-semibold text-ink hover:underline"
                   >
                     {s.name}
                   </Link>

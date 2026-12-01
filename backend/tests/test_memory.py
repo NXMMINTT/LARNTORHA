@@ -169,9 +169,10 @@ def test_preference_json_avoid_topics_and_english_health_words() -> None:
         '{"context":"เรื่องเงิน","preference":"ไม่ชอบให้ใครพูดเรื่องเงิน","categories":["การเงิน"]}',
     )
     stub.add_record("eld_a", "preferences", "p2", '{"context":"อาหาร","preference":"ชอบแกงส้มผักบุ้ง"}')
-    stub.add_record("eld_a", "facts", "f1", "The user has right knee pain")
-    stub.add_record("eld_a", "facts", "f2", "The user has high blood pressure")
-    stub.add_record("eld_a", "facts", "f3", "The user has a cat named Som")
+    # Distinct ages (code review T10): records made in the same microsecond swapped places.
+    stub.add_record("eld_a", "facts", "f1", "The user has right knee pain", days_ago=1)
+    stub.add_record("eld_a", "facts", "f2", "The user has high blood pressure", days_ago=2)
+    stub.add_record("eld_a", "facts", "f3", "The user has a cat named Som", days_ago=3)
     got = ElderMemoryStore(stub, MEM).recall("eld_a")
     assert got["avoid"] == ["ไม่ชอบให้ใครพูดเรื่องเงิน"]
     # facts first, at most one health story, never a chronic illness, never the money topic

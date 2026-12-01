@@ -913,3 +913,20 @@ def test_test_report_lists_measured_calls_for_this_osm_only(env: dict[str, Any])
     # numbers only: no summary/transcript/2Q text in the export
     assert not any(k in test_rows[0] for k in ("summary", "transcript", "two_q", "risk_reasons"))
     assert c.get("/v1/osm/test-report", headers=H).status_code == 401  # needs a session
+
+
+def test_wrong_link_codes_are_limited_per_line_user(env: dict[str, Any]) -> None:
+    """Code review S4: 6 digits must not be guessable. 5 wrong codes, then a 15-minute wait
+    (even for a right code); another LINE user is not affected; a right code clears the count."""
+    repo, client = env["repo"], env["client"]
+    code = repo.list_guardians("eld_somsri")[0].line_link_code
+    for n in range(5):
+        hook(client, text_event("Uguess", f"LTH-00000{n}"))
+    hook(client, text_event("Uguess", code))
+    assert repo.list_guardians("eld_somsri")[0].line_user_id is None
+    replies = [s["reply"]["messages"][0]["text"] for s in env["line"].sent if "reply" in s]
+    assert "รอ 15 นาที" in replies[-1]
+    hook(client, text_event("Uother", "LTH-000009"))
+    hook(client, text_event("Uother", code))  # 1 wrong, then right: linked
+    assert repo.list_guardians("eld_somsri")[0].line_user_id == "Uother"
+    assert env["deps"].link_limiter.allow("link|Uother")  # cleared on success
