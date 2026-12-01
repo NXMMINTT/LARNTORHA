@@ -7,6 +7,7 @@
 ## Deploy ล่าสุด
 | วันที่ | ImageTag | task def | ทำอะไร |
 |---|---|---|---|
+| 2 ธ.ค. 00:30 | `b22-22905af` | `larntorha:25` | รอบรีวิวและเก็บบั๊ก (`docs/CODE-REVIEW.md`): บังคับ 1669+1323 ทุกเส้นทาง, การ์ดแดงส่งซ้ำเมื่อล้ม, agent ตั้ง urgent → การ์ดแดง, reset เดโมเฉพาะ อสม. เดโม ฯลฯ · agent deploy ก่อน (ข้อความ tool) · template เปลี่ยนแค่คำอธิบาย `LineToUserIds` · เช็กก่อน deploy: `b21-3aa5363` อยู่ใน main · ตรวจแล้ว: `/login` `/family` `/family/call` 200, `/demo` `/call` 307, log ไม่มี error · rollback = `ImageTag=b21-3aa5363` |
 | 1 ธ.ค. | `b21-3aa5363` | `larntorha:24` | G2 dashboard ลูกหลาน `/family` · G3 ตรวจทุกหน้า + ภาพหน้าจอ `docs/screens/` + แก้ (ปุ่มภาษา, `/demo` 360 px, ปุ่มเล็ก, คำแปลผิด 29 + เพิ่ม ~80) · DEMO-SCRIPT · template ไม่เปลี่ยน · เช็กก่อน deploy: `b20-e8a2429` อยู่ใน main · ตรวจแล้ว: `/` `/login` `/family` `/family/call` 200, `/demo` `/call` 307, log ไม่มี error · rollback = `ImageTag=b20-e8a2429` |
 | 1 ธ.ค. | `b20-e8a2429` | `larntorha:23` | merge `feature/tester-voice-preview` เข้า main (โทนเสียงเดโม + `/call/voice-preview`, คำคั่นใช้แบบ F1) · F1 ทั้งหมด · **แก้ LINE ส่งการ์ดผิดคน** · "ำ" ทุกจุดเทียบคำ · เปิด custom vocabulary (`TranscribeVocabulary=larntorha-th`, template เปลี่ยน) · agent deploy ก่อน · เช็กก่อน deploy: image ที่รันอยู่ `b19-2618b87` อยู่ใน main แล้ว · ตรวจแล้ว: `/login` 200, `/demo` `/call` 307, `/family` `/family/call` 200, log ไม่มี error · rollback = `ImageTag=b19-2618b87` + `TranscribeVocabulary` ว่าง |
 | 30 พ.ย. | `b19-2618b87` | `larntorha:22` | เปิด Inline Audio Tags เฉพาะ `/demo` → พูดเองด้วยเสียง: `[warmly]` กับคำทักทายมาตรฐาน, `[gently]`/`[cheerfully]` เมื่อเข้ากับประโยคเท่านั้น · ข้อความฉุกเฉินและ `/call`/`/family/call` ไม่ใส่แท็ก · ตรวจเว็บจริงว่าล็อกอินด้วยบัญชีสมมติ รับสายและเล่นเสียงเปิดพร้อมคำแนะนำตัวว่าเป็น AI; เสียงเปิดเดโมและเสียงเดิมไม่ใช้ไฟล์เดียวกัน · AgentCore DEFAULT v15 เดิม · rollback `ImageTag=b18-c90b71e-web` |
@@ -33,6 +34,7 @@
 ## ยอดใช้จ่ายสะสม (ก่อนหักเครดิต, Cost Explorer) — รายงานทุกครั้งที่สรุปงาน
 | วันที่ดู | พ.ย. สะสม | หมายเหตุ |
 |---|---|---|
+| 2 ธ.ค. 00:30 | $56.44 | Cost Explorer ยังไม่มีตัวเลขของ ธ.ค. (ล่าช้า) |
 | 29 พ.ย. ค่ำ | $48.26 | ก่อนเปิด keep-warm ช่วงแข่ง · คาดถึง 9 ธ.ค. เพิ่ม ~$115–195 (`docs/COST.md`) |
 | 1 ธ.ค. 15:00 | $56.44 | 30 พ.ย. ทั้งวัน $7.77 (keep-warm ทั้งวัน) · 1 ธ.ค. ยังไม่มีตัวเลข |
 | 1 ธ.ค. 11:20 | $55.09 | 28 พ.ย. $10.36 · 29 พ.ย. $5.04 · 30 พ.ย. $6.42 (วันแรกที่เปิด keep-warm ต่ำกว่าที่คาด $8–14) · 1 ธ.ค. ยังไม่มีตัวเลข |
@@ -69,6 +71,13 @@
 | D2 | สลับภาษาอังกฤษทั้งเว็บ (เฟส 4) | ✅ deploy แล้ว (`b16`) · ควรให้ทีมไล่ตรวจคำแปลใน `frontend/src/i18n/en.json` |
 | D3 | consent ผู้ทดสอบ + ลบข้อมูลคำสั่งเดียว (เฟส 5) | ✅ deploy แล้ว (`b16`) |
 | D4 | `/call` ใน LIFF สำหรับผู้สูงอายุ (เฟส 1) | ✅ deploy แล้ว (`b16`) · ต้องทดสอบบนมือถือจริงใน LINE |
+
+## รอบรีวิวและเก็บบั๊ก (1–2 ธ.ค., Kiro) — deploy `b22`
+- รีวิวโดย subagent 4 ตัว (ไม่ได้เขียนโค้ด) → `docs/CODE-REVIEW.md` พบ 81 ข้อ: ร้ายแรง 20 · สำคัญ 36 · เล็กน้อย 25
+- แก้: ร้ายแรง 18/20 · สำคัญ 16 (+1 บางส่วน) · เล็กน้อย 6 (ลบโค้ด/แก้ comment) · commit `3349e68` `5652cd5` `b18a87b` `22905af`
+- ค้าง: S2 รหัสบัญชีเดโม (❓) · E7 เสียงพูดแทรกไม่ถูกถอดความ (⏳ ต้องแก้ `components/call/*`) · E12 "ล้ม" เฉย ๆ (❓) · M6 ลบ branch `codecommit/deploy/aws` (❓) · R7 การ์ดแดงซ้อน (❓)
+- ทดสอบ: backend pytest ผ่านทั้งชุด · frontend tsc/eslint/vitest 88 · Playwright 16/16 + screens 4/4 · eval: 🔴 10/10, accuracy 96.2%, agent turns ผ่านทั้งหมด, สุขภาพ 9/10, ปฏิเสธยา 5/5
+- หลังรอบนี้: ห้ามแก้ `frontend/src/components/call/*` หรือ prompt ของ agent โดยไม่บอกมายมิ้นก่อน
 
 ## G2–G3 dashboard ลูกหลาน + ตรวจหน้าเว็บ (1 ธ.ค., Kiro) — deploy `b21`
 - **`/family`** (rich menu → LIFF): การ์ดวันนี้ (สถานะ, โทรล่าสุด, สรุปลูกหลาน, "วันนี้เล่าว่า…") · 7 วันเป็นจุดสี กดดูสรุปวันนั้น (`?day=`) · ปุ่ม ฝากเรื่องให้ถาม / น้องหลานจำอะไรได้บ้าง / ตั้งค่าน้องหลาน / โทรหายาย (`tel:`) · ผูกหลายคนมีตัวเลือกสลับ (`?elder=`) · backend ส่งแค่เวลาเตือนยา **ไม่ส่งชื่อยา** (เดิมหน้านี้แสดงชื่อยา) ไม่มี 2Q/9Q/เหตุผล/หลักฐาน/บทสนทนา · เบอร์ผู้สูงอายุส่งเฉพาะของคนที่ผูก (ปุ่มโทร) · เทส backend + Playwright `family-dashboard.spec.ts` 2 เทส (360 px, สลับ 2 คนผ่าน webhook LTH)
@@ -374,7 +383,9 @@
   รันกับ backend แยกพอร์ต 8010 (fake AI/TTS, ไม่ส่ง LINE จริง) · ติดตั้ง Chromium ของ Playwright ใหม่ (ถูกลบตอนเคลียร์ดิสก์)
 
 ## ติดปัญหา
-- 30 พ.ย. **เว็บยังไม่ deploy (F1):** production รัน `b19-2618b87` (`larntorha:22`) จาก branch `feature/tester-voice-preview` ของ Hermes Agent ซึ่ง**ยังไม่ merge เข้า main** และเอาคำคั่นออกจากทุกหน้า (ขัดกับ F1 ข้อ 4) · deploy `main` ทับจะลบงานนั้น (Inline Audio Tags เฉพาะ `/demo`, `/call/voice-preview`, กันเสียงท่อนสองมาช้า) · merge ทดลองขัดกัน 3 ไฟล์ (`CallScreen.tsx`, `voice.ts`, `DemoRunner.tsx`) · image `b18-54c4831` build แล้วแต่ยังไม่ใช้ · agent deploy แล้ว (เข้ากับ `b19` ได้ ช่อง `unclear` ไม่บังคับ) → **รอมายมิ้นเลือก**
+- ~~30 พ.ย. **เว็บยังไม่ deploy (F1):** production รัน `b19-2618b87` (`larntorha:22`) จาก branch `feature/tester-voice-preview` ของ Hermes Agent ซึ่ง**ยังไม่ merge เข้า main** และเอาคำคั่นออกจากทุกหน้า (ขัดกับ F1 ข้อ 4) · deploy `main` ทับจะลบงานนั้น (Inline Audio Tags เฉพาะ `/demo`, `/call/voice-preview`, กันเสียงท่อนสองมาช้า) · merge ทดลองขัดกัน 3 ไฟล์ (`CallScreen.tsx`, `voice.ts`, `DemoRunner.tsx`) · image `b18-54c4831` build แล้วแต่ยังไม่ใช้ · agent deploy แล้ว (เข้ากับ `b19` ได้ ช่อง `unclear` ไม่บังคับ) → **รอมายมิ้นเลือก**~~ ปิดแล้ว: merge เข้า main และ deploy `b20` (1 ธ.ค.)
+- 1 ธ.ค. test `test_memory.py::test_preference_json_avoid_topics_and_english_health_words` fail บางครั้ง (record เวลาเดียวกัน) · จดเป็น T10 ใน CODE-REVIEW.md
+- 1 ธ.ค. Playwright สายเสียงต้องการ AWS SSO ที่ยังไม่หมดอายุ (backend presign Transcribe) ถ้าหมดอายุ หน้าใช้ Web Speech แล้วค้างใน headless
 - 28 พ.ย.: **ดิสก์ C: เต็ม** (เหลือ ~150 MB) → `npm ci` ของ `LarnTorHaCloud/agentcore/cdk` ล้ม (ENOSPC) จึง deploy agent ไม่ได้ ·
   ที่กินที่: npm cache ~4.1 GB (`%LOCALAPPDATA%\npm-cache`), TEMP ~0.8 GB, uv cache ~0.7 GB · Kiro ลบแค่ไฟล์ที่ตัวเองสร้าง
 - 28 พ.ย.: deploy `b11-307c27d` รอบแรก ECS rollback เองที่ขั้น PRODUCTION_TRAFFIC_SHIFT:
