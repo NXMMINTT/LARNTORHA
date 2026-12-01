@@ -88,6 +88,7 @@
 - เพิ่ม env ใหม่ให้ใส่ชื่อ (ไม่ใส่ค่า) ใน `.env.example` และ §11
 - **repo เป็น public:** ตรวจ `git diff --staged` ทุกครั้งว่าไม่มี `.env`, token, key, channel secret, รหัสผ่าน หรือ AWS account ID
 - งานที่ย้อนกลับไม่ได้ (ลบข้อมูล, ลบ resource บน AWS, force push, เปลี่ยนค่าใน LINE Developers) ต้องถามก่อนทุกครั้ง
+- **deploy ขึ้นระบบจริงได้เฉพาะจาก `main`** (มายมิ้นกำหนด 1 ธ.ค.): build image จาก commit ที่อยู่ใน `main` เท่านั้น (ImageTag `bNN-<sha>` ต้องเป็น commit ใน main) · **ก่อน deploy ทุกครั้ง** ดู `ImageTag` ที่รันอยู่ของ stack `larntorha-app` แล้วเช็กว่า `<sha>` อยู่ใน `main` (`git merge-base --is-ancestor <sha> main`) ถ้าไม่ใช่ (เช่น มาจาก branch อื่นที่ยังไม่ merge) **ให้หยุดแล้วถามมายมิ้น** ห้าม deploy ทับ · งานบน branch อื่นต้อง merge เข้า main ก่อนจึง deploy ได้
 
 ### 00.6 Backend เป็นระบบจริง (production)
 

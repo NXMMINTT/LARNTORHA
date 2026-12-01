@@ -24,6 +24,7 @@ from app.domain.models import (
     RiskLevel,
     TranscriptTurn,
     TwoQ,
+    compose_thai,
     max_risk,
 )
 from app.domain.red_flags import RuleResult, check_transcript
@@ -158,6 +159,7 @@ def family_template(ctx: AnalysisContext, risk: RiskLevel) -> str:
 
 def family_text_is_safe(text: str, ctx: AnalysisContext, med_taken: bool | None = None) -> bool:
     """No screening words, no medicine names or doses (scheduled ones included), no guessing."""
+    text = compose_thai(text)  # "ำ" written either way still matches the word lists
     low = text.lower()
     if any(b in low for b in FAMILY_BANNED + FAMILY_GUESS):
         return False

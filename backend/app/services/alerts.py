@@ -23,7 +23,6 @@ from app.deps import Deps
 from app.domain.line_cards import family_card, osm_alert
 from app.domain.models import CallAnalysis, CallResult, Elder, TranscriptTurn, UrgentAlert
 from app.domain.red_flags import check_transcript
-from app.repo.seed import OSM_ID as DEMO_OSM_ID
 
 log = logging.getLogger("larntorha.alerts")
 
@@ -118,7 +117,7 @@ def raise_alert(
     deps: Deps, elder: Elder, call_id: str, reason: str, self_harm: bool
 ) -> dict[str, Any]:
     """Send the red card now (once per call). Never raises."""
-    from app.services.calls import _send  # the same logged, never-raising LINE send
+    from app.services.calls import _send, guardian_lines  # the same logged, never-raising send
 
     now = datetime.now(UTC)
     alert = UrgentAlert(
@@ -137,10 +136,7 @@ def raise_alert(
     notified = 0
     if elder.consents.family_summary:
         msg = family_card("red", elder, stand_in, s.card_image_base_url or None)
-        linked = [g.line_user_id for g in deps.repo.list_guardians(elder.id) if g.line_user_id]
-        if not linked and s.demo_mode and elder.osm_id == DEMO_OSM_ID:
-            linked = [u.strip() for u in s.line_to_user_ids.split(",") if u.strip()]
-        for user_id in linked:
+        for user_id in guardian_lines(deps.repo, elder):
             notified += _send(deps, elder, f"{call_id}#alert", "guardian", "red", user_id, msg)
     osm = deps.repo.get_osm(elder.osm_id)
     if elder.consents.osm_share and osm is not None and osm.line_user_id:

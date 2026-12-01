@@ -220,7 +220,9 @@ def clean_elder_text(text: str) -> str:
 
 
 def detect_urgent(text: str) -> tuple[str, bool] | None:
-    """The first urgent word in what the elder said and whether it is about self-harm, or None."""
+    """The first urgent word in what the elder said and whether it is about self-harm, or None.
+    SARA AM composed first: speech-to-text may write it as NIKHAHIT + SARA AA."""
+    text = text.replace("\u0e4d\u0e32", "\u0e33")
     word = next((w for w in SELF_HARM_WORDS if w in text), None)
     if word:
         return word, True

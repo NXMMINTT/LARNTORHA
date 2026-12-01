@@ -36,6 +36,7 @@ inclusion: always
 
 - deploy ด้วยวิธีเดิมเท่านั้น: git archive → S3 → CodeBuild → update stack larntorha-app เปลี่ยนแค่ ImageTag (ดูวิธีจาก README/docs และ commit ก่อนหน้า) วันละไม่เกิน 5 รอบ (มายมิ้นปรับ 28 พ.ย.) และรวมงานหลายชิ้นต่อรอบให้มากที่สุด
 
+- **deploy ขึ้นระบบจริงได้เฉพาะจาก main** (1 ธ.ค.): image ต้อง build จาก commit ใน main · ก่อน deploy ทุกครั้งเช็ก ImageTag ที่รันอยู่ของ larntorha-app ว่า commit อยู่ใน main (`git merge-base --is-ancestor <sha> main`) ถ้าไม่ใช่ให้หยุดแล้วถามมายมิ้น ห้าม deploy ทับ (ดู CLAUDE.md §00.5)
 - หลัง deploy ต้องเช็ก /login (200), /demo และ /call (307 → /login) ถ้าพังให้ rollback ไป task definition ก่อนหน้าทันที
 
 - สร้างหรือแก้ resource AWS ใหม่ต้องถามมายมิ้นก่อน ยกเว้นงานที่อนุมัติไว้แล้วใน PROGRESS.md

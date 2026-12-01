@@ -21,7 +21,6 @@ from app.domain.models import (
     TranscriptTurn,
 )
 from app.domain.status import CARD_FOR_STATUS, compute_status
-from app.repo.seed import OSM_ID as DEMO_OSM_ID
 
 log = logging.getLogger("larntorha.calls")
 
@@ -219,12 +218,9 @@ def process_call(deps: Deps, req: CallIn, now: datetime | None = None) -> dict[s
     if card_kind and elder.consents.family_summary:
         msg = family_card(card_kind, elder, call, s.card_image_base_url or None)
         cards.append({"to": "guardian", "kind": card_kind, "message": msg})
-        linked = [g.line_user_id for g in repo.list_guardians(elder.id) if g.line_user_id]
-        if not linked and s.demo_mode and elder.osm_id == DEMO_OSM_ID:
-            # Demo account only: no guardian has linked LINE yet, so show the card on the
-            # presenter's phone. Testers' and real elders' cards never go there.
-            linked = [u.strip() for u in s.line_to_user_ids.split(",") if u.strip()]
-        for user_id in linked:
+        # Only the LINE accounts linked as this elder's guardians (no presenter fallback:
+        # 1 Dec, one phone got every demo elder's cards).
+        for user_id in guardian_lines(repo, elder):
             notified += _send(deps, elder, call.id, "guardian", card_kind, user_id, msg)
 
     # 8. อสม.
@@ -251,6 +247,18 @@ def process_call(deps: Deps, req: CallIn, now: datetime | None = None) -> dict[s
         "_analysis": analysis,
         "_cards": cards,
     }
+
+
+def guardian_lines(repo: Any, elder: Elder) -> list[str]:
+    """LINE accounts that may get this elder's family cards: only guardians linked to THIS elder,
+    once each, and only while the family-summary consent (2) is given (callers check it too)."""
+    if not elder.consents.family_summary:
+        return []
+    out: list[str] = []
+    for g in repo.list_guardians(elder.id):
+        if g.elder_id == elder.id and g.line_user_id and g.line_user_id not in out:
+            out.append(g.line_user_id)
+    return out
 
 
 def _send(

@@ -246,8 +246,11 @@ class TtsService:
         """Optional internal A/B cue. A caller must explicitly confirm the line is non-urgent."""
         provider = self.voice(voice_id)
         rendered = audio_tags.render(
-            text, audio_cue, enabled=self.audio_tags_enabled and provider.name == "elevenlabs",
-            model_id=provider.model_id, urgent=urgent,
+            text,
+            audio_cue,
+            enabled=self.audio_tags_enabled and provider.name == "elevenlabs",
+            model_id=provider.model_id,
+            urgent=urgent,
         )
         plain_text = normalize(text)
         text = normalize(rendered)

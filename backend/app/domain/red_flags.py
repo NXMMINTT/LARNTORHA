@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from app.domain.models import RiskLevel, TranscriptTurn
+from app.domain.models import RiskLevel, TranscriptTurn, compose_thai
 
 # Canonical label -> phrases: Central Thai + regional dialects (Isan, Northern/คำเมือง,
 # Southern) + common ASR spellings. Words for "very" (หลาย, ขนาด, จังหู, นัก) need no entry:
@@ -164,7 +164,10 @@ _DROP = re.compile(r"[\s​‌‍ๆ็์]")  # spaces, zero-width, ๆ, ็, �
 
 
 def _normalize_with_map(text: str) -> tuple[str, str, list[int]]:
-    """Return (compact, normalized, map normalized index -> compact index)."""
+    """Return (compact, normalized, map normalized index -> compact index).
+    SARA AM is composed first (Transcribe writes it as NIKHAHIT + SARA AA), so phrases and
+    dialect words match whichever way the text was written."""
+    text = compose_thai(text)
     compact = re.sub(r"[\s​‌‍]", "", text).lower()
     norm_chars: list[str] = []
     idx: list[int] = []

@@ -123,3 +123,38 @@ def test_voice_counts_go_into_the_call_metrics() -> None:
     )
     assert (m["v_filler"], m["v_ack_topic"], m["v_nudge"], m["v_check"]) == (2, 3, 1, 1)
     assert "v_bogus" not in m
+
+
+# ---------------------------------------------------------------- "ำ" written as ํ + า (1 Dec)
+DECOMPOSED = "\u0e4d\u0e32"  # how Amazon Transcribe may write SARA AM
+
+
+def _d(text: str) -> str:
+    return text.replace("\u0e33", DECOMPOSED)
+
+
+def test_red_flags_match_decomposed_sara_am_in_plain_text() -> None:
+    from app.domain.red_flags import normalize
+
+    assert normalize(_d("ทำร้ายตัวเอง")) == normalize("ทำร้ายตัวเอง")
+    assert normalize(_d("หายใจลำบาก")) == normalize("หายใจลำบาก")
+
+
+def test_dialect_words_match_decomposed_sara_am() -> None:
+    from app.domain import red_flags
+
+    words = [w for terms in red_flags.RED_TERMS.values() for w in terms if "\u0e33" in w]
+    assert words  # the lists do have such words
+    for w in words:
+        turn = TranscriptTurn.model_construct(speaker="elder", text=_d(w), asr_confidence=None)
+        assert red_flags.check_transcript([turn]).risk == "red", w
+
+
+def test_family_filter_catches_decomposed_drug_and_guess_words() -> None:
+    from app.ai.analyzer import AnalysisContext, family_text_is_safe
+
+    ctx = AnalysisContext(
+        name="ยาย", age=70, medications=["ยาความดัน"], recent_topics=[], consent_2q=False
+    )
+    assert not family_text_is_safe(_d("วันนี้กินยาความดันแล้ว อาจเป็นเพราะความดัน"), ctx, True)
+    assert not family_text_is_safe("กินเม็ด" + _d("ยาลดน้ำตาล"), ctx, True)

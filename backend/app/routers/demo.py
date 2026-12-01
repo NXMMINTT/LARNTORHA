@@ -245,7 +245,8 @@ def live_turn(body: LiveTurnIn, deps: DepsDep) -> dict[str, Any]:
     if body.voice_call_id and body.role == "ai" and turn["speaker"] == "ai" and not turn["end"]:
         # Apply existing red rules without changing escalation. Unknown status is not consent.
         urgent = (
-            "urgent" not in turn or turn["urgent"] is not None
+            "urgent" not in turn
+            or turn["urgent"] is not None
             or check_transcript(body.history).risk == "red"
         )
         cue = choose_demo_cue(turn["text"], urgent=urgent)
@@ -454,8 +455,11 @@ def demo_voice_tts(body: DemoVoiceTtsIn, deps: DepsDep) -> Response:
 def _tts_response(body: TtsIn, deps: Deps, cue: str | None = None) -> Response:
     with usage.recording(deps.repo, body.call_id):
         speech = deps.tts.speak(
-            body.call_id, body.text, voice_for(deps, body.elder_id),
-            audio_cue=cue, urgent=cue is None,
+            body.call_id,
+            body.text,
+            voice_for(deps, body.elder_id),
+            audio_cue=cue,
+            urgent=cue is None,
         )
     if speech.audio is None:
         return Response(status_code=204, headers={"X-TTS-Reason": speech.reason})
