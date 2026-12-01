@@ -22,7 +22,7 @@ from app import metrics
 from app.deps import Deps
 from app.domain.line_cards import family_card, osm_alert
 from app.domain.models import CallAnalysis, CallResult, Elder, TranscriptTurn, UrgentAlert
-from app.domain.red_flags import check_transcript
+from app.domain.red_flags import urgent_since_ai
 
 log = logging.getLogger("larntorha.alerts")
 
@@ -36,18 +36,7 @@ def demo_call_id(raw: str) -> str:
 
 def urgent_in_last_line(history: Sequence[TranscriptTurn]) -> tuple[str, bool] | None:
     """(rule label, self harm) if what the elder just said (since the AI last spoke) is red."""
-    tail: list[TranscriptTurn] = []
-    for t in reversed(history):
-        if t.speaker == "ai":
-            break
-        if t.speaker == "elder":
-            tail.append(t)
-    if not tail:
-        return None
-    r = check_transcript(tail)
-    if r.risk != "red" or not r.urgent_term:
-        return None
-    return r.urgent_term, r.self_harm
+    return urgent_since_ai(history)
 
 
 def is_escalated(alert: UrgentAlert, now: datetime) -> bool:
@@ -128,16 +117,31 @@ def raise_alert(
         self_harm=self_harm,
         at=now,
     )
+    suffix = "#alert"
     if not deps.repo.put_alert_if_absent(alert):
-        return {"raised": False, "notified": 0}
+        # One alert per call, except (code review E15/R2): the earlier cards did not go
+        # through (send again), or self-harm talk comes after another urgent word (its own card,
+        # so family and อสม. know about 1323 during the call).
+        old = deps.repo.get_alert(elder.id, call_id)
+        if old is None:
+            return {"raised": False, "notified": 0}
+        if self_harm and not old.self_harm:
+            old.self_harm, suffix = True, "#alert-sh"
+            alert = old
+        elif not old.notified:
+            alert, reason, self_harm = old, old.reason, old.self_harm
+        else:
+            return {"raised": False, "notified": 0}
     metrics.count("urgent_alert", self_harm=str(self_harm).lower())
     s = deps.settings
     stand_in = _card_call(elder, call_id, reason, self_harm, now)
     notified = 0
+    targets = 0
     if elder.consents.family_summary:
         msg = family_card("red", elder, stand_in, s.card_image_base_url or None)
         for user_id in guardian_lines(deps.repo, elder):
-            notified += _send(deps, elder, f"{call_id}#alert", "guardian", "red", user_id, msg)
+            targets += 1
+            notified += _send(deps, elder, f"{call_id}{suffix}", "guardian", "red", user_id, msg)
     osm = deps.repo.get_osm(elder.osm_id)
     if elder.consents.osm_share and osm is not None and osm.line_user_id:
         msg = osm_alert(
@@ -147,8 +151,11 @@ def raise_alert(
             s.app_base_url,
             s.card_image_base_url or None,
         )
-        notified += _send(deps, elder, f"{call_id}#alert", "osm", "red", osm.line_user_id, msg)
-    scheduled = _schedule_check(deps, alert)
+        targets += 1
+        notified += _send(deps, elder, f"{call_id}{suffix}", "osm", "red", osm.line_user_id, msg)
+    alert.notified = notified > 0 or targets == 0
+    deps.repo.put_alert(alert)
+    scheduled = _schedule_check(deps, alert) if suffix == "#alert" else False
     return {"raised": True, "notified": notified, "scheduled": scheduled}
 
 

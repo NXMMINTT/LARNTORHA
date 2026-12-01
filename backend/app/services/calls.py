@@ -146,8 +146,17 @@ def process_call(deps: Deps, req: CallIn, now: datetime | None = None) -> dict[s
     if req.has_legacy and s.is_production:
         raise CallError(422, "legacy_fields_not_allowed")
 
-    # 2. duplicate check before calling Bedrock
+    # consent (1): no conversation is analysed or kept without it (code review S8)
+    if req.outcome != "no_answer" and not elder.consents.record_conversation:
+        raise CallError(403, "no_consent")
+
+    # 2. duplicate check before calling Bedrock. A call whose cards all failed to send is
+    # sent again (code review R1: before, a retry with the same call_id never sent the card).
     if repo.call_exists(req.call_id):
+        saved = repo.get_call(elder.id, req.call_id)
+        if saved is not None and saved.cards_pending:
+            sent = _notify(deps, elder, saved)
+            return {"ok": True, "duplicate": True, "resent": sent["notified"]}
         return {"ok": True, "duplicate": True}
 
     # 3. analysis
@@ -215,30 +224,8 @@ def process_call(deps: Deps, req: CallIn, now: datetime | None = None) -> dict[s
             )
         )
 
-    # 6. status from history
-    st = compute_status(repo.list_calls(elder.id, 14), repo.list_open_tasks(elder.id))
-    card_kind = CARD_FOR_STATUS[st.status]
-
-    # 7. guardians
-    notified = 0
-    cards: list[dict[str, Any]] = []
-    if card_kind and elder.consents.family_summary:
-        msg = family_card(card_kind, elder, call, s.card_image_base_url or None)
-        cards.append({"to": "guardian", "kind": card_kind, "message": msg})
-        # Only the LINE accounts linked as this elder's guardians (no presenter fallback:
-        # 1 Dec, one phone got every demo elder's cards).
-        for user_id in guardian_lines(repo, elder):
-            notified += _send(deps, elder, call.id, "guardian", card_kind, user_id, msg)
-
-    # 8. อสม.
-    if elder.consents.osm_share and st.status in ("red", "yellow", "unreachable"):
-        osm = repo.get_osm(elder.osm_id)
-        alert = osm_alert(
-            elder, st.status, st.reasons, s.app_base_url, s.card_image_base_url or None
-        )
-        cards.append({"to": "osm", "kind": card_kind, "message": alert})
-        if osm and osm.line_user_id and card_kind:
-            notified += _send(deps, elder, call.id, "osm", card_kind, osm.line_user_id, alert)
+    sent = _notify(deps, elder, call)
+    st, card_kind, notified, cards = sent["st"], sent["card"], sent["notified"], sent["cards"]
 
     # Save minimized notes after the existing notifications. Never redo analysis or enqueue audio.
     if deps.rolling is not None and elder.consents.record_conversation:
@@ -294,6 +281,46 @@ def process_call(deps: Deps, req: CallIn, now: datetime | None = None) -> dict[s
     }
 
 
+def _notify(deps: Deps, elder: Elder, call: CallResult) -> dict[str, Any]:
+    """Steps 6-9: status from history, then the family and อสม. cards for this call. If there
+    were people to tell and no push went through, the call is marked cards_pending so that the
+    same call_id sent again retries the cards."""
+    repo, s = deps.repo, deps.settings
+    # 6. status from history
+    st = compute_status(repo.list_calls(elder.id, 14), repo.list_open_tasks(elder.id))
+    card_kind = CARD_FOR_STATUS[st.status]
+
+    # 7. guardians
+    notified = 0
+    targets = 0
+    cards: list[dict[str, Any]] = []
+    if card_kind and elder.consents.family_summary:
+        msg = family_card(card_kind, elder, call, s.card_image_base_url or None)
+        cards.append({"to": "guardian", "kind": card_kind, "message": msg})
+        # Only the LINE accounts linked as this elder's guardians (no presenter fallback:
+        # 1 Dec, one phone got every demo elder's cards).
+        for user_id in guardian_lines(repo, elder):
+            targets += 1
+            notified += _send(deps, elder, call.id, "guardian", card_kind, user_id, msg)
+
+    # 8. อสม.
+    if elder.consents.osm_share and st.status in ("red", "yellow", "unreachable"):
+        osm = repo.get_osm(elder.osm_id)
+        alert = osm_alert(
+            elder, st.status, st.reasons, s.app_base_url, s.card_image_base_url or None
+        )
+        cards.append({"to": "osm", "kind": card_kind, "message": alert})
+        if osm and osm.line_user_id and card_kind:
+            targets += 1
+            notified += _send(deps, elder, call.id, "osm", card_kind, osm.line_user_id, alert)
+
+    pending = targets > 0 and notified == 0
+    if pending != call.cards_pending:
+        call.cards_pending = pending
+        repo.put_call(call)
+    return {"st": st, "card": card_kind, "notified": notified, "cards": cards}
+
+
 def guardian_lines(repo: Any, elder: Elder) -> list[str]:
     """LINE accounts that may get this elder's family cards: only guardians linked to THIS elder,
     once each, and only while the family-summary consent (2) is given (callers check it too)."""
@@ -317,7 +344,7 @@ def _send(
 ) -> int:
     # 9. log every send; never raise
     try:
-        res = deps.line.push(user_id, [message], key_seed=call_id)
+        res = deps.line.push(user_id, [message], key_seed=f"{call_id}:{to}")
         ok, err = res.ok, res.error
     except Exception as e:  # pragma: no cover - defensive
         ok, err = False, type(e).__name__

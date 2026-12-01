@@ -168,6 +168,8 @@ class UrgentAlert(BaseModel):
     acknowledged_at: datetime | None = None
     acknowledged_by: str | None = None
     escalated_at: datetime | None = None  # set by the 5-minute check (EventBridge Scheduler)
+    # False when no push went through: the next red line of the call sends again (review R2)
+    notified: bool = True
 
 
 TESTER_PHONE_PREFIX = "09900000"  # scripts/create_testers.py (made-up numbers)
@@ -205,6 +207,9 @@ class CallResult(BaseModel):
     # Demo/test calls: usage counters (u_*) and what the /call page measured. Numbers only.
     metrics: dict[str, int] | None = None
     ai_feedback: AiFeedback | None = None
+    # No LINE card went through yet although there were people to tell: the same call_id sent
+    # again retries the cards (code review R1).
+    cards_pending: bool = False
 
 
 class NineQTask(BaseModel):

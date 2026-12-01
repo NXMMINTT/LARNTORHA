@@ -6,7 +6,18 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from app.services.alerts import ESCALATE_AFTER, is_escalated
-from tests.test_api import BANNED, H, env, hook, link_guardian, link_osm, login, postback, repo  # noqa: F401
+from tests.test_api import (  # noqa: F401
+    BANNED,
+    H,
+    RecordingLine,
+    env,
+    hook,
+    link_guardian,
+    link_osm,
+    login,
+    postback,
+    repo,
+)
 
 CALL = "call_alert0123456789"
 
@@ -37,6 +48,37 @@ def test_red_line_sends_the_red_card_before_hang_up_once(env: dict[str, Any]) ->
     turn(c, "ยังเจ็บหน้าอกอยู่เลย")  # another red line in the same call: no second card
     assert len(line.pushes) == 2
     assert repo_.list_calls("eld_somsri", 1)[0].id != f"demo_{CALL}"  # the call is not saved yet
+
+
+def test_failed_red_card_is_sent_on_the_next_red_line(env: dict[str, Any]) -> None:  # noqa: F811
+    """Code review R2: if no push went through, the next red line of the call tries again."""
+    c, repo_ = env["client"], env["repo"]
+    link_guardian(repo_, "eld_somsri")
+    env["deps"].line = RecordingLine(fail=True)
+    turn(c, "เจ็บหน้าอกมาก", "call_alert_f1234567")
+    a = repo_.get_alert("eld_somsri", "demo_call_alert_f1234567")
+    assert a and not a.notified
+    env["deps"].line = line = RecordingLine()
+    turn(c, "ยังเจ็บหน้าอกอยู่", "call_alert_f1234567")
+    assert [to for to, _ in line.pushes] == ["Ufamily"]
+    a = repo_.get_alert("eld_somsri", "demo_call_alert_f1234567")
+    assert a and a.notified
+    turn(c, "เจ็บหน้าอกอีกแล้ว", "call_alert_f1234567")
+    assert len(line.pushes) == 1
+
+
+def test_self_harm_after_another_red_word_sends_its_own_card(env: dict[str, Any]) -> None:  # noqa: F811
+    """Code review E15: self-harm talk later in the call is not swallowed by the first alert."""
+    c, repo_, line = env["client"], env["repo"], env["line"]
+    link_guardian(repo_, "eld_somsri")
+    turn(c, "เจ็บหน้าอก", "call_alert_g1234567")
+    r = turn(c, "อยากตายแล้ว", "call_alert_g1234567")
+    assert "1323" in r.json()["text"]
+    assert len(line.pushes) == 2
+    a = repo_.get_alert("eld_somsri", "demo_call_alert_g1234567")
+    assert a and a.self_harm
+    turn(c, "อยากตาย", "call_alert_g1234567")
+    assert len(line.pushes) == 2
 
 
 def test_ack_during_the_call_and_escalation_after_5_minutes(env: dict[str, Any]) -> None:  # noqa: F811

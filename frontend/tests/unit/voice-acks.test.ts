@@ -5,6 +5,7 @@ import {
   CHECKS,
   FILLER_MOODS,
   FILLERS,
+  isSafetyLine,
   moodOf,
   nextUnused,
   NUDGES,
@@ -45,5 +46,15 @@ describe("when the elder goes quiet", () => {
     expect(new Set(lines).size).toBe(NUDGES.length);
     expect(lines.every((l) => l.includes("แม่ใหญ่") && !l.includes("{n}"))).toBe(true);
     expect(withName(CHECKS[0], "ยายสมศรี")).toBe("ยายสมศรียังได้ยินผมอยู่ไหมครับ");
+  });
+});
+
+// Code review E6: barge-in never skips or cuts the 1669/1323 advice.
+describe("isSafetyLine", () => {
+  it("marks the 1669 and 1323 sentences only", () => {
+    expect(isSafetyLine("อาการแบบนี้ แนะนำให้โทร 1669 ทันทีนะครับ")).toBe(true);
+    expect(isSafetyLine("โทรคุยกับสายด่วนสุขภาพจิต 1323 ได้ตลอด 24 ชั่วโมงนะครับ")).toBe(true);
+    expect(isSafetyLine("วันนี้กินข้าวแล้วหรือยังครับ")).toBe(false);
+    expect(FILLERS.some(isSafetyLine)).toBe(false);
   });
 });

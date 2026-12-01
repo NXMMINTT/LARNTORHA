@@ -29,6 +29,7 @@ import {
   CHECKS,
   DEFAULT_INTRO,
   FILLER_MOODS,
+  isSafetyLine,
   newCallId,
   nextUnused,
   NUDGES,
@@ -195,6 +196,7 @@ export function CallScreen({
   const usedLines = useRef(new Set<string>()); // nudges/checks already said in this call
   const addressRef = useRef(""); // how the family wants the elder addressed (from /warm)
   const bargeRef = useRef(false); // the elder cut in: queued sentences are not spoken
+  const safetyRef = useRef(false); // a 1669/1323 sentence is playing: barge-in waits for its end
   const callTimerRef = useRef<number | undefined>(undefined);
 
   const elderName = elders.find((e) => e.id === elderId)?.name ?? "";
@@ -387,7 +389,15 @@ export function CallScreen({
       void audioFor(text); // fetch audio now, while the sentence before is still playing
       queue = queue.then(async () => {
         if (filler) await filler;
-        if (liveRef.current && !bargeRef.current) await say(text);
+        if (!liveRef.current) return;
+        // After a barge-in the rest is skipped, except the 1669/1323 lines (code review E6).
+        if (bargeRef.current && !isSafetyLine(text)) return;
+        safetyRef.current = isSafetyLine(text);
+        try {
+          await say(text);
+        } finally {
+          safetyRef.current = false;
+        }
       });
     };
     const streamed = await streamTurn(
@@ -589,8 +599,9 @@ export function CallScreen({
 
   /**
    * The opening, from the tap: the intro plays at once (it says น้องหลาน is an AI and is never cut
-   * short by the rules), then the rest as it arrives. If the opening stalls, use a plain
-   * question only if nothing else was spoken. The transcript contains what was said.
+   * short by the rules), then the rest as it arrives. If the rest is slower than SLOW_MS, one short
+   * filler (F1); still nothing after OPENING_MAX_WAIT_MS, a plain question, but only if nothing
+   * else was spoken. The transcript contains what was said.
    */
   const greet = useCallback(async () => {
     setProblem(null);
@@ -676,6 +687,7 @@ export function CallScreen({
   /** Barge-in: stop น้องหลาน and listen now. */
   const interrupt = () => {
     bargeRef.current = true; // skip the sentences still queued
+    if (safetyRef.current) return; // never cut the 1669/1323 advice half way (E6)
     audioRef.current?.pause();
     speakDone.current?.();
   };

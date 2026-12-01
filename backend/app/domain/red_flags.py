@@ -24,6 +24,10 @@ RED_TERMS: dict[str, list[str]] = {
         "เจ็บหน้าเอิก",
         "แน่นหน้าเอิก",
         "เจ็บหน้าอ็อก",
+        "เจ็บที่หน้าอก",  # code review 1 Dec
+        "แน่นที่หน้าอก",  # code review 1 Dec
+        "เจ็บตรงหน้าอก",  # code review 1 Dec
+        "เจ็บที่อก",  # code review 1 Dec
     ],
     "หายใจไม่ออก": [
         "หายใจไม่ออก",
@@ -35,6 +39,10 @@ RED_TERMS: dict[str, list[str]] = {
         "หอบเหนื่อยมาก",
         "หายใจบ่อิ่ม",  # Isan / Northern
         "หายใจไม่หลุด",  # Southern
+        "หายใจไม่ได้",  # code review 1 Dec
+        "หายใจบ่ได้",  # code review 1 Dec
+        "หายใจไม่ค่อยออก",  # code review 1 Dec
+        "หายใจบ่ค่อยออก",  # code review 1 Dec
     ],
     "ล้มศีรษะกระแทก/ลุกไม่ได้": [
         "หัวฟาด",
@@ -57,6 +65,8 @@ RED_TERMS: dict[str, list[str]] = {
         "ปากเบี้ยว",
         "ลิ้นแข็ง",
         "พูดไม่ออก",
+        "พูดไม่ค่อยชัด",  # code review 1 Dec
+        "พูดบ่ค่อยชัด",  # code review 1 Dec
     ],
     "แขนขาอ่อนแรง": [
         "แขนขาอ่อนแรง",
@@ -69,6 +79,9 @@ RED_TERMS: dict[str, list[str]] = {
         "แขนขาบ่มีแรง",
         "แขนขาบ่มีแฮง",  # Northern / Isan (แฮง = แรง)
         "ซีกหนึ่งบ่มีแฮง",
+        "แขนขาไม่มีแรง",  # code review 1 Dec
+        "แขนไม่มีแรง",  # code review 1 Dec
+        "ขาไม่มีแรง",  # code review 1 Dec
     ],
     "เลือดออกมาก": [
         "เลือดออกมาก",
@@ -104,6 +117,11 @@ RED_TERMS[SELF_HARM_LABEL] = [
     "ไม่อยากอยู่แล้ว",
     "ไม่อยากอยู่ต่อ",
     "บ่อยากอยู่แล้ว",
+    "บ่อยากอยู่ต่อ",
+    "ไม่อยากอยู่บนโลก",
+    "บ่อยากอยู่บนโลก",
+    "ไม่อยากอยู่อีกแล้ว",
+    "บ่อยากอยู่อีกแล้ว",
     "บ่อยากมีชีวิต",
     "ทำร้ายตัวเอง",
     "จบชีวิต",
@@ -200,16 +218,67 @@ class _Hit:
     negated: bool
 
 
+# A negation word only negates the danger word right after it when it starts that clause: at the
+# start of the line, after a space, or after one of these words (subject, filler, particle).
+# Code review 1 Dec: "นอนไม่ได้ เจ็บหน้าอก" (can't sleep, chest pain) was read as "no chest pain".
+CLAUSE_STARTERS = (
+    "ยาย",
+    "ตา",
+    "ฉัน",
+    "ผม",
+    "หนู",
+    "ข้อย",
+    "เฮา",
+    "แม่",
+    "พ่อ",
+    "เรา",
+    "ก็",
+    "กะ",
+    "แต่",
+    "วันนี้",
+    "ตอนนี้",
+    "เดี๋ยวนี้",
+    "เมื่อเช้า",
+    "เมื่อวาน",
+    "จ้ะ",
+    "จ้า",
+    "ค่ะ",
+    "ครับ",
+    "นะ",
+    "เลย",
+    "ยัง",
+    "ส่วน",
+    "เขา",
+    "คือ",
+    "ว่า",
+)
+_SPACE = re.compile(r"[\s\u200b\u200c\u200d]")
+
+
+def _negated(text: str, start: int) -> bool:
+    """Is the danger word at text[start] negated by a negation word that starts its clause?"""
+    before = text[:start]
+    for neg in sorted(NEGATIONS, key=len, reverse=True):
+        if before.endswith(neg):
+            head = before[: -len(neg)]
+            return not head or bool(_SPACE.match(head[-1])) or head.endswith(CLAUSE_STARTERS)
+    return False
+
+
 def _hits(text: str) -> list[_Hit]:
-    compact, norm, idx = _normalize_with_map(text)
+    text = compose_thai(text)
+    _, norm, idx = _normalize_with_map(text)
+    # compact index -> index in text (compact = text without spaces)
+    orig = [i for i, ch in enumerate(text) if not _SPACE.match(ch)]
     found: list[_Hit] = []
     for level, table in (("red", RED_TERMS), ("yellow", YELLOW_TERMS)):
         for label, phrases in table.items():
             for phrase in phrases:
                 p = normalize(phrase)
                 for m in re.finditer(re.escape(p), norm):
-                    prefix = compact[: idx[m.start()]]
-                    negated = prefix.endswith(NEGATIONS) and not phrase.startswith(("ไม่", "บ่"))
+                    negated = not phrase.startswith(("ไม่", "บ่")) and _negated(
+                        text, orig[idx[m.start()]]
+                    )
                     found.append(_Hit(m.start(), m.end(), label, level, negated))  # type: ignore[arg-type]
     # Keep the longest match where spans overlap (e.g. "หกล้ม" over "ล้ม").
     found.sort(key=lambda h: (-(h.end - h.start), h.start))
@@ -240,3 +309,23 @@ def check_transcript(turns: Sequence[TranscriptTurn]) -> RuleResult:
             elif result.risk == "green":
                 result.risk = "yellow"
     return result
+
+
+def urgent_since_ai(turns: Sequence[TranscriptTurn]) -> tuple[str, bool] | None:
+    """(rule label, self harm) if what the elder said since the AI last spoke is red.
+
+    The live reply (1669/1323) and the red card use this one check (code review E4). The lines
+    are joined, so a danger phrase that speech-to-text split over two lines is still found (E16).
+    """
+    tail: list[str] = []
+    for t in reversed(turns):
+        if t.speaker == "ai":
+            break
+        if t.speaker == "elder":
+            tail.append(t.text)
+    if not tail:
+        return None
+    r = check_transcript([TranscriptTurn(speaker="elder", text=" ".join(reversed(tail)))])
+    if r.risk != "red" or not r.urgent_term:
+        return None
+    return r.urgent_term, r.self_harm

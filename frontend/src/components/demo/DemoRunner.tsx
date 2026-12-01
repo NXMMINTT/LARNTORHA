@@ -422,6 +422,9 @@ export function DemoRunner({
   const voiceOut = useVoiceOut();
   const voiceCallId = useRef("");
   const answeredAt = useRef<number | null>(null);
+  // One id per live call (voice and AI-only modes): a red line sends the red card during the
+  // call, and the summary is saved under the same id (code review E13).
+  const liveCallId = useRef("");
   const stopRingRef = useRef<(() => void) | null>(null);
   const greetingRef = useRef<ReturnType<typeof liveTurnAction> | null>(null);
   const introRef = useRef<Promise<string> | null>(null);
@@ -468,6 +471,9 @@ export function DemoRunner({
 
   function reset(nextScenario: string | null = scenarioId) {
     callGen.current += 1;
+    liveCallId.current = "";
+    voiceCallId.current = "";
+    answeredAt.current = null;
     setScenarioId(nextScenario);
     setPhase("idle");
     setHungUp(false);
@@ -496,9 +502,10 @@ export function DemoRunner({
     let history = initial;
     let role: Turn["speaker"] = history.at(-1)?.speaker === "ai" ? "elder" : "ai";
     let ended = false;
+    if (!liveCallId.current) liveCallId.current = newCallId();
     for (let i = 0; i < MAX_AUTO_TURNS && runningRef.current; i++) {
       setTypingWho(role);
-      const res = await liveTurnAction(elderId, role, scenarioId, history);
+      const res = await liveTurnAction(elderId, role, scenarioId, history, liveCallId.current);
       if (gen !== callGen.current) return;
       setTypingWho(null);
       if (!res.ok) {
@@ -564,7 +571,14 @@ export function DemoRunner({
       setVoiceState("speaking");
       filler = voiceOut.say(ack.text);
     }, SLOW_MS);
-    const res = await liveTurnAction(elderId, "ai", null, history, undefined, voiceCallId.current);
+    const res = await liveTurnAction(
+      elderId,
+      "ai",
+      null,
+      history,
+      liveCallId.current,
+      voiceCallId.current,
+    );
     window.clearTimeout(timer);
     if (filler) await filler;
     if (gen !== callGen.current) return;
@@ -596,6 +610,7 @@ export function DemoRunner({
     const gen = callGen.current;
     voiceCallId.current = callId;
     answeredAt.current = null;
+    liveCallId.current = callId;
     voiceOut.begin(callId);
     setVoiceState("ringing");
     stopRingRef.current = startRingtone();
@@ -615,7 +630,7 @@ export function DemoRunner({
         return { ok: false as const, message: "" };
       }
       void voiceOut.prefetch(text, text === DEFAULT_INTRO ? { opening: true } : undefined);
-      return liveTurnAction(elderId, "ai", null, [{ speaker: "ai", text }], undefined, callId).then((r) => {
+      return liveTurnAction(elderId, "ai", null, [{ speaker: "ai", text }], callId, callId).then((r) => {
         if (r.ok && gen === callGen.current && voiceCallId.current === callId) {
           void voiceOut.prefetch(r.turn.text);
         }
@@ -642,7 +657,19 @@ export function DemoRunner({
     // Then the rest of the opening (usually ready by now), or a plain question on timeout.
     setVoiceState("thinking");
     setTypingWho("ai");
-    const greeting = await waitForOpening(greetingRef.current ?? Promise.resolve(null));
+    const pending = greetingRef.current ?? Promise.resolve(null);
+    // Not ready after SLOW_MS: one short filler, the same as /call (F1, lost in the merge: M2).
+    const early = await Promise.race([
+      pending.then(
+        () => true,
+        () => true,
+      ),
+      new Promise<boolean>((r) => window.setTimeout(() => r(false), SLOW_MS)),
+    ]);
+    if (gen !== callGen.current) return;
+    if (!early && !(await speakLine(FILLER_MOODS.general[0], gen))) return;
+    setVoiceState("thinking");
+    const greeting = await waitForOpening(pending);
     const res = greeting.ready ? greeting.value : null;
     if (gen !== callGen.current) return;
     setTypingWho(null);
@@ -727,13 +754,13 @@ export function DemoRunner({
     const fd = new FormData();
     fd.set("elder_id", elderId);
     fd.set("mode", "turns");
-    if (voice && voiceCallId.current && answeredAt.current !== null) {
-      fd.set("call_id", voiceCallId.current);
+    if (voice && liveCallId.current && answeredAt.current !== null) {
       fd.set("client", JSON.stringify({
         duration_sec: Math.max(1, Math.round((performance.now() - answeredAt.current) / 1000)),
       }));
     }
     fd.set("turns", JSON.stringify(history.map(({ speaker, text }) => ({ speaker, text }))));
+    if (liveCallId.current) fd.set("call_id", liveCallId.current);
     startTransition(() => action(fd));
   }
 

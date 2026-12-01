@@ -151,7 +151,7 @@ def test_two_calls_with_real_finalize_route(env: dict[str, Any]) -> None:  # noq
         env["client"]
         .post("/v1/demo/calls", json={**data, "call_id": "call_simulated102"}, headers=H)
         .status_code
-        == 200
+        == 403
     )
     assert len(provider.items) == 1
     elder.consents.record_conversation = True

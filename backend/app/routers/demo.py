@@ -1,9 +1,12 @@
-"""/v1/demo/* (CLAUDE.md §6.5). Mounted only when DEMO_MODE=true (never in production)."""
+"""/v1/demo/* (CLAUDE.md §6.5). Mounted only when DEMO_MODE=true. Production runs with
+DEMO_MODE=true too (§00.6: the /demo page and the web call /call use these routes), so every
+route here is behind the internal token and must be safe on production data."""
 
 import json
 import logging
 import secrets
 from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FuturesTimeout
 from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
@@ -51,7 +54,11 @@ FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "transcripts"
 
 def limit_demo(request: Request, deps: DepsDep) -> None:
     """30 requests a minute per user across /v1/demo/* (each may call Bedrock, AgentCore,
-    ElevenLabs or Transcribe). In memory per task: AWS WAF is the shared limit (README)."""
+    ElevenLabs or Transcribe). In memory per task: AWS WAF is the shared limit (README).
+    Not the hang-up (/calls): a busy call must never lose its summary to a 429 (code review R9);
+    a repeated call_id is a no-op there."""
+    if request.url.path.endswith("/calls"):
+        return
     if not deps.demo_limiter.allow(client_key(request)):
         metrics.count("rate_limited", route="demo")
         raise HTTPException(429, "rate_limited")
@@ -243,6 +250,8 @@ def live_turn(body: LiveTurnIn, deps: DepsDep) -> dict[str, Any]:
         alert_if_urgent(deps, elder, body.call_id, body.history)
     with usage.recording(deps.repo, body.call_id or body.voice_call_id):
         turn = _live_turn(body, deps, elder, brief)
+    if turn.get("agent_flagged") and not turn.get("urgent"):
+        alert_from_agent(deps, elder, body.call_id, body.history)
     if body.voice_call_id and body.role == "ai" and turn["speaker"] == "ai" and not turn["end"]:
         # Apply existing red rules without changing escalation. Unknown status is not consent.
         urgent = (
@@ -377,7 +386,15 @@ def live_turn_stream(body: LiveStreamIn, deps: DepsDep) -> StreamingResponse:
         events = iter(
             [*({"type": "sentence", "text": p} for p in sentences(turn.text)), done_event(turn)]
         )
-    lines = (json.dumps(e, ensure_ascii=False) + "\n" for e in events)
+
+    def checked(events: Any) -> Any:
+        for e in events:
+            t = e.get("turn") if e.get("type") == "done" else None
+            if t and t.get("agent_flagged") and not t.get("urgent"):
+                alert_from_agent(deps, elder, body.call_id, body.history)
+            yield e
+
+    lines = (json.dumps(e, ensure_ascii=False) + "\n" for e in checked(events))
     return StreamingResponse(
         lines,
         media_type="application/x-ndjson",
@@ -393,7 +410,38 @@ def alert_if_urgent(
         return
     hit = urgent_in_last_line(history)
     if hit:
-        raise_alert(deps, elder, demo_call_id(call_id), hit[0], hit[1])
+        _send_alert(deps, elder, call_id, hit[0], hit[1])
+
+
+AGENT_FLAG_REASON = "น้องหลานพบสัญญาณเร่งด่วนระหว่างสาย"
+
+
+def alert_from_agent(
+    deps: Deps, elder: Elder, call_id: str | None, history: list[TranscriptTurn]
+) -> None:
+    """The agent raised 🔴 on words the rules do not know (code review E9). The card gets a fixed
+    reason, never the agent's text (it may quote the elder)."""
+    if call_id:
+        self_harm = check_transcript(history[-1:]).self_harm if history else False
+        _send_alert(deps, elder, call_id, AGENT_FLAG_REASON, self_harm)
+
+
+# The red card is sent off the request thread and waited for at most this long, so a slow LINE
+# retry or a DynamoDB error never holds back or breaks the 1669 reply (code review E8).
+ALERT_WAIT_SEC = 3.0
+_ALERT_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="alert")
+
+
+def _send_alert(deps: Deps, elder: Elder, call_id: str, reason: str, self_harm: bool) -> None:
+    job = _ALERT_POOL.submit(raise_alert, deps, elder, demo_call_id(call_id), reason, self_harm)
+    try:
+        job.result(timeout=ALERT_WAIT_SEC)
+    except FuturesTimeout:
+        metrics.count("urgent_alert_slow")
+        log.warning("urgent_alert_slow call=%s", call_id)
+    except Exception as e:
+        metrics.count("urgent_alert_failed")
+        log.error("urgent_alert_failed error=%s", type(e).__name__)
 
 
 def live_context(
@@ -508,9 +556,10 @@ def reset(deps: DepsDep) -> dict[str, bool]:
     # Only the demo account's data (§00.6): testers' and real sign-ups' data stay.
     deps.repo.clear_demo(DEMO_OSM_ID)
     seed(deps.repo)
+    # On purpose in production too: the presenter's LINE is linked again as ยายสำลี's guardian,
+    # so the demo works right after a reset (docs/DEMO-SCRIPT.md). Only the demo elder.
     link_demo_line(deps.repo, deps.settings.line_to_user_ids)
     load_into(deps.repo, Path(deps.settings.osm_accounts_file))
-    deps.login_limiter.reset()
-    deps.register_limiter.reset()
+    # Not the login/register limiters: anyone could clear them to keep guessing passwords (S1).
     deps.demo_limiter.reset()
     return {"ok": True}

@@ -27,13 +27,16 @@ class LoginIn(BaseModel):
     id_token: str = Field(min_length=1, max_length=4000)
 
 
-def current_elder(deps: DepsDep, authorization: Annotated[str | None, Header()] = None) -> Elder:
+def current_elder(
+    request: Request, deps: DepsDep, authorization: Annotated[str | None, Header()] = None
+) -> Elder:
     token = (authorization or "").removeprefix("Bearer ").strip()
     elder_id = verify_elder_session(token, deps.settings.session_secret) if token else None
     elder = deps.repo.get_elder(elder_id) if elder_id else None
     if elder is None or not elder.consents.record_conversation:
         raise HTTPException(401, "unauthorized")
-    if not deps.demo_limiter.allow(f"elder:{elder.id}"):
+    # The hang-up (/calls) is not counted: its summary must never get a 429 (code review R9).
+    if not request.url.path.endswith("/calls") and not deps.demo_limiter.allow(f"elder:{elder.id}"):
         metrics.count("rate_limited", route="elder")
         raise HTTPException(429, "rate_limited")
     return elder

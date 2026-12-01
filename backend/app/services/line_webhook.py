@@ -112,6 +112,9 @@ def _link(deps: Deps, ev: dict[str, Any], user_id: str, message: str) -> None:
     _reply(deps, ev, "รหัสไม่ถูกต้องหรือหมดอายุแล้ว กรุณาตรวจสอบอีกครั้ง")
 
 
+OSM_PUSH_FAILED = "ส่งข้อความถึง อสม. ไม่สำเร็จ กรุณากดอีกครั้ง หรือโทรหา อสม. โดยตรง หากฉุกเฉินโทร 1669"
+
+
 def _postback(deps: Deps, ev: dict[str, Any], user_id: str, data: str) -> None:
     q = {k: v[0] for k, v in parse_qs(data).items()}
     if "menu" in q:
@@ -177,6 +180,12 @@ def _postback(deps: Deps, ev: dict[str, Any], user_id: str, data: str) -> None:
                     at=now,
                 )
             )
+            if not res.ok:
+                # Code review R8: say so, and clear the mark so the next tap tries again.
+                call.osm_request_notified_at = None
+                repo.put_call(call)
+                _reply(deps, ev, OSM_PUSH_FAILED)
+                return
         else:
             repo.put_call(call)
         _reply(deps, ev, "แจ้ง อสม. ในพื้นที่ให้ช่วยดูแล้ว หากฉุกเฉินโทร 1669")

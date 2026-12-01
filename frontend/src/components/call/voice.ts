@@ -6,6 +6,9 @@ import { useCallback, useEffect, useRef } from "react";
 
 export const SLOW_MS = 1500; // past this without a reply, น้องหลาน says one short line (no silence)
 
+/** A 1669/1323 safety sentence: barge-in never cuts or skips it (code review E6). */
+export const isSafetyLine = (text: string): boolean => /1669|1323/.test(text);
+
 // Fixed lines, so their audio is always in the TTS cache (fetched while the phone rings).
 // Short, soft and unhurried (feedback 30 Nov: sound like a grandchild, not a machine).
 export const FILLER_MOODS = {
