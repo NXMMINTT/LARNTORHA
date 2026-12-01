@@ -13,8 +13,9 @@ import {
   sendAiFeedback,
   giveTesterConsent,
   withdrawTesterConsent,
+  updateFollowUpReview,
 } from "@/lib/api";
-import type { FeedbackReason, FollowUpKind } from "@/lib/types";
+import type { FeedbackReason, FollowUpKind, ReviewAction } from "@/lib/types";
 
 const REASONS: FeedbackReason[] = ["wrong_status", "wrong_summary", "misheard"];
 const KINDS: FollowUpKind[] = ["callback", "home_visit", "refer_rpst", "call_1669"];
@@ -54,6 +55,15 @@ export async function followUpAction(elderId: string, fd: FormData) {
   if (!KINDS.includes(kind)) return;
   await addFollowUp(elderId, kind, note(fd, 300));
   revalidatePath("/dashboard", "layout");
+}
+
+export async function followUpReviewAction(elderId: string, callId: string, action: ReviewAction) {
+  try {
+    await updateFollowUpReview(elderId, callId, action);
+  } catch (e) {
+    if (!(e instanceof ApiError && e.status === 409)) throw e;
+  }
+  revalidatePath(`/dashboard/elders/${encodeURIComponent(elderId)}`);
 }
 
 /** Tester PDPA consent (§00.3 phase 5). */

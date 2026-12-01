@@ -36,7 +36,7 @@ import { DayExtras, DayTools, FollowUpPanel } from "@/components/osm/OsmTools";
 import { ApiError, getElderDaily, getElderLine, getFollowUps } from "@/lib/api";
 import { PLANS } from "@/lib/constants";
 import { bangkokDateKey, formatThaiDate, formatThaiTime, formatThaiWeekday } from "@/lib/format";
-import type { DailyEntry, ElderStatus, FollowUp, Mood } from "@/lib/types";
+import type { DailyEntry, ElderStatus, Mood } from "@/lib/types";
 
 export const metadata: Metadata = { title: "สรุปการโทรรายวัน", robots: { index: false } };
 
@@ -82,12 +82,12 @@ const dayOfMonth = new Intl.DateTimeFormat("th-TH", { day: "numeric", timeZone: 
 export default async function ElderDailyPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   let data;
-  let followups: FollowUp[] = [];
+  let reviews;
   let line = { linked: false, liff: false };
   try {
     data = await getElderDaily(id, 14);
-    [followups, line] = await Promise.all([
-      getFollowUps(id).then((r) => r.followups),
+    [reviews, line] = await Promise.all([
+      getFollowUps(id),
       getElderLine(id).catch(() => line),
     ]);
   } catch (e) {
@@ -302,7 +302,7 @@ export default async function ElderDailyPage({ params }: { params: Promise<{ id:
 
         {/* right column */}
         <aside className="flex flex-col gap-6 lg:col-span-4">
-          <FollowUpPanel elderId={elder.id} items={followups} />
+          <FollowUpPanel elderId={elder.id} items={reviews.followups} pending={reviews.pending ?? []} />
           {line.liff && <ElderLinePanel elderId={elder.id} linked={line.linked} />}
           <SideCard icon={Pill} title="ยาตามตาราง">
             {elder.medications.length === 0 ? (

@@ -119,6 +119,8 @@ class CallAnalysis(BaseModel):
 
 FeedbackReason = Literal["wrong_status", "wrong_summary", "misheard"]
 FollowUpKind = Literal["callback", "home_visit", "refer_rpst", "call_1669"]
+PendingStatus = Literal["needs_review", "open", "done", "cancelled"]
+PendingAction = Literal["confirm", "complete", "cancel"]
 
 
 class AiFeedback(BaseModel):
@@ -140,6 +142,17 @@ class FollowUp(BaseModel):
     note: str | None = Field(default=None, max_length=300)
     call_id: str | None = None
     at: datetime
+
+
+class PendingFollowUp(BaseModel):
+    """A non-urgent review item, not a completed action or conversational memory."""
+
+    elder_id: str
+    call_id: str
+    observed_at: datetime
+    status: PendingStatus = "needs_review"
+    updated_at: datetime | None = None
+    updated_by: str | None = None
 
 
 class UrgentAlert(BaseModel):

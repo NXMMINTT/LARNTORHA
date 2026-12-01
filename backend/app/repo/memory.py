@@ -13,6 +13,8 @@ from app.domain.models import (
     NineQTask,
     NotificationLog,
     Osm,
+    PendingFollowUp,
+    PendingStatus,
     TesterConsent,
     TranscriptTurn,
     UrgentAlert,
@@ -32,6 +34,7 @@ class MemoryRepo:
         self.family_questions: dict[tuple[str, str], str] = {}  # (elder_id, day) -> text
         self.assistant_settings: dict[str, AssistantSettings] = {}
         self.followups: list[FollowUp] = []
+        self.pending_followups: dict[tuple[str, str], PendingFollowUp] = {}
         self.alerts: dict[tuple[str, str], UrgentAlert] = {}
         self.tester_consents: dict[str, TesterConsent] = {}
         self.elder_codes: dict[str, tuple[str, datetime]] = {}  # code -> (elder, expires)
@@ -59,6 +62,9 @@ class MemoryRepo:
             for e in elders:
                 self.assistant_settings.pop(e, None)
             self.followups = [f for f in self.followups if f.elder_id not in elders]
+            self.pending_followups = {
+                k: item for k, item in self.pending_followups.items() if k[0] not in elders
+            }
             self.alerts = {k: v for k, v in self.alerts.items() if k[0] not in elders}
             self.transcripts = {k: v for k, v in self.transcripts.items() if k[0] not in elders}
             after = len(self.elders) + len(self.guardians) + len(self.calls) + len(self.tasks)
@@ -216,6 +222,28 @@ class MemoryRepo:
     def list_followups(self, elder_id: str, since: datetime) -> list[FollowUp]:
         rows = [f for f in self.followups if f.elder_id == elder_id and f.at >= since]
         return sorted((f.model_copy(deep=True) for f in rows), key=lambda f: f.at, reverse=True)
+
+    def write_pending_followup(self, item: PendingFollowUp, expected: PendingStatus | None) -> bool:
+        with self._lock:
+            key = (item.elder_id, item.call_id)
+            current = self.pending_followups.get(key)
+            if (current.status if current else None) != expected:
+                return False
+            self.pending_followups[key] = item.model_copy()
+            return True
+
+    def get_pending_followup(self, elder_id: str, call_id: str) -> PendingFollowUp | None:
+        with self._lock:
+            item = self.pending_followups.get((elder_id, call_id))
+            return item.model_copy() if item else None
+
+    def list_pending_followups(self, elder_id: str) -> list[PendingFollowUp]:
+        with self._lock:
+            return [
+                item.model_copy()
+                for (owner, _), item in self.pending_followups.items()
+                if owner == elder_id and item.status in ("needs_review", "open")
+            ]
 
     def put_transcript(
         self, elder_id: str, call_id: str, turns: list[TranscriptTurn], ttl: int

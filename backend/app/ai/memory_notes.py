@@ -192,7 +192,7 @@ class RollingNotes:
     @staticmethod
     def _namespace(elder_id: str) -> str:
         # A fixed-width key also prevents a malformed actor ID from broadening namespace reads.
-        return f"/elders/{hashlib.sha256(elder_id.encode()).hexdigest()}/rolling-v1"
+        return f"/elders/{hashlib.sha256(elder_id.encode()).hexdigest()}/rolling-v1/"
 
     def read(self, elder_id: str, *, call_id: str = "", now: datetime | None = None) -> list[Note]:
         now = now or datetime.now(UTC)

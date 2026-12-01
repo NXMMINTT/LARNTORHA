@@ -19,6 +19,7 @@ from app.domain.models import (
     Elder,
     NineQTask,
     NotificationLog,
+    PendingFollowUp,
     TranscriptTurn,
 )
 from app.domain.status import CARD_FOR_STATUS, compute_status
@@ -191,8 +192,12 @@ def process_call(deps: Deps, req: CallIn, now: datetime | None = None) -> dict[s
 
     # 4b. per-elder memory (§00.10): the chat as events of this call, only with consent (1).
     # Never blocks the call: the LINE card matters more than the memory.
-    if (not s.rolling_memory_enabled and deps.memory is not None and turns
-            and elder.consents.record_conversation):
+    if (
+        not s.rolling_memory_enabled
+        and deps.memory is not None
+        and turns
+        and elder.consents.record_conversation
+    ):
         try:
             deps.memory.record_call(elder.id, call.id, turns)
         except Exception as e:
@@ -243,9 +248,35 @@ def process_call(deps: Deps, req: CallIn, now: datetime | None = None) -> dict[s
                 and current.consents.record_conversation
                 and (topic := choose_topic(call, turns))
             ):
-                deps.rolling.save(elder.id, call.id, now, topic)
+                # Delayed finalization must not revive an earlier call after "forget".
+                deps.rolling.save(elder.id, call.id, min(call.started_at, now), topic)
         except Exception as exc:
             log.warning("rolling note not saved: %s", type(exc).__name__)
+
+    # This is for staff review only. Red escalation and 2Q/9Q keep their own paths.
+    if (
+        s.rolling_memory_enabled
+        and answered
+        and elder.consents.osm_share
+        and elder.consents.record_conversation
+        and analysis is not None
+        and analysis.change_suggests_yellow
+        and analysis.risk_level != "red"
+        and not analysis.self_harm
+        and not analysis.urgent_reason
+        and analysis.two_q != "positive"
+        and analysis.ai_status == "ok"
+        and analysis.transcript_quality == "good"
+    ):
+        try:
+            current = repo.get_elder(elder.id)
+            if current and current.consents.osm_share and current.consents.record_conversation:
+                repo.write_pending_followup(
+                    PendingFollowUp(elder_id=elder.id, call_id=call.id, observed_at=now),
+                    expected=None,
+                )
+        except Exception as exc:
+            log.warning("follow-up review not saved: %s", type(exc).__name__)
 
     # 10. response
     return {

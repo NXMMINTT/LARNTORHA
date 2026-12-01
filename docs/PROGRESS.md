@@ -21,6 +21,12 @@
 | 28 พ.ย. ค่ำ | `b13-5a194e6` | `larntorha:16` | รอบ 5/5 ของวัน: `ENV=production` (template เปลี่ยน), A8 หน้าผลทดสอบ + CSV, รีเซ็ตเฉพาะเดโม, การ์ดหน้าแรกไม่ใช้ GitHub · rollback = `ImageTag=b12-cd9cf02` + template ก่อนหน้า (`ENV: development`) |
 | 28 พ.ย. ค่ำ | `b12-cd9cf02` | `larntorha:15` | A6 รวม: error handling, แก้อ่าน stream, A1 เพื่อนคุย/ยา, A2 ตัวนับต้นทุน, A3 TTS cache (`TtsCacheBucket`), A5 log ราย request · agent บน AgentCore deploy ก่อน (caching + guide + usage) · rollback = `ImageTag=b11-307c27d` + `TtsCacheBucket` ว่าง |
 
+## ความจำแบบ 30 วันและคิวติดตาม (รอตรวจบน AWS)
+
+- เมื่อเปิด `RollingMemoryEnabled` สายใหม่ใช้ประวัติของสายนั้นและโน้ตหัวข้อปลอดภัยย้อนหลังไม่เกิน 30 วัน (สูงสุด 2 เรื่อง) เฉพาะผู้ให้ความยินยอม ไม่บันทึกบทพูดดิบเป็นโน้ต และเส้นทางตอบสำรองไม่ดึงหัวข้อเก่ากลับมา
+- แยกคิว อสม. จากความจำและเหตุฉุกเฉิน/2Q: ผลวิเคราะห์ที่เข้าข่ายเป็นเพียงข้อเสนอ ต้องกดยืนยันก่อนติดตาม ปิดหรือยกเลิกด้วยมือ และรายการที่ยังเปิดอยู่ไม่หมดอายุพร้อมโน้ต
+- ยังไม่เปิดในระบบจริง: ต้องยืนยันการเขียน/อ่าน/ลบ AgentCore ด้วยข้อมูลสมมติแยกจากระบบจริง และขออนุมัติการเปลี่ยน task role/config ก่อน deploy จาก `main` เทสต์ภาษาถิ่นชุดตัวอย่างที่ไม่มีใน Git ตกซ้ำได้บน `main` เดิม
+
 ## สถานะเฟส (§00.3)
 - **เฟส 0: ✅ ปิดแล้ว (29 พ.ย.)** Secrets Manager, webhook บน ECS, รูปไม่ใช้ GitHub, CloudWatch alarm 4 ตัว, `ENV=production` · อีเมล alarm + budget alert: **ข้ามโดยมายมิ้นตัดสินใจ** (template `infra/deploy/alarms.yaml` รองรับไว้ ไม่ได้ deploy)
 

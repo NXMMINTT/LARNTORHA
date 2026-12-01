@@ -9,7 +9,7 @@ from botocore.stub import ANY, Stubber
 from app.ai.agentcore import AgentRuntime
 from app.ai.memory_notes import DynamoPolicy, LocalPolicy, Policy, RollingNotes, choose_topic
 from app.domain.models import CallAnalysis, CallResult, TranscriptTurn
-from app.routers.demo import recall
+from app.routers.demo import live_context, recall
 from tests.test_agentcore import FakeRuntime
 from tests.test_api import H, env, put_elder, repo  # noqa: F401
 
@@ -157,6 +157,8 @@ def test_two_calls_with_real_finalize_route(env: dict[str, Any]) -> None:  # noq
     elder.consents.record_conversation = True
     provider.failure = True
     assert recall(deps, elder, "call-3") == {}
+    ctx, _ = live_context(deps, elder, "call-3")
+    assert ctx.recent_topics == []  # emergency/fallback must not use unfiltered past topics
 
 
 def test_installed_agentcore_sdk_accepts_batch_ttl_request() -> None:

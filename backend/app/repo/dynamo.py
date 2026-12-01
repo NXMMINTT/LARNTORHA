@@ -18,6 +18,8 @@ from app.domain.models import (
     NineQTask,
     NotificationLog,
     Osm,
+    PendingFollowUp,
+    PendingStatus,
     TesterConsent,
     TranscriptTurn,
     UrgentAlert,
@@ -510,6 +512,37 @@ class DynamoRepo:
             for i in self._query(f"ELDER#{elder_id}", "FOLLOWUP#")
         ]
         return sorted((f for f in rows if f.at >= since), key=lambda f: f.at, reverse=True)
+
+    def write_pending_followup(self, item: PendingFollowUp, expected: PendingStatus | None) -> bool:
+        args: dict[str, Any] = {
+            "TableName": self.table_name,
+            "Item": _encode(_model_item(f"ELDER#{item.elder_id}", f"REVIEW#{item.call_id}", item)),
+            "ConditionExpression": "attribute_not_exists(PK)",
+        }
+        if expected is not None:
+            args.update(
+                ConditionExpression="#d.#s = :expected",
+                ExpressionAttributeNames={"#d": "data", "#s": "status"},
+                ExpressionAttributeValues=_encode({":expected": expected}),
+            )
+        try:
+            self.client.put_item(**args)
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                return False
+            raise
+        return True
+
+    def get_pending_followup(self, elder_id: str, call_id: str) -> PendingFollowUp | None:
+        item = self._get(f"ELDER#{elder_id}", f"REVIEW#{call_id}")
+        return PendingFollowUp.model_validate(item["data"]) if item else None
+
+    def list_pending_followups(self, elder_id: str) -> list[PendingFollowUp]:
+        return [
+            PendingFollowUp.model_validate(item["data"])
+            for item in self._query(f"ELDER#{elder_id}", "REVIEW#")
+            if item["data"]["status"] in ("needs_review", "open")
+        ]
 
     # Retained transcripts (§5A.6): only when RETAIN_TRANSCRIPT_DAYS > 0, always with a ttl
     def put_transcript(

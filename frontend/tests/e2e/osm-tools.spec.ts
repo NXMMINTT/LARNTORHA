@@ -41,3 +41,33 @@ test("osm tools: feedback, follow-up, weekly count, transcript page", async ({ p
   await page.getByRole("link", { name: "อ่านบทสนทนา" }).first().click();
   await expect(page.getByText("ระบบไม่ได้เก็บบทสนทนาของสายนี้")).toBeVisible();
 });
+
+test("osm follows up only after confirming a synthetic proposal", async ({ page, request }) => {
+  const fixtureToken = process.env.E2E_FOLLOWUP_CALLS_TOKEN;
+  test.skip(!fixtureToken, "Requires the isolated follow-up test backend.");
+  const backend = new URL(process.env.E2E_BACKEND_URL ?? "http://127.0.0.1:8000");
+  expect(["127.0.0.1", "localhost"]).toContain(backend.hostname);
+  const result = await request.post(new URL("/v1/calls", backend).href, {
+    headers: { Authorization: `Bearer ${fixtureToken}` },
+    data: {
+      call_id: "call_e2e_followup",
+      elder_id: "eld_somsri",
+      started_at: new Date().toISOString(),
+      duration_sec: 60,
+      outcome: "answered",
+      transcript: [{ speaker: "elder", text: "วันนี้เหนื่อยกว่าทุกวัน" }],
+    },
+  });
+  expect(result.ok()).toBeTruthy();
+  await login(page);
+  await page.goto("/dashboard/elders/eld_somsri");
+  const panel = page.getByRole("region", { name: "คิวติดตาม" });
+  await expect(panel.getByText("รอตรวจสอบ")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "ติดตามเสร็จแล้ว" })).toHaveCount(0);
+  await panel.getByRole("button", { name: "ยืนยันติดตาม" }).click();
+  await expect(panel.getByText("รอติดตาม")).toBeVisible();
+  await panel.getByRole("button", { name: "ติดตามเสร็จแล้ว" }).click();
+  await expect(panel).toHaveCount(0);
+  await page.reload();
+  await expect(panel).toHaveCount(0);
+});

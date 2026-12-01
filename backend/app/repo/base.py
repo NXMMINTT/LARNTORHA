@@ -13,6 +13,8 @@ from app.domain.models import (
     NineQTask,
     NotificationLog,
     Osm,
+    PendingFollowUp,
+    PendingStatus,
     TesterConsent,
     TranscriptTurn,
     UrgentAlert,
@@ -67,6 +69,11 @@ class Repo(Protocol):
     # อสม. follow-ups by type (§00.7) and retained transcripts (§5A.6, only when enabled)
     def add_followup(self, followup: FollowUp) -> None: ...
     def list_followups(self, elder_id: str, since: datetime) -> list[FollowUp]: ...
+    def write_pending_followup(
+        self, item: PendingFollowUp, expected: PendingStatus | None
+    ) -> bool: ...
+    def get_pending_followup(self, elder_id: str, call_id: str) -> PendingFollowUp | None: ...
+    def list_pending_followups(self, elder_id: str) -> list[PendingFollowUp]: ...
     def put_transcript(
         self, elder_id: str, call_id: str, turns: list[TranscriptTurn], ttl: int
     ) -> None: ...

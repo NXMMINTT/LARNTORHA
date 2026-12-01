@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from app import metrics
 from app.ai.agentcore import build_profile
+from app.ai.analyzer import AnalysisContext
 from app.ai.demo_cue import choose_demo_cue
 from app.ai.demo_voice_grant import issue_demo_voice_grant, verify_demo_voice_grant
 from app.ai.live_call import (
@@ -262,16 +263,18 @@ def live_turn(body: LiveTurnIn, deps: DepsDep) -> dict[str, Any]:
 def _live_turn(
     body: LiveTurnIn, deps: Deps, elder: Elder, brief: ScenarioBrief | None
 ) -> dict[str, Any]:
+    ctx, memories = live_context(
+        deps, elder, body.call_id or body.voice_call_id, allow_recall=body.role == "ai"
+    )
     if body.role == "ai" and deps.agent_runtime is not None:
         # น้องหลาน on AgentCore Runtime; on any failure the in-process path below answers instead.
-        ctx = call_context(deps, elder)
         profile = build_profile(
             elder,
             [] if deps.settings.rolling_memory_enabled else ctx.recent_topics,
             deps.repo.list_calls(elder.id, 14),
             deps.repo.list_open_tasks(elder.id),
             datetime.now(UTC),
-            recall(deps, elder, body.call_id or body.voice_call_id),
+            memories,
             ctx.family_question,
             deps.repo.get_assistant_settings(elder.id),
         )
@@ -284,9 +287,7 @@ def _live_turn(
         if deps.live_client is not None
         else None
     )
-    turn = next_turn(
-        deps.live_client, live_settings, body.role, call_context(deps, elder), body.history, brief
-    )
+    turn = next_turn(deps.live_client, live_settings, body.role, ctx, body.history, brief)
     return turn.as_dict()
 
 
@@ -342,7 +343,7 @@ def live_turn_stream(body: LiveStreamIn, deps: DepsDep) -> StreamingResponse:
     if elder is None:
         raise HTTPException(404, "elder_not_found")
     alert_if_urgent(deps, elder, body.call_id, body.history)
-    ctx = call_context(deps, elder)
+    ctx, memories = live_context(deps, elder, body.call_id)
     s = deps.settings
     live_settings = (
         LiveCallSettings(s.bedrock_model_id, s.bedrock_guardrail_id, s.bedrock_guardrail_version)
@@ -361,7 +362,7 @@ def live_turn_stream(body: LiveStreamIn, deps: DepsDep) -> StreamingResponse:
             deps.repo.list_calls(elder.id, 14),
             deps.repo.list_open_tasks(elder.id),
             datetime.now(UTC),
-            recall(deps, elder, body.call_id),
+            memories,
             ctx.family_question,
             deps.repo.get_assistant_settings(elder.id),
         )
@@ -393,6 +394,23 @@ def alert_if_urgent(
     hit = urgent_in_last_line(history)
     if hit:
         raise_alert(deps, elder, demo_call_id(call_id), hit[0], hit[1])
+
+
+def live_context(
+    deps: Deps, elder: Elder, call_id: str | None, *, allow_recall: bool = True
+) -> tuple[AnalysisContext, dict[str, list[str]]]:
+    ctx = call_context(deps, elder)
+    memories = (
+        recall(deps, elder, call_id)
+        if allow_recall and (deps.settings.rolling_memory_enabled or deps.agent_runtime)
+        else {}
+    )
+    if deps.settings.rolling_memory_enabled:
+        # Losing AgentCore must not bring back older/sensitive call topics through the fallback.
+        ctx.recent_topics = memories.get("stories", [])
+    elif not elder.consents.record_conversation:
+        ctx.recent_topics = []
+    return ctx, memories
 
 
 def recall(deps: Deps, elder: Elder, call_id: str | None) -> dict[str, list[str]]:

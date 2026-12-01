@@ -403,6 +403,13 @@ export interface AssistantSettingsData {
 export type FeedbackReason = "wrong_status" | "wrong_summary" | "misheard";
 export type FollowUpKind = "callback" | "home_visit" | "refer_rpst" | "call_1669";
 
+export type ReviewAction = "confirm" | "complete" | "cancel";
+export type PendingFollowUp = {
+  call_id: string;
+  observed_at: string;
+  status: "needs_review" | "open";
+};
+
 export interface FollowUp {
   id: string;
   elder_id: string;
