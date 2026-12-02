@@ -104,6 +104,12 @@ class MemoryRepo:
         e = self.elders.get(elder_id)
         return e.model_copy(deep=True) if e else None
 
+    def update_elder_consents(self, elder: Elder) -> None:
+        with self._lock:
+            current = self.elders.get(elder.id)
+            if current is not None:
+                current.consents = elder.consents.model_copy()
+
     def list_elders_by_osm(self, osm_id: str) -> list[Elder]:
         return [e.model_copy(deep=True) for e in self.elders.values() if e.osm_id == osm_id]
 
@@ -244,6 +250,15 @@ class MemoryRepo:
                 for (owner, _), item in self.pending_followups.items()
                 if owner == elder_id and item.status in ("needs_review", "open")
             ]
+
+    def delete_conversation_items(self, elder_id: str) -> int:
+        with self._lock:
+            before = len(self.transcripts) + len(self.family_questions)
+            self.transcripts = {k: v for k, v in self.transcripts.items() if k[0] != elder_id}
+            self.family_questions = {
+                k: v for k, v in self.family_questions.items() if k[0] != elder_id
+            }
+            return before - len(self.transcripts) - len(self.family_questions)
 
     def put_transcript(
         self, elder_id: str, call_id: str, turns: list[TranscriptTurn], ttl: int

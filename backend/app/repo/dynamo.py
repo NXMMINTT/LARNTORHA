@@ -245,6 +245,17 @@ class DynamoRepo:
         item = self._get(f"ELDER#{elder_id}", "PROFILE")
         return Elder.model_validate(item["data"]) if item else None
 
+    def update_elder_consents(self, elder: Elder) -> None:
+        """Only the consents of the profile change (the rest of it is left as it is)."""
+        self.client.update_item(
+            TableName=self.table_name,
+            Key=_encode(_key(f"ELDER#{elder.id}", "PROFILE")),
+            UpdateExpression="SET #d.#c = :c",
+            ConditionExpression="attribute_exists(PK)",
+            ExpressionAttributeNames={"#d": "data", "#c": "consents"},
+            ExpressionAttributeValues=_encode({":c": elder.consents.model_dump(mode="json")}),
+        )
+
     def list_elders_by_osm(self, osm_id: str) -> list[Elder]:
         return [
             Elder.model_validate(item["data"])
@@ -554,6 +565,16 @@ class DynamoRepo:
         ]
 
     # Retained transcripts (§5A.6): only when RETAIN_TRANSCRIPT_DAYS > 0, always with a ttl
+    def delete_conversation_items(self, elder_id: str) -> int:
+        n = 0
+        for prefix in ("TRANSCRIPT#", "FAMQ#"):
+            for item in list(self._query(f"ELDER#{elder_id}", prefix)):
+                self.client.delete_item(
+                    TableName=self.table_name, Key=_encode(_key(item["PK"], item["SK"]))
+                )
+                n += 1
+        return n
+
     def put_transcript(
         self, elder_id: str, call_id: str, turns: list[TranscriptTurn], ttl: int
     ) -> None:

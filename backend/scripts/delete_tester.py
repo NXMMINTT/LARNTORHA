@@ -28,6 +28,7 @@ from app.ai.memory import make_memory
 from app.ai.memory_notes import DynamoPolicy, make_rolling_notes
 from app.domain.models import TESTER_PHONE_PREFIX
 from app.repo.dynamo import DynamoRepo, _encode, _key
+from app.services.consent import erase_conversation
 
 SECRET = "larntorha/testers"  # noqa: S105 - the secret's name
 
@@ -66,6 +67,7 @@ def main() -> int:
     )
     sm = boto3.client("secretsmanager", region_name=a.region)
     found = 0
+    failures = 0
     for phone in phones:
         p = plan(repo, phone)
         if p is None:
@@ -77,10 +79,12 @@ def main() -> int:
         if not a.yes:
             continue
         for e in elders:  # type: ignore[union-attr]
-            if memory:
-                memory.forget_all(e.id)
-            if rolling:
-                rolling.forget(e.id)  # before clear_demo, which then drops its policy item
+            # The same deletion as a consent withdrawal (services/consent.py), before clear_demo
+            # (which then drops the rolling-notes policy item with everything else).
+            erased = erase_conversation(repo, memory, rolling, e.id)
+            if erased["failed"]:
+                print(f"  {e.id}: ลบไม่สำเร็จ {', '.join(erased['failed'])} — รันคำสั่งนี้ใหม่")
+                failures += 1
             for cid in calls[e.id]:  # type: ignore[index]
                 raw = cid.removeprefix("demo_")
                 repo.client.delete_item(
@@ -98,7 +102,7 @@ def main() -> int:
         print("ไม่พบบัญชีผู้ทดสอบ")
     elif not a.yes:
         print("(ยังไม่ได้ลบ ใส่ --yes เพื่อลบจริง)")
-    return 0
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":

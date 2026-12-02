@@ -19,6 +19,7 @@ from typing import Any, Literal
 from app.ai.agentcore import AgentRuntime, unclear_line
 from app.ai.analyzer import AnalysisContext
 from app.ai.bedrock_client import ConverseClient
+from app.ai.recall_gate import gate
 from app.domain.call_guide import guide_note
 from app.domain.models import TranscriptTurn
 from app.domain.red_flags import FALL_ASK_MARK, fall_since_ai, urgent_since_ai
@@ -73,7 +74,8 @@ def _grandchild_prompt(
     n_turns = len(history)
     # §00.2: น้องหลาน never says a medicine name, so the model does not get them at all.
     meds = f"มียาตามตาราง {len(ctx.medications)} รายการ" if ctx.medications else "ไม่มีในตาราง"
-    topics = ", ".join(ctx.recent_topics) or "ไม่มี"
+    # Old stories only in the greeting or when the elder's words touch them (recall_gate, 3 Dec).
+    topics = ", ".join(gate(ctx.recent_topics, history)) or "ไม่มี"
     w = words(ctx.gender)
     who = (
         "น้องหลานใช้เสียงผู้หญิง ใช้คำว่า 'หนู' แทนตัวเอง ลงท้ายด้วย 'ค่ะ' และลงท้ายคำถามด้วย 'คะ' "

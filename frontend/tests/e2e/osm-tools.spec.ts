@@ -71,3 +71,19 @@ test("osm follows up only after confirming a synthetic proposal", async ({ page,
   await page.reload();
   await expect(panel).toHaveCount(0);
 });
+
+test("withdrawing consent (1) asks twice, can be cancelled, then stops the calls", async ({ page }) => {
+  await login(page);
+  await page.goto("/dashboard/elders/eld_somsri");
+  const box = page.getByRole("region", { name: "ถอนความยินยอม" });
+  await box.getByRole("button", { name: "ถอนความยินยอม" }).click();
+  await expect(box.getByText("แน่ใจไหม? เมื่อถอนแล้ว:")).toBeVisible();
+  await box.getByRole("button", { name: "ยกเลิก" }).click();
+  await expect(box.getByRole("button", { name: "ถอนความยินยอม" })).toBeVisible();
+  await box.getByRole("button", { name: "ถอนความยินยอม" }).click();
+  await box.getByRole("button", { name: "ยืนยันถอนความยินยอม" }).click();
+  await expect(page.getByText("ถอนความยินยอมการบันทึกการสนทนาแล้ว")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("ถอนความยินยอมการบันทึกการสนทนาแล้ว")).toBeVisible();
+  await expect(page.getByText(/โดย อสม\./)).toBeVisible();
+});

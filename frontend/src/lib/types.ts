@@ -20,6 +20,9 @@ export interface Consents {
   screening_2q: boolean;
   given_at: string;
   voice_confirmed_at: string | null;
+  /** Consent (1) withdrawn (3 Dec): when, and "guardian:<id>" / "osm:<id>". */
+  record_withdrawn_at?: string | null;
+  record_withdrawn_by?: string | null;
 }
 
 /** GET /v1/osm/me — never contains password_hash. */
@@ -393,6 +396,8 @@ export interface AssistantSettings {
 }
 
 export interface AssistantSettingsData {
+  /** Consent (1): given, or withdrawn when and by which role (never whose account). */
+  consent?: { record: boolean; withdrawn_at: string | null; withdrawn_by: "guardian" | "osm" | null };
   settings: AssistantSettings;
   voices: { key: string; label: string }[];
   dialects: { key: AssistantSettings["dialect"]; label: string }[];
@@ -439,4 +444,12 @@ export interface TesterConsentState {
   consented: boolean;
   given_at: string | null;
   contact_ok: boolean;
+}
+
+/** POST …/withdraw-consent: calls stop, conversation data deleted; failed = stores to retry. */
+export interface WithdrawResult {
+  ok: boolean;
+  withdrawn_at: string;
+  erased: { failed: string[] };
+  notified: number;
 }

@@ -5,7 +5,7 @@ guardian. The session carries only that userId; the backend finds the elders its
 """
 
 from datetime import UTC, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -17,6 +17,7 @@ from app.domain.assistant_settings import DIALECT_TH, AssistantSettings, voice_p
 from app.domain.family_question import check_question
 from app.routers.common import DepsDep, client_ip, require_internal
 from app.services.calls import bangkok_day
+from app.services.consent import withdraw_record_consent
 from app.services.family import family_dashboard, linked_elders
 
 router = APIRouter(prefix="/v1/family", dependencies=[Depends(require_internal)])
@@ -154,7 +155,16 @@ def get_settings(
         raise HTTPException(404, "not_found")
     current = deps.repo.get_assistant_settings(elder_id) or AssistantSettings()
     voices = voice_presets(deps.settings.tts_voice_presets, deps.settings.elevenlabs_voice_id)
+    elder = deps.repo.get_elder(elder_id)
+    c = elder.consents if elder else None
+    at = c.record_withdrawn_at if c else None
     return {
+        "consent": {
+            "record": bool(c and c.record_conversation),
+            "withdrawn_at": at.isoformat() if at else None,
+            # the role only ("guardian" / "osm"), never whose account
+            "withdrawn_by": ((c.record_withdrawn_by or "").split(":")[0] or None) if c else None,
+        },
         "settings": current.model_dump(),
         "voices": [
             {"key": k, "label": v["label"], "gender": v["gender"]} for k, v in voices.items()
@@ -177,3 +187,23 @@ def put_settings(
         raise HTTPException(422, "unknown_voice")
     deps.repo.put_assistant_settings(elder_id, body)
     return {"ok": True, "settings": body.model_dump()}
+
+
+class WithdrawIn(BaseModel):
+    confirm: Literal[True]  # the page asked twice; the request must say so
+
+
+@router.post("/elders/{elder_id}/withdraw-consent")
+def withdraw_consent(
+    elder_id: str,
+    body: WithdrawIn,
+    deps: DepsDep,
+    user: Annotated[str, Depends(current_line_user)],
+) -> dict[str, Any]:
+    """Consent (1) withdrawn by a guardian (Mymint, 3 Dec): calls stop, conversation deleted."""
+    elder = next((e for e in linked_elders(deps.repo, user) if e.id == elder_id), None)
+    if elder is None:
+        raise HTTPException(404, "not_found")
+    guardian = next((g for g in deps.repo.list_guardians(elder_id) if g.line_user_id == user), None)
+    out = withdraw_record_consent(deps, elder, "guardian", guardian.id if guardian else "unknown")
+    return {**out, "withdrawn_at": out["withdrawn_at"].isoformat()}

@@ -4,10 +4,12 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 
 import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
+import { WithdrawConsent } from "@/components/WithdrawConsent";
 import { ApiError, getAssistantSettings, getFamilyDashboard } from "@/lib/api";
 import { FAMILY_COOKIE } from "@/lib/constants";
 import type { AssistantSettingsData } from "@/lib/types";
 
+import { withdrawConsentFamilyAction } from "./actions";
 import { SettingsForm } from "./SettingsForm";
 
 export const metadata: Metadata = { title: "ตั้งค่าน้องหลาน", robots: { index: false } };
@@ -45,9 +47,17 @@ export default async function FamilySettingsPage({
           ตั้งค่าน้องหลาน{name && ` สำหรับ${name}`}
         </h1>
         {data ? (
-          <div className="rounded-3xl border border-line bg-white p-5 shadow-sm">
-            <SettingsForm elderId={elderId} data={data} />
-          </div>
+          <>
+            <div className="rounded-3xl border border-line bg-white p-5 shadow-sm">
+              <SettingsForm elderId={elderId} data={data} />
+            </div>
+            <WithdrawConsent
+              elderName={name}
+              withdrawnAt={data.consent?.withdrawn_at}
+              withdrawnBy={data.consent?.withdrawn_by}
+              action={withdrawConsentFamilyAction.bind(null, elderId)}
+            />
+          </>
         ) : (
           <p className="rounded-2xl bg-slate-100 p-4 text-ink-muted">
             เปิดหน้านี้จากเมนู &quot;ข้อมูลผู้สูงอายุ&quot; ใน LINE หลานโทรหา

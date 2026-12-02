@@ -11,7 +11,7 @@ RiskLevel = Literal["red", "yellow", "green"]
 ElderStatus = Literal["red", "yellow", "unreachable", "green", "pending"]
 TwoQ = Literal["positive", "negative", "not_asked"]
 Mood = Literal["good", "neutral", "low", "unclear"]
-CardKind = Literal["green", "unreachable", "followup", "red", "osm_request"]
+CardKind = Literal["green", "unreachable", "followup", "red", "osm_request", "consent_withdrawn"]
 
 RISK_RANK: dict[RiskLevel, int] = {"green": 0, "yellow": 1, "red": 2}
 
@@ -39,6 +39,10 @@ class Consents(BaseModel):
     screening_2q: bool
     given_at: datetime
     voice_confirmed_at: datetime | None = None
+    # Consent (1) withdrawn (Mymint, 3 Dec): when, and by whom ("guardian:<id>" / "osm:<id>").
+    # The only thing kept about it; the conversation data is deleted (services/consent.py).
+    record_withdrawn_at: datetime | None = None
+    record_withdrawn_by: str | None = None
 
 
 class Medication(BaseModel):

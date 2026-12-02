@@ -27,6 +27,7 @@ import type {
   FamilyMemories,
   AssistantSettings,
   AssistantSettingsData,
+  WithdrawResult,
   CallTranscript,
   FeedbackReason,
   PendingFollowUp,
@@ -386,6 +387,21 @@ export const deleteFamilyMemory = (elderId: string, recordId: string) =>
   call<{ ok: boolean }>("DELETE", `/v1/family/memories/${seg(elderId)}/${seg(recordId)}`, {
     auth: "family",
   });
+
+// Consent (1) withdrawn (3 Dec): the page asked twice, so the request says confirm: true.
+export const withdrawConsentFamily = (elderId: string) =>
+  call<WithdrawResult>("POST", `/v1/family/elders/${seg(elderId)}/withdraw-consent`, {
+    auth: "family",
+    body: { confirm: true },
+  });
+
+export const withdrawConsentOsm = (elderId: string) =>
+  osm(() =>
+    call<WithdrawResult>("POST", `/v1/osm/elders/${seg(elderId)}/withdraw-consent`, {
+      auth: true,
+      body: { confirm: true },
+    }),
+  );
 
 export const deleteAllFamilyMemories = (elderId: string) =>
   call<{ ok: boolean; deleted: number }>("DELETE", `/v1/family/memories/${seg(elderId)}`, {

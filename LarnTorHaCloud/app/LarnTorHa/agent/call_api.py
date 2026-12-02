@@ -12,6 +12,7 @@ from agent import tools
 from agent.agent import CALL_STARTS, build_agent, prepare_turn
 from agent.guide import guide_note
 from agent.prompts import DEFAULT_VOICE, VOICES
+from agent.recall_gate import gate_story
 
 ACTIONS = ("start", "say", "hangup")
 MAX_TEXT = 1000  # characters per turn; a spoken turn is far shorter
@@ -208,6 +209,8 @@ def live_turn(payload: dict, agent_factory=build_agent) -> dict:
     if elder is None:
         return _error("Send a profile with a nickname.")
     tools.ECHO = False
+    # Old stories only in the greeting or when the elder's words touch them (recall_gate, 3 Dec).
+    elder["last_story"] = gate_story(elder["last_story"], history)
     tools.start_call_with_profile(elder)
     messages, prompt = _replay(history, payload.get("unclear") is True)
     agent = agent_factory(elder["voice"], quiet=True, messages=messages)
@@ -232,6 +235,8 @@ async def live_turn_stream(payload: dict, agent_factory=build_agent):
         yield {"type": "error", **_error("Send a profile with a nickname.")}
         return
     tools.ECHO = False
+    # Old stories only in the greeting or when the elder's words touch them (recall_gate, 3 Dec).
+    elder["last_story"] = gate_story(elder["last_story"], history)
     tools.start_call_with_profile(elder)
     messages, prompt = _replay(history, payload.get("unclear") is True)
     agent = agent_factory(elder["voice"], quiet=True, messages=messages)

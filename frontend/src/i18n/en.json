@@ -1024,5 +1024,17 @@
 "เสียงผู้หญิง (เอริน)": "Female voice (Erin)",
 "ขอโทษค่ะ มีปัญหานิดหน่อย": "Sorry, there is a small problem",
 "ขอบคุณที่คุยกับน้องหลานนะคะ พรุ่งนี้จะโทรมาใหม่ค่ะ": "Thank you for talking with Nong Larn. I will call again tomorrow.",
-"ไม่เป็นไรค่ะ พรุ่งนี้น้องหลานจะโทรมาใหม่": "That's all right. Nong Larn will call again tomorrow."
+"ไม่เป็นไรค่ะ พรุ่งนี้น้องหลานจะโทรมาใหม่": "That's all right. Nong Larn will call again tomorrow.",
+"ถอนความยินยอมการบันทึกการสนทนา": "Withdraw consent to record conversations",
+"แน่ใจไหม? เมื่อถอนแล้ว:": "Are you sure? After withdrawing:",
+"ลบความจำของน้องหลาน บทสนทนาที่เก็บไว้ และคำถามที่ลูกหลานฝากไว้ (กู้คืนไม่ได้)": "Nong Larn's memory, kept conversations and the family's questions are deleted (cannot be undone)",
+"ระบบเก็บไว้เพียงว่าถอนเมื่อไหร่และโดยใคร": "The system keeps only when and by whom it was withdrawn",
+"ลูกหลานและ อสม. จะได้รับข้อความแจ้งทาง LINE": "The family and the village health volunteer get a LINE message",
+"ยืนยันถอนความยินยอม": "Confirm withdrawal",
+"กำลังถอน…": "Withdrawing…",
+"ยกเลิก": "Cancel",
+"ถอนความยินยอมการบันทึกการสนทนาแล้ว": "Consent to record conversations was withdrawn",
+"ถอนความยินยอมแล้ว": "Consent withdrawn",
+"ขออภัย ทำรายการไม่สำเร็จ กรุณาลองใหม่อีกครั้ง": "Sorry, this did not go through. Please try again.",
+"ถอนแล้ว น้องหลานหยุดโทรแล้ว แต่ลบข้อมูลบางส่วนไม่สำเร็จ กรุณากดยืนยันอีกครั้ง": "Withdrawn and calls stopped, but some data could not be deleted yet. Please press confirm again."
 }

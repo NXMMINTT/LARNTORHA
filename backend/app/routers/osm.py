@@ -2,7 +2,7 @@
 
 import secrets
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
@@ -23,6 +23,7 @@ from app.domain.models import (
 from app.routers.common import DepsDep, OsmDep, client_ip, require_internal
 from app.services import dashboard as dash
 from app.services import test_report as report
+from app.services.consent import withdraw_record_consent
 
 router = APIRouter(prefix="/v1/osm", dependencies=[Depends(require_internal)])
 
@@ -422,3 +423,19 @@ def ring(elder_id: str, osm: OsmDep, deps: DepsDep) -> dict[str, Any]:
     if not sent.ok:
         raise HTTPException(502, "line_push_failed")
     return {"ok": True}
+
+
+class WithdrawIn(BaseModel):
+    confirm: Literal[True]  # the page asked twice; the request must say so
+
+
+@router.post("/elders/{elder_id}/withdraw-consent")
+def withdraw_consent(
+    elder_id: str, body: WithdrawIn, osm: OsmDep, deps: DepsDep
+) -> dict[str, Any]:
+    """Consent (1) withdrawn by the อสม. who looks after the elder (Mymint, 3 Dec)."""
+    elder = dash.owned_elder(deps.repo, osm.id, elder_id)
+    if elder is None:
+        raise HTTPException(404, "not_found")
+    out = withdraw_record_consent(deps, elder, "osm", osm.id)
+    return {**out, "withdrawn_at": out["withdrawn_at"].isoformat()}

@@ -32,7 +32,9 @@ import type { ReactNode } from "react";
 
 import { Badge, RiskBadge, STATUS_META, StatusDot, Tag } from "@/components/Badge";
 import { ElderLinePanel } from "@/components/osm/ElderLinePanel";
+import { WithdrawConsent } from "@/components/WithdrawConsent";
 import { DayExtras, DayTools, FollowUpPanel } from "@/components/osm/OsmTools";
+import { withdrawConsentOsmAction } from "@/app/dashboard/actions";
 import { ApiError, getElderDaily, getElderLine, getFollowUps } from "@/lib/api";
 import { PLANS } from "@/lib/constants";
 import { bangkokDateKey, formatThaiDate, formatThaiTime, formatThaiWeekday } from "@/lib/format";
@@ -358,6 +360,14 @@ export default async function ElderDailyPage({ params }: { params: Promise<{ id:
               </li>
             </ul>
           </SideCard>
+          <WithdrawConsent
+            elderName={elder.name}
+            withdrawnAt={elder.consents.record_withdrawn_at}
+            withdrawnBy={
+              (elder.consents.record_withdrawn_by?.split(":")[0] as "guardian" | "osm" | undefined) ?? null
+            }
+            action={withdrawConsentOsmAction.bind(null, elder.id)}
+          />
 
           <div className="flex flex-col gap-2 rounded-3xl bg-danger-bg p-5 text-red-900">
             <b>เหตุฉุกเฉิน</b>

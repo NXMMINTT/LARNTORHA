@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { unstable_rethrow } from "next/navigation";
 
 import {
   ApiError,
@@ -14,7 +15,9 @@ import {
   giveTesterConsent,
   withdrawTesterConsent,
   updateFollowUpReview,
+  withdrawConsentOsm,
 } from "@/lib/api";
+import type { WithdrawState } from "@/components/WithdrawConsent";
 import type { FeedbackReason, FollowUpKind, ReviewAction } from "@/lib/types";
 
 const REASONS: FeedbackReason[] = ["wrong_status", "wrong_summary", "misheard"];
@@ -119,5 +122,21 @@ export async function ringElderAction(
       return { ok: false, message: "ยังไม่ได้ตั้งค่า LIFF ของระบบ" };
     }
     return { ok: false, message: "ส่งไม่สำเร็จ กรุณาลองใหม่" };
+  }
+}
+
+/** Consent (1) withdrawn by the อสม. (the page asked twice). Ownership is checked by the backend. */
+export async function withdrawConsentOsmAction(elderId: string): Promise<WithdrawState> {
+  try {
+    const r = await withdrawConsentOsm(elderId);
+    revalidatePath(`/dashboard/elders/${encodeURIComponent(elderId)}`);
+    revalidatePath("/dashboard");
+    if (!r.ok) {
+      return { ok: false, message: "ถอนแล้ว น้องหลานหยุดโทรแล้ว แต่ลบข้อมูลบางส่วนไม่สำเร็จ กรุณากดยืนยันอีกครั้ง" };
+    }
+    return { ok: true, message: "ถอนความยินยอมแล้ว", at: r.withdrawn_at };
+  } catch (e) {
+    unstable_rethrow(e); // an expired session redirects to /login
+    return { ok: false, message: "ขออภัย ทำรายการไม่สำเร็จ กรุณาลองใหม่อีกครั้ง" };
   }
 }

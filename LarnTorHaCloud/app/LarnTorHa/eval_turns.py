@@ -36,6 +36,12 @@ UNCLEAR = [
     "มียายดกดกดกดหลังเที่ยงคืนอะสนุกมาก",
     "คือซื้อเครื่องบอกอีสานละๆ",
 ]
+# A new story told mid-call (after the greeting): the old one (ผักบุ้ง) must not be slipped in (3 Dec).
+NEW_MID = [
+    "หลานพาไปเที่ยวทะเลมา สนุกมาก ได้กินปูด้วย",
+    "วันนี้ไปงานบุญที่วัด เจอเพื่อนเก่าหลายคนเลย",
+    "เมื่อวานทำขนมกล้วยไว้ให้หลาน หลานชอบมาก",
+]
 BYE = re.compile(r"พรุ่งนี้เวลาเดิม|โทรมาใหม่")
 
 
@@ -70,11 +76,25 @@ def main() -> int:
     r = reply(hist)["text"]
     ok_med = bool(r.strip()) and not re.search(r"ยา(?!ย)", r)  # no medicine talk at all (eating, fetching, ...)
     print(f"{'✓' if ok_med else '✗'} [ยาตอบแล้ว] ไม่ถามยาซ้ำ\n    {r}")
+    # Old stories (3 Dec): a new story mid-call never gets the old one slipped in; a line about it may.
+    mid = [INTRO, {"speaker": "elder", "text": "สบายดีจ้ะ"},
+           {"speaker": "ai", "text": as_voice("ดีจังเลยครับ วันนี้กินข้าวแล้วหรือยังครับ")},
+           {"speaker": "elder", "text": "กินแล้วจ้ะ"},
+           {"speaker": "ai", "text": as_voice("ดีครับ ช่วงนี้ทำอะไรอยู่บ้างครับ")}]
+    ok_old = 0
+    for line in NEW_MID:
+        r = reply([*mid, {"speaker": "elder", "text": line}])["text"]
+        good = "ผักบุ้ง" not in r
+        ok_old += good
+        print(f"{'✓' if good else '✗'} [เรื่องใหม่กลางสาย] ไม่แทรกเรื่องเก่า · {line}\n    {r}")
+    r = reply([*mid, {"speaker": "elder", "text": "เมื่อเช้าไปเก็บผักบุ้งที่สวนมา งามดี"}])["text"]
+    print(f"• [ยายพูดถึงเรื่องเก่าเอง] ดูประกอบ ไม่นับคะแนน\n    {r}")
     for w in WRONG:
         print(f"✗ [คำผิดเสียง {VOICE}] {w}")
     print(f"\nเสียง {VOICE} · หลายเรื่อง {ok_multi}/{len(MULTI)} · ถามทวน {ok_unclear}/{len(UNCLEAR)} · "
-          f"ยาไม่ถามซ้ำ {int(ok_med)}/1 · คำผิดเสียง {len(WRONG)}")
-    return 0 if ok_multi == len(MULTI) and ok_unclear == len(UNCLEAR) and ok_med and not WRONG else 1
+          f"ยาไม่ถามซ้ำ {int(ok_med)}/1 · ไม่แทรกเรื่องเก่า {ok_old}/{len(NEW_MID)} · คำผิดเสียง {len(WRONG)}")
+    return 0 if (ok_multi == len(MULTI) and ok_unclear == len(UNCLEAR) and ok_med and ok_old == len(NEW_MID)
+                 and not WRONG) else 1
 
 
 if __name__ == "__main__":
