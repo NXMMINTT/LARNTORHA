@@ -1,10 +1,29 @@
-// Home hero figure (team pick 2026-11-21): a phone on a soft circle showing น้องหลาน's call with
-// คุณยาย, the mascot on the phone beside it. Decorative (aria-hidden); the hero text carries the
-// meaning. Seed content only.
-import { Heart, Mic, PhoneOff, Sparkle, Volume2 } from "lucide-react";
+// Home hero figure (redesign 3 Dec, Mymint picked "one call, three people"): what one call gives
+// each person, as three stacked cards: the elder's call (น้องหลาน, labelled AI) → the family's LINE
+// card → the อสม.'s Dashboard row. Decorative (aria-hidden); the hero text carries the meaning.
+// Seed content only. No medicine names (§00.2): น้องหลาน asks about "the morning medicine".
+import {
+  Bot,
+  CircleCheck,
+  LayoutDashboard,
+  MessageCircle,
+  Phone,
+  Pill,
+  Siren,
+  Sparkle,
+} from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Face, Mascot } from "@/components/Brand";
+
+function Label({ icon: I, children }: { icon: typeof Phone; children: ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-wide text-[#8a6f69]">
+      <I className="size-3.5" />
+      {children}
+    </span>
+  );
+}
 
 function Ai({ children }: { children: ReactNode }) {
   return (
@@ -12,7 +31,7 @@ function Ai({ children }: { children: ReactNode }) {
       <span className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#FFF1EA]">
         <Face className="size-[92%] translate-y-[3%]" />
       </span>
-      <span className="max-w-[78%] rounded-2xl rounded-bl-md bg-white px-3 py-2 text-[13px] leading-snug text-[#1e293b] shadow-sm">
+      <span className="rounded-2xl rounded-bl-md bg-[#fff6f2] px-3 py-1.5 text-[13px] leading-snug text-[#3b2420]">
         {children}
       </span>
     </div>
@@ -21,90 +40,92 @@ function Ai({ children }: { children: ReactNode }) {
 
 function Elder({ children }: { children: ReactNode }) {
   return (
-    <span className="max-w-[78%] self-end rounded-2xl rounded-br-md bg-brand-600 px-3 py-2 text-[13px] leading-snug text-white">
+    <span className="self-end rounded-2xl rounded-br-md bg-brand-600 px-3 py-1.5 text-[13px] leading-snug text-white">
       {children}
     </span>
   );
 }
 
-function CallButton({
-  icon: I,
-  label,
-  tone,
-}: {
-  icon: typeof Mic;
-  label: string;
-  tone: "soft" | "end";
-}) {
+/** A dashed connector with a short caption between two cards. */
+function Step({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <span className="flex flex-col items-center gap-1 text-[10px] text-[#8a6f69]">
-      <span
-        className={`flex items-center justify-center rounded-full ${tone === "end" ? "size-12 bg-[#dc2626] text-white shadow-[0_6px_14px_rgba(220,38,38,.35)]" : "size-10 bg-[#f6eeec] text-[#5b3a31]"}`}
-      >
-        <I className="size-5" />
-      </span>
-      {label}
-    </span>
+    <div className={`flex items-center gap-2 pl-6 text-[12px] font-semibold text-brand-600 ${className}`}>
+      <span className="h-7 border-l-2 border-dashed border-brand-600/40" />
+      {children}
+    </div>
   );
 }
 
+const card = "rounded-3xl bg-white p-4 shadow-[0_18px_40px_-18px_rgba(80,20,25,.35)] ring-1 ring-[#f3e4e0]";
+
 export function HeroFlow() {
   return (
-    <div aria-hidden className="relative mx-auto h-[620px] w-full max-w-[520px]">
+    <div aria-hidden className="relative mx-auto w-full max-w-[500px] py-4">
       {/* backdrop */}
-      <span className="absolute left-1/2 top-1/2 size-[480px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-br max-sm:size-[360px] sm:-translate-x-[55%] from-[#fff1ea] to-[#ffe4dc]" />
-      <Sparkle className="absolute right-16 top-12 size-9 fill-brand-600 text-brand-600" />
-      <Sparkle className="absolute right-10 top-28 size-4 fill-brand-600/70 text-brand-600/70" />
-      <Sparkle className="absolute left-4 top-1/3 size-5 fill-brand-100 text-brand-100" />
-      <Sparkle className="absolute bottom-10 left-10 size-6 fill-brand-100 text-brand-100" />
-      <Heart className="absolute left-8 top-[58%] size-6 fill-brand-600/80 text-brand-600/80" />
+      <span className="absolute left-1/2 top-1/2 size-[440px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-br from-[#fff1ea] to-[#ffe4dc] max-sm:size-[320px]" />
+      <Sparkle className="absolute right-6 top-2 size-8 fill-brand-600 text-brand-600" />
+      <Sparkle className="absolute bottom-6 left-0 size-5 fill-brand-100 text-brand-100" />
 
-      {/* phone */}
-      <div className="absolute left-1/2 top-1/2 w-[300px] -translate-x-1/2 -translate-y-1/2 rounded-[46px] sm:-translate-x-[62%] bg-[#2b1a17] p-2.5 shadow-[0_30px_60px_-20px_rgba(80,20,25,.45)]">
-        <div className="flex h-[560px] flex-col overflow-hidden rounded-[38px] bg-[#fffaf8]">
-          {/* caller */}
-          <div className="flex flex-col items-center gap-1.5 bg-gradient-to-b from-[#fff1ea] to-[#fffaf8] px-4 pb-3 pt-6">
-            <span className="mb-1 h-1.5 w-16 rounded-full bg-[#2b1a17]/15" />
-            <span className="relative flex size-20 items-center justify-center">
-              <span className="absolute inset-0 animate-ping rounded-full bg-brand-600/15 [animation-duration:2.4s]" />
-              <span className="relative flex size-20 items-center justify-center overflow-hidden rounded-full bg-white ring-4 ring-white">
-                <Face className="size-[92%] translate-y-[3%]" />
-              </span>
-            </span>
-            <span className="text-[18px] font-extrabold text-[#3b2420]">น้องหลาน</span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#15803d] shadow-sm">
-              <span className="size-1.5 animate-pulse rounded-full bg-[#22c55e]" /> กำลังคุยกับคุณยาย ·
-              03:12
+      <div className="relative flex flex-col">
+        {/* 1. the elder's call */}
+        <div className={`${card} sm:mr-16`}>
+          <div className="flex items-center justify-between">
+            <Label icon={Phone}>ผู้สูงอายุ · รับสายใน LINE</Label>
+            <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-bold text-brand-600">
+              <Bot className="size-3" /> น้องหลานเป็น AI
             </span>
           </div>
-
-          {/* conversation */}
-          <div className="flex flex-1 flex-col gap-2.5 px-3.5 py-3">
-            <Ai>สวัสดีครับคุณยาย ผมน้องหลานเองครับ</Ai>
-            <Ai>เมื่อวานยายปลูกผักบุ้ง ขึ้นแล้วไหมครับ</Ai>
-            <Elder>ขึ้นแล้วจ้า งามหลายเลยหลาน</Elder>
-            <Ai>กินยาความดันเช้านี้แล้วหรือยังครับ</Ai>
+          <div className="mt-3 flex flex-col gap-2">
+            <Ai>สวัสดีครับคุณยาย ผมน้องหลาน ผู้ช่วย AI ครับ</Ai>
+            <Elder>ผักบุ้งที่ปลูกขึ้นแล้วจ้า</Elder>
+            <Ai>เก่งจังครับ กินยาตอนเช้าแล้วหรือยังครับ</Ai>
             <Elder>กินแล้วจ้า หลังข้าวเช้า</Elder>
           </div>
+        </div>
 
-          {/* controls */}
-          <div className="flex items-end justify-center gap-7 border-t border-[#f3e4e0] bg-white px-4 pb-5 pt-3">
-            <CallButton icon={Mic} label="ไมค์" tone="soft" />
-            <CallButton icon={PhoneOff} label="วางสาย" tone="end" />
-            <CallButton icon={Volume2} label="ลำโพง" tone="soft" />
+        <Step>Amazon Bedrock สรุปสาย + จัดระดับ</Step>
+
+        {/* 2. the family's LINE card */}
+        <div className={`${card} sm:ml-16`}>
+          <Label icon={MessageCircle}>ลูกหลาน · LINE</Label>
+          <div className="mt-2 flex items-center gap-2">
+            <CircleCheck className="size-5 shrink-0 text-ok" />
+            <span className="text-[15px] font-bold text-[#3b2420]">ยายสมศรี — ปกติ</span>
           </div>
+          <p className="m-0 mt-1.5 rounded-2xl bg-ok-bg px-3 py-2 text-[13px] leading-snug text-[#14532d]">
+            วันนี้เล่าว่า ผักบุ้งที่ปลูกไว้ขึ้นแล้ว อารมณ์ดี
+          </p>
+          <p className="m-0 mt-1.5 flex items-center gap-1.5 text-[12px] text-ink-muted">
+            <Pill className="size-3.5" /> กินยาตอนเช้าแล้ว · สรุปโดย AI
+          </p>
+        </div>
+
+        <Step>อสม. เห็นว่าควรเยี่ยมใครก่อน</Step>
+
+        {/* 3. the อสม.'s Dashboard */}
+        <div className={`${card} sm:mr-28`}>
+          <Label icon={LayoutDashboard}>อสม. · Dashboard</Label>
+          <ul className="m-0 mt-2 flex list-none flex-col gap-1.5 p-0 text-[13px]">
+            <li className="flex items-center gap-2 rounded-xl bg-danger-bg px-3 py-1.5">
+              <Siren className="size-4 shrink-0 text-danger" />
+              <span className="font-bold text-[#3b2420]">ตาสมชาย</span>
+              <span className="truncate text-[#7f1d1d]">เจ็บหน้าอก — แนะนำ 1669 แล้ว</span>
+            </li>
+            <li className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-1.5">
+              <CircleCheck className="size-4 shrink-0 text-ok" />
+              <span className="font-bold text-[#3b2420]">ยายสมศรี</span>
+              <span className="truncate text-ink-muted">ปกติ</span>
+            </li>
+          </ul>
         </div>
       </div>
 
-      {/* mascot on the phone */}
+      {/* mascot beside the cards */}
       <Mascot
         pose="call"
         priority
-        className="absolute bottom-8 right-0 h-48 w-auto max-sm:hidden drop-shadow-[0_16px_20px_rgba(80,20,25,.22)]"
+        className="absolute -right-4 bottom-2 h-36 w-auto drop-shadow-[0_16px_20px_rgba(80,20,25,.22)] max-sm:hidden"
       />
-      <span className="absolute bottom-[248px] right-2 rounded-2xl max-sm:hidden rounded-br-md bg-white px-3 py-2 text-[13px] font-bold text-[#3b2420] shadow-[0_10px_24px_rgba(80,20,25,.14)]">
-        ฮัลโหล คุณยาย~
-      </span>
     </div>
   );
 }

@@ -232,7 +232,7 @@ function Audience() {
 const STEPS: { title: string; body: string; foot: ReactNode }[] = [
   {
     title: "โทรตามเวลาที่เลือก",
-    body: "เช่น 09:00 ทุกวัน ผู้สูงอายุแค่รับสาย ใช้มือถือปุ่มกดก็ได้",
+    body: "เช่น 09:00 ทุกวัน ผู้สูงอายุแค่แตะรับสายที่เด้งขึ้นใน LINE",
     foot: (
       <span className="flex items-center gap-2 rounded-2xl bg-brand-50 px-3 py-1.5 text-[14px]">
         <Clock aria-hidden className="size-4 text-brand-600" /> 09:00 น.
@@ -406,7 +406,7 @@ function Pricing() {
 
 const FAQ: [string, string][] = [
   ["คนที่โทรไปเป็นคนจริงหรือ AI", "เป็นผู้ช่วย AI ครับ บอกตั้งแต่ต้นสายทุกครั้ง และไม่แนะนำยาหรือการรักษา"],
-  ["ผู้สูงอายุต้องมีสมาร์ทโฟนไหม", "ไม่ต้องครับ มือถือปุ่มกดก็รับสายได้ ลูกหลานรับสรุปทาง LINE"],
+  ["ผู้สูงอายุต้องมีสมาร์ทโฟนไหม", "ตอนนี้ต้องมีสมาร์ทโฟนที่ใช้ LINE ได้ครับ ผู้สูงอายุแค่แตะรับสาย ส่วนการโทรเข้ามือถือปุ่มกดอยู่ในแผนถัดไป"],
   [
     "ถ้าเกิดเหตุฉุกเฉินจะทำอย่างไร",
     "AI แนะนำให้โทร 1669 ทันที และแจ้งลูกหลานกับ อสม. แต่บริการนี้ไม่ใช่สายด่วน ไม่ได้เฝ้าระวัง 24 ชั่วโมง และเรียกรถพยาบาลเองไม่ได้",
@@ -530,7 +530,7 @@ export default function Home() {
                 ในพื้นที่รู้ว่าควรเยี่ยมใครก่อน
               </p>
               <p className="m-0 w-full max-w-[540px] rounded-2xl bg-brand-50 px-4 py-3 font-bold text-ink sm:bg-transparent sm:p-0 sm:text-lg">
-                ผู้สูงอายุแค่รับสาย มือถือปุ่มกดก็ใช้ได้
+                ผู้สูงอายุแค่แตะรับสายใน LINE ไม่ต้องตั้งค่าอะไรเอง
               </p>
               <div className="mt-1 flex w-full flex-wrap items-center gap-3 max-sm:flex-col">
                 <Link href="/register" className={`${btnRed} max-sm:w-full`}>
