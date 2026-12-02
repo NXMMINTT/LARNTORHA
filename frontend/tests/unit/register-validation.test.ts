@@ -47,6 +47,21 @@ describe("validateRegister", () => {
     expect(errors.osm_explained).toBeTruthy();
   });
 
+  it("allows no อสม. code: family only, no อสม. explanation needed (2026-12-02)", () => {
+    const { errors, payload } = validateRegister({
+      ...valid,
+      referral_code: "",
+      osm_explained: false,
+    });
+    expect(errors).toEqual({});
+    expect(payload?.referral_code).toBeNull();
+    expect(payload?.osm_explained).toBe(false);
+  });
+
+  it("checks the format of an อสม. code that is given", () => {
+    expect(validateRegister({ ...valid, referral_code: "abc" }).errors.referral_code).toBeTruthy();
+  });
+
   it("does not require consents (3) and (4)", () => {
     expect(
       validateRegister({ ...valid, consent_osm: false, consent_2q: false }).payload,

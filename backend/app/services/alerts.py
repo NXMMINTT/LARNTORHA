@@ -154,7 +154,7 @@ def raise_alert(
         for user_id in guardian_lines(deps.repo, elder):
             targets += 1
             notified += _send(deps, elder, f"{call_id}{suffix}", "guardian", "red", user_id, msg)
-    osm = deps.repo.get_osm(elder.osm_id)
+    osm = deps.repo.get_osm(elder.osm_id) if elder.osm_id else None
     if elder.consents.osm_share and osm is not None and osm.line_user_id:
         msg = osm_alert(
             elder,

@@ -164,7 +164,7 @@ def _postback(deps: Deps, ev: dict[str, Any], user_id: str, data: str) -> None:
     if action == "notify_osm":
         if call.family_requested_osm_at is None:
             call.family_requested_osm_at = now
-        osm = repo.get_osm(elder.osm_id)
+        osm = repo.get_osm(elder.osm_id) if elder.osm_id else None
         should_push = (
             call.osm_request_notified_at is None
             and osm is not None

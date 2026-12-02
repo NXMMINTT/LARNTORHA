@@ -221,7 +221,13 @@ def process_call(deps: Deps, req: CallIn, now: datetime | None = None) -> dict[s
             log.warning("memory not written call=%s: %s", call.id, type(e).__name__)
 
     # 5. 2Q positive → one open 9Q task
-    if analysis and analysis.two_q == "positive" and not repo.list_open_tasks(elder.id):
+    # (needs an อสม. to assess; an elder with no อสม. gets no task)
+    if (
+        analysis
+        and analysis.two_q == "positive"
+        and elder.osm_id
+        and not repo.list_open_tasks(elder.id)
+    ):
         repo.put_task(
             NineQTask(
                 id=f"task_{secrets.token_hex(10)}",
@@ -312,7 +318,7 @@ def _notify(deps: Deps, elder: Elder, call: CallResult) -> dict[str, Any]:
             notified += _send(deps, elder, call.id, "guardian", card_kind, user_id, msg)
 
     # 8. อสม.
-    if elder.consents.osm_share and st.status in ("red", "yellow", "unreachable"):
+    if elder.osm_id and elder.consents.osm_share and st.status in ("red", "yellow", "unreachable"):
         osm = repo.get_osm(elder.osm_id)
         alert = osm_alert(
             elder, st.status, st.reasons, s.app_base_url, s.card_image_base_url or None

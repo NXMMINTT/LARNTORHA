@@ -99,7 +99,7 @@ def withdraw_record_consent(deps: Deps, elder: Elder, who: Who, by_id: str) -> d
                 notified += _send(
                     deps, elder, key, "guardian", "consent_withdrawn", g.line_user_id, msg
                 )
-        osm = deps.repo.get_osm(elder.osm_id)
+        osm = deps.repo.get_osm(elder.osm_id) if elder.osm_id else None
         if osm is not None and osm.line_user_id and osm.line_user_id not in sent:
             notified += _send(deps, elder, key, "osm", "consent_withdrawn", osm.line_user_id, msg)
     return {

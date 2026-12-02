@@ -33,6 +33,8 @@
   --animate-sparkle: sparkle 3.2s ease-in-out infinite;
   --animate-bob: bob 4s ease-in-out infinite;
   --animate-pop: pop 0.35s ease-out both;
+  --animate-slide-next: slide-next 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-slide-back: slide-back 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-ring: ring 1.4s ease-in-out infinite;
   --animate-talk: talk 0.9s ease-in-out infinite;
 
@@ -87,6 +89,19 @@
     }
     50% {
       transform: translateY(-8px);
+    }
+  }
+  /* /register steps: the next step slides in from the right, going back from the left */
+  @keyframes slide-next {
+    from {
+      transform: translateX(48px);
+      opacity: 0;
+    }
+  }
+  @keyframes slide-back {
+    from {
+      transform: translateX(-48px);
+      opacity: 0;
     }
   }
   @keyframes pop {
@@ -165,10 +180,41 @@ body {
   .animate-sparkle,
   .animate-bob,
   .animate-pop,
+  .animate-slide-next,
+  .animate-slide-back,
   .animate-ring,
   .animate-ping,
   .animate-bounce,
   .animate-pulse {
     animation: none;
   }
+}
+
+/* /login <-> /register: the card and its pink panel slide across (React <ViewTransition>,
+   share="auth-morph"); the rest of the page crossfades. */
+::view-transition-group(.auth-morph) {
+  animation-duration: 600ms;
+  animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+}
+::view-transition-image-pair(.auth-morph) {
+  isolation: auto;
+}
+::view-transition-old(.auth-morph),
+::view-transition-new(.auth-morph) {
+  height: 100%;
+  object-fit: cover;
+  object-position: left top;
+  animation-duration: 600ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* TH/EN switch: a page whose header carries the inline switch does not also show the floating one. */
+body:has([data-lang-toggle="inline"]) [data-lang-toggle="floating"] {
+  display: none;
 }

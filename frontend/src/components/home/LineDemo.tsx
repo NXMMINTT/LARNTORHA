@@ -6,7 +6,7 @@ import { CircleCheck, Siren, TriangleAlert, type LucideIcon } from "lucide-react
 import { useEffect, useRef, useState } from "react";
 
 import { FlexBubble } from "@/components/demo/FlexPreview";
-import { BrandMark } from "@/components/SiteChrome";
+import { Mascot } from "@/components/Brand";
 import type { FlexMessage } from "@/lib/types";
 
 import lineCards from "./line-cards.json";
@@ -43,7 +43,10 @@ function Phone({ kind }: { kind: Kind }) {
     <div className="box-border h-[620px] w-[290px] shrink-0 rounded-[46px] bg-[#2a1215] p-2.5 shadow-[0_24px_50px_rgba(120,20,30,.25)]">
       <div className="flex h-full flex-col overflow-hidden rounded-[37px] bg-[#dfe9f7] text-xs leading-snug">
         <div className="flex items-center gap-2 bg-white px-3.5 pb-2 pt-4 text-sm font-bold text-[#1e293b]">
-          <BrandMark className="size-7 rounded-full" /> หลานโทรหา
+          <span className="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white ring-1 ring-[#f3e4e0]">
+            <Mascot pose="headset" className="size-[94%] w-auto" />
+          </span>{" "}
+          หลานโทรหา
           <span className="rounded bg-[#06c755] px-1 text-[9px] font-bold text-white">
             OFFICIAL
           </span>
@@ -53,7 +56,7 @@ function Phone({ kind }: { kind: Kind }) {
             วันนี้
           </span>
           {/* the real card is sized for a ~300px LINE bubble: shrink it to fit the phone */}
-          <div key={kind} className="flex animate-pop flex-col gap-2" style={{ zoom: 0.85 }}>
+          <div key={kind} className="flex animate-pop flex-col gap-2" style={{ zoom: 0.8 }}>
             <FlexBubble message={CARDS[kind]} className="shadow-[0_2px_8px_rgba(0,0,0,.08)]" />
           </div>
           <span className="max-w-[85%] shrink-0 self-end rounded-[14px] rounded-br-sm bg-[#06c755] px-3 py-1.5 text-white">

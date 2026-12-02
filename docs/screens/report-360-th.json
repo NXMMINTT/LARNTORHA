@@ -7,6 +7,13 @@
     "detail": "span \"\" right=420"
   },
   {
+    "page": "home",
+    "size": "360",
+    "lang": "th",
+    "kind": "small-tap-target",
+    "detail": "a \"1669\""
+  },
+  {
     "page": "login",
     "size": "360",
     "lang": "th",
@@ -14,18 +21,39 @@
     "detail": "input#password \"\" × button \"\""
   },
   {
+    "page": "login",
+    "size": "360",
+    "lang": "th",
+    "kind": "buttons-overlap",
+    "detail": "a \"1669\" × a \"นโยบายความเป็นส่วนตัว (ร่าง)\""
+  },
+  {
+    "page": "login",
+    "size": "360",
+    "lang": "th",
+    "kind": "small-tap-target",
+    "detail": "a \"1669\""
+  },
+  {
     "page": "register",
     "size": "360",
     "lang": "th",
-    "kind": "fonts",
-    "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
+    "kind": "buttons-overlap",
+    "detail": "a \"1669\" × a \"นโยบายความเป็นส่วนตัว (ร่าง)\""
+  },
+  {
+    "page": "register",
+    "size": "360",
+    "lang": "th",
+    "kind": "small-tap-target",
+    "detail": "a \"1669\""
   },
   {
     "page": "dashboard",
     "size": "360",
     "lang": "th",
     "kind": "text-cut",
-    "detail": "span \"ตาสมชาย (เจ็บหน้าอก), ตาทองดี (2Q ผลบวก)\""
+    "detail": "span \"ตาทองดี (บทสนทนาสั้น ไม่พบอาการผิดปกติ),\""
   },
   {
     "page": "dashboard",
@@ -33,6 +61,27 @@
     "lang": "th",
     "kind": "text-cut",
     "detail": "span \"วันนี้\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "th",
+    "kind": "small-tap-target",
+    "detail": "a \"ตาทองดี\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "th",
+    "kind": "small-tap-target",
+    "detail": "a \"ยายสมศรี\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "th",
+    "kind": "small-tap-target",
+    "detail": "a \"1669\""
   },
   {
     "page": "dashboard",
@@ -52,6 +101,13 @@
     "page": "elder-detail",
     "size": "360",
     "lang": "th",
+    "kind": "small-tap-target",
+    "detail": "a \"1669\""
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "th",
     "kind": "fonts",
     "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
   },
@@ -59,8 +115,22 @@
     "page": "test-report",
     "size": "360",
     "lang": "th",
+    "kind": "small-tap-target",
+    "detail": "a \"1669\""
+  },
+  {
+    "page": "test-report",
+    "size": "360",
+    "lang": "th",
     "kind": "fonts",
     "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
+  },
+  {
+    "page": "demo",
+    "size": "360",
+    "lang": "th",
+    "kind": "small-tap-target",
+    "detail": "a \"1669\""
   },
   {
     "page": "demo",

@@ -5,10 +5,13 @@
 // 3. her reply types out letter by letter
 // 4. a small chip appears, e.g. "กำลังโทรหาแม่" with a ringing phone
 // With prefers-reduced-motion the final state shows straight away. Decorative (aria-hidden).
-import { BellRing, Phone, UserRound, type LucideIcon } from "lucide-react";
+import { BellRing, Phone, type LucideIcon } from "lucide-react";
+import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { BrandMark } from "@/components/SiteChrome";
+import ladyShock from "@/assets/faces/office-lady-shock.png";
+import ladySmile from "@/assets/faces/office-lady-smile.png";
+import { Mascot } from "@/components/Brand";
 
 type Step = 0 | 1 | 2 | 3 | 4; // hidden · question · typing · reply typing out · done
 
@@ -24,6 +27,17 @@ function graphemes(text: string): string[] {
   return Array.from(text);
 }
 
+/** The family member asking: the team's "office lady" mascot (a daughter working in Bangkok). */
+const FACES = { smile: ladySmile, shock: ladyShock };
+
+function FamilyFace({ face }: { face: keyof typeof FACES }) {
+  return (
+    <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#fdeaea] shadow-sm ring-1 ring-[#f3e4e0]">
+      <Image src={FACES[face]} alt="" className="size-full object-cover" />
+    </span>
+  );
+}
+
 const CHAR_MS = 38;
 const CHIP_ICONS = { phone: Phone, bell: BellRing } satisfies Record<string, LucideIcon>;
 
@@ -33,6 +47,7 @@ export function ChatInterlude({
   tint = false,
   chip,
   chipIcon = "phone",
+  face = "smile",
 }: {
   ask: string;
   reply: string;
@@ -41,6 +56,8 @@ export function ChatInterlude({
   chip?: string;
   /** A name, not a component: this is a Client Component used from a Server Component. */
   chipIcon?: keyof typeof CHIP_ICONS;
+  /** Expression of the family member asking. */
+  face?: keyof typeof FACES;
 }) {
   const ChipIcon = CHIP_ICONS[chipIcon];
   const ref = useRef<HTMLDivElement>(null);
@@ -107,9 +124,7 @@ export function ChatInterlude({
       <div
         className={`flex max-w-full items-end gap-2.5 self-start transition-all duration-500 ease-out sm:self-auto md:-ml-28 ${shown(1, "-translate-x-6")}`}
       >
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-slate-200 text-slate-600">
-          <UserRound className="size-5" />
-        </span>
+        <FamilyFace face={face} />
         <span className="rounded-[20px] rounded-bl-md bg-white px-[18px] py-2.5 shadow-[0_4px_14px_rgba(120,20,30,.08)]">
           {ask}
         </span>
@@ -148,7 +163,11 @@ export function ChatInterlude({
           </span>
         )}
         <span className="relative shrink-0">
-          <BrandMark className={`size-10 rounded-full ${step >= 2 ? "animate-bob" : ""}`} />
+          <span
+            className={`flex size-10 items-center justify-center overflow-hidden rounded-full bg-white shadow-sm ${step >= 2 ? "animate-bob" : ""}`}
+          >
+            <Mascot pose="headset" className="size-[94%] w-auto" />
+          </span>
           {step >= 4 && chip && (
             <span className="absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full bg-[#16a34a] ring-2 ring-white">
               <span className="absolute inset-0 animate-ping rounded-full bg-[#16a34a]/60" />

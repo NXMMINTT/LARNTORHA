@@ -635,6 +635,31 @@ def test_register_errors(env: dict[str, Any]) -> None:
     assert c.post("/v1/public/register", json=no_consent, headers=H).status_code == 422
 
 
+def test_register_without_osm_code(env: dict[str, Any]) -> None:
+    """No อสม. code (2026-12-02): signs up for the family only, on no Dashboard, no อสม. card."""
+    c, repo = env["client"], env["repo"]
+    r = c.post(
+        "/v1/public/register", json=reg_body(referral_code="", osm_explained=False), headers=H
+    )
+    assert r.status_code == 201
+    g = repo.get_guardian_by_link_code(r.json()["link_code"])
+    assert g is not None
+    e = repo.get_elder(g.elder_id)
+    assert e is not None and e.osm_id is None
+    assert all(x.id != e.id for x in repo.list_elders_by_osm(OSM_ID))
+    # a red call reaches the family only, and nothing breaks for the missing อสม.
+    link_guardian(repo, e.id, "Ufam2")
+    link_osm(repo)
+    j = post_call(c, elder_id=e.id, call_id="call-noosm", say="เมื่อเช้าเจ็บหน้าอกมาก").json()
+    assert (j["status"], j["notified"]) == ("red", 1)
+    assert [to for to, _ in env["line"].pushes] == ["Ufam2"]
+
+
+def test_register_with_osm_code_needs_osm_explained(env: dict[str, Any]) -> None:
+    r = env["client"].post("/v1/public/register", json=reg_body(osm_explained=False), headers=H)
+    assert r.status_code == 422
+
+
 # ---------------------------------------------------------------- demo
 
 

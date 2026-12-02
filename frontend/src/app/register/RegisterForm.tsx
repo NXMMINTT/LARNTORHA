@@ -1,13 +1,23 @@
 "use client";
 
-// Signup form (CLAUDE.md §7.1). Laid out like a paper form (user decision 2026-11-21):
-// intro with น้องหลาน → rows of [title + note | fields] split by rules → submit row.
+// Signup form (CLAUDE.md §7.1). Step by step in a split card (user decision 2026-12-02, replaces the
+// 2026-11-21 paper form): pink side with the steps and น้องหลาน, curved white side with one step at a
+// time. All inputs stay in one <form> (hidden steps are only display:none), so the server action
+// still gets every field and the values come back on error; the first step with an error opens.
 // All §7.1 rules stay: every field, unticked consents, honeypot, values kept on error,
 // aria-invalid/aria-describedby, "AI จะไม่แนะนำยาหรือขนาดยา".
-import { Check as CheckIcon, Plus, X } from "lucide-react";
-import { useActionState, useState, type ReactNode } from "react";
+import { ArrowLeft, ArrowRight, Check as CheckIcon, LogIn, Plus, X } from "lucide-react";
+import {
+  useActionState,
+  useState,
+  ViewTransition,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 
-import { Mascot, type Pose } from "@/components/Brand";
+import Link from "next/link";
+
+import { Mascot } from "@/components/Brand";
 import { FieldError, fieldAria } from "@/components/Field";
 import { MAX_MEDICATIONS, PLANS, RELATIONS } from "@/lib/constants";
 import { CALL_TIME_OPTIONS, formatThaiDate } from "@/lib/format";
@@ -54,285 +64,453 @@ const CONSENTS = [
   },
 ] as const;
 
+const STEPS = ["ข้อมูลผู้สูงอายุ", "ยาที่ใช้ประจำ", "เวลาโทรและแพ็กเกจ", "ข้อมูลผู้สมัคร", "ความยินยอม"] as const;
+const LAST = STEPS.length - 1;
+
+/** Which step holds a field, so a server error can open that step. */
+function stepOf(field: string): number {
+  if (/^(elder_|referral_code)/.test(field)) return 0;
+  if (/^med/.test(field)) return 1;
+  if (field === "call_time" || field === "plan") return 2;
+  if (/^(guardian_|relation)/.test(field)) return 3;
+  return 4;
+}
+
 export function RegisterForm({ lineOaUrl }: { lineOaUrl: string | null }) {
   const [state, action, pending] = useActionState(registerAction, initial);
   const v = state.values;
   const e = state.errors;
+  const [step, setStep] = useState(0);
+  // which way the steps slide: forward comes in from the right, back from the left
+  const [dir, setDir] = useState<1 | -1>(1);
+  const go = (n: number) => {
+    const to = Math.max(0, Math.min(LAST, n));
+    if (to === step) return;
+    setDir(to > step ? 1 : -1);
+    setStep(to);
+  };
+
+  // After a submit that came back with errors, open the first step that has one
+  // (adjusting state while rendering, once per submission; no effect needed).
+  const [seen, setSeen] = useState(state.submission);
+  if (seen !== state.submission) {
+    setSeen(state.submission);
+    const fields = Object.keys(state.errors);
+    if (fields.length) {
+      setDir(-1);
+      setStep(Math.min(...fields.map(stepOf)));
+    }
+  }
+
+  // Enter in a field moves on instead of submitting half a form.
+  const onKeyDown = (ev: KeyboardEvent<HTMLFormElement>) => {
+    const t = ev.target as HTMLElement;
+    if (ev.key === "Enter" && step < LAST && t.tagName === "INPUT") {
+      ev.preventDefault();
+      go(step + 1);
+    }
+  };
 
   if (state.result) return <Success result={state.result} lineOaUrl={lineOaUrl} />;
 
   return (
-    <form action={action} noValidate className="leading-relaxed">
-      <header className="flex items-end justify-between gap-6 pb-8">
-        <div className="max-w-xl">
-          <h1 className="m-0 text-[32px] font-bold leading-snug text-ink sm:text-[40px]">
-            สมัครให้ผู้ใหญ่ที่บ้าน
-            <br className="max-sm:hidden" /> ได้คุยกับน้องหลานทุกวัน
-          </h1>
-          <p className="m-0 mt-3 text-[17px] text-ink-muted">
-            ผู้สูงอายุแค่รับสายจากมือถือเครื่องเดิม ไม่ต้องโหลดแอป ไม่ต้องใช้อินเทอร์เน็ต ก่อนเริ่มกรอก ขอรหัส อสม.
-            ในพื้นที่ไว้ให้พร้อม
-          </p>
-        </div>
-        <Mascot pose="hug" className="h-36 w-auto shrink-0 max-md:hidden" />
-      </header>
-
-      {state.formError && (
-        <p
-          role="alert"
-          className="m-0 mb-6 border-l-4 border-[#ba1a1a] bg-[#fff6f5] px-4 py-3 font-semibold text-[#93000a]"
-        >
-          {state.formError}
-        </p>
-      )}
-
+    <form
+      action={action}
+      noValidate
+      onKeyDown={onKeyDown}
+      className="flex flex-1 flex-col leading-relaxed"
+    >
       {/* Honeypot — hidden from people and assistive tech */}
       <div aria-hidden className="absolute -left-[9999px] h-px w-px overflow-hidden">
         <label htmlFor="website">เว็บไซต์</label>
         <input id="website" name="website" type="text" tabIndex={-1} autoComplete="off" />
       </div>
 
-      <div className="rounded-xl border border-[#ece3df] bg-white px-5 sm:px-10">
-        <Row
-          id="elder"
-          title="ผู้สูงอายุ"
-          note="น้องหลานจะเรียกชื่อนี้ตอนทักทาย และเข้าใจภาษาถิ่นทุกภาค"
-          pose="call"
-        >
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-[1fr_140px]">
-            <F
-              id="elder_name"
-              label="ชื่อที่ให้น้องหลานเรียก"
-              hint="เช่น ยายมาลี, คุณตาสมชาย"
-              error={e.elder_name}
-            >
-              <input
-                {...fieldAria("elder_name", e.elder_name, true)}
-                name="elder_name"
-                defaultValue={v.elder_name}
-                className={input}
-              />
-            </F>
-            <F id="elder_age" label="อายุ" error={e.elder_age}>
-              <input
-                {...fieldAria("elder_age", e.elder_age)}
-                name="elder_age"
-                type="number"
-                inputMode="numeric"
-                min={60}
-                max={120}
-                defaultValue={v.elder_age}
-                className={input}
-              />
-            </F>
-          </div>
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-            <F id="elder_phone" label="เบอร์ที่จะให้โทรหา" hint="มือถือปุ่มกดก็ได้" error={e.elder_phone}>
-              <input
-                {...fieldAria("elder_phone", e.elder_phone, true)}
-                name="elder_phone"
-                type="tel"
-                inputMode="tel"
-                defaultValue={v.elder_phone}
-                placeholder="089-123-4567"
-                className={input}
-              />
-            </F>
-            <F
-              id="referral_code"
-              label="รหัส อสม."
-              hint="ขอได้จาก อสม. ในพื้นที่"
-              error={e.referral_code}
-            >
-              <input
-                {...fieldAria("referral_code", e.referral_code, true)}
-                name="referral_code"
-                defaultValue={v.referral_code}
-                placeholder="OSM-XXXX"
-                autoCapitalize="characters"
-                className={`${input} font-mono uppercase tracking-wider`}
-              />
-            </F>
-          </div>
-        </Row>
+      <ViewTransition name="auth-card" share="auth-morph" default="none">
+        <div className="mx-auto grid w-full max-w-[1180px] flex-1 overflow-hidden bg-white md:my-auto md:flex-none md:grid-cols-[400px_1fr] md:rounded-[32px] md:shadow-[0_40px_90px_-30px_rgba(120,30,30,.45)] md:ring-1 md:ring-[#f3e4e0]">
+          {/* left: what this is and where you are; slides over from the right of /login */}
+          <ViewTransition name="auth-panel" share="auth-morph" default="none">
+            <div className="relative flex flex-col bg-gradient-to-br from-[#fff1ea] via-[#ffe6df] to-[#ffd9d3] px-6 pb-14 pt-8 md:pb-10 md:pl-12 md:pr-16 md:pt-10">
+              <div className="md:my-auto">
+                <p className="m-0 text-[14px] font-semibold text-brand-600">สมัครบริการหลานโทรหา</p>
+                <h1 className="m-0 mt-2 text-[26px] font-extrabold leading-snug text-[#3b2420] md:text-[28px]">
+                  ให้ผู้ใหญ่ที่บ้าน
+                  <br />
+                  <span className="text-brand-600">มีคนถามไถ่ทุกวัน</span>
+                </h1>
+                <p className="m-0 mt-2 text-[15px] text-[#7a5a52]">
+                  5 ขั้น ใช้เวลาประมาณ 5 นาที ถ้ามีรหัส อสม. ในพื้นที่ เตรียมไว้ด้วย
+                </p>
 
-        <Row
-          id="meds"
-          title="ยาที่กินประจำ"
-          note="น้องหลานจะถามว่ากินยาแล้วหรือยังเท่านั้น AI จะไม่แนะนำยาหรือขนาดยา"
-          pose="meds"
-        >
-          <MedRows key={state.submission} initial={v.meds} errors={e} />
-        </Row>
+                <ol className="m-0 mt-5 hidden list-none flex-col gap-0.5 p-0 md:flex">
+                  {STEPS.map((label, i) => {
+                    const done = i < step;
+                    const on = i === step;
+                    return (
+                      <li key={label}>
+                        <button
+                          type="button"
+                          onClick={() => go(i)}
+                          aria-current={on ? "step" : undefined}
+                          className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-2 text-left text-[15px] transition-colors ${on ? "bg-white/80 font-bold text-[#3b2420] shadow-sm" : "text-[#7a5a52] hover:bg-white/50"}`}
+                        >
+                          <span
+                            className={`flex size-7 shrink-0 items-center justify-center rounded-full text-[13px] font-bold ${on ? "bg-brand-600 text-white" : done ? "bg-white text-brand-600" : "bg-white/60 text-[#a08a84]"}`}
+                          >
+                            {done ? <CheckIcon aria-hidden className="size-4" /> : i + 1}
+                          </span>
+                          {label}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
 
-        <Row id="schedule" title="เวลาโทรและแพ็กเกจ" note="โทรตามเวลาที่เลือก ความถี่ขึ้นกับแพ็กเกจ">
-          <div className="sm:max-w-[220px]">
-            <F id="call_time" label="เวลาโทร" error={e.call_time}>
-              <select
-                {...fieldAria("call_time", e.call_time)}
-                name="call_time"
-                defaultValue={v.call_time}
-                className={input}
-              >
-                {CALL_TIME_OPTIONS.map((t) => (
-                  <option key={t} value={t}>
-                    {t} น.
-                  </option>
-                ))}
-              </select>
-            </F>
-          </div>
-          <fieldset
-            aria-describedby={e.plan ? "plan-error" : undefined}
-            className="m-0 border-0 p-0"
-          >
-            <legend className="pb-2 text-[15px] font-semibold text-ink">แพ็กเกจ</legend>
-            <div className="divide-y divide-[#ece3df] overflow-hidden rounded-lg border border-[#ddd2ce]">
-              {PLANS.map((p) => (
-                <label
-                  key={p.id}
-                  className="flex cursor-pointer items-center gap-3 px-4 py-3.5 transition hover:bg-[#fffaf8] has-checked:bg-brand-50"
+                <Mascot
+                  pose="hug"
+                  className="mx-auto mt-3 hidden h-24 w-auto drop-shadow-[0_12px_16px_rgba(120,30,30,.18)] md:block"
+                />
+              </div>
+              {/* the way back to sign in, like the pink panel on /login */}
+              <div className="mt-4 hidden flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-2xl bg-white/60 px-4 py-2.5 md:flex">
+                <span className="text-[14px] text-[#7a5a52]">เป็น อสม. อยู่แล้ว?</span>
+                <Link
+                  href="/login"
+                  className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border-2 border-brand-600 bg-white px-4 text-[14px] font-bold text-brand-600 transition hover:bg-brand-600 hover:text-white"
                 >
-                  <input
-                    type="radio"
-                    name="plan"
-                    value={p.id}
-                    defaultChecked={v.plan === p.id}
-                    className="size-5 shrink-0 accent-brand-600"
-                  />
-                  <span className="flex-1">
-                    <span className="block font-semibold text-ink">{p.name}</span>
-                    <span className="block text-[15px] text-ink-muted">{p.detail}</span>
-                  </span>
-                  <span className="font-semibold tabular-nums text-ink">{p.price}</span>
-                </label>
-              ))}
+                  <LogIn aria-hidden className="size-4" /> เข้าสู่ระบบ
+                </Link>
+              </div>
+              <Disclaimer className="mt-3 hidden md:block" />
             </div>
-            <FieldError id="plan" error={e.plan} />
-          </fieldset>
-        </Row>
+          </ViewTransition>
 
-        <Row
-          id="guardian"
-          title="ผู้สมัคร"
-          note="สรุปหลังวางสายจะส่งเข้า LINE ของคุณ ถ้าเร่งด่วน น้องหลานจะแนะนำให้โทร 1669 แล้วแจ้งคุณและ อสม. (ระบบไม่ได้เรียกรถพยาบาลเอง)"
-          pose="report"
-        >
-          <F id="guardian_name" label="ชื่อของคุณ" error={e.guardian_name}>
-            <input
-              {...fieldAria("guardian_name", e.guardian_name)}
-              name="guardian_name"
-              defaultValue={v.guardian_name}
-              autoComplete="name"
-              className={input}
-            />
-          </F>
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-            <F id="guardian_phone" label="เบอร์โทรของคุณ" error={e.guardian_phone}>
-              <input
-                {...fieldAria("guardian_phone", e.guardian_phone)}
-                name="guardian_phone"
-                type="tel"
-                inputMode="tel"
-                defaultValue={v.guardian_phone}
-                placeholder="081-234-5678"
-                autoComplete="tel"
-                className={input}
-              />
-            </F>
-            <F id="relation" label="เป็นอะไรกับผู้สูงอายุ" error={e.relation}>
-              <select
-                {...fieldAria("relation", e.relation)}
-                name="relation"
-                defaultValue={v.relation}
-                className={input}
-              >
-                <option value="">— เลือก —</option>
-                {RELATIONS.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
-                ))}
-              </select>
-            </F>
+          {/* right: one step at a time, curved edge over the pink side */}
+          <div className="relative z-10 -mt-8 flex flex-col rounded-t-[32px] bg-white px-6 pb-8 pt-5 sm:px-10 md:-ml-12 md:mt-0 md:rounded-l-[56px] md:rounded-tr-none md:px-16 md:py-10">
+            <div className="mx-auto flex w-full max-w-[600px] flex-col md:my-auto">
+              <div className="flex items-center justify-between gap-3">
+                <p className="m-0 text-[14px] font-semibold text-brand-600">
+                  ขั้นที่ {step + 1} จาก {STEPS.length}
+                </p>
+                <p className="m-0 text-[13px] text-ink-muted">
+                  <span className="text-brand-600">*</span> จำเป็นต้องกรอก
+                </p>
+              </div>
+              <div aria-hidden className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#f3ebe8]">
+                <span
+                  className="block h-full rounded-full bg-brand-600 transition-[width] duration-300"
+                  style={{ width: `${((step + 1) / STEPS.length) * 100}%` }}
+                />
+              </div>
+
+              {state.formError && (
+                <p
+                  role="alert"
+                  className="m-0 mt-5 rounded-lg border-l-4 border-[#ba1a1a] bg-[#fff6f5] px-4 py-3 font-semibold text-[#93000a]"
+                >
+                  {state.formError}
+                </p>
+              )}
+
+              <div className="mt-6">
+                <Row
+                  id="elder"
+                  step={1}
+                  active={step === 0}
+                  dir={dir}
+                  title="ข้อมูลผู้สูงอายุ"
+                  note="น้องหลานจะเรียกชื่อนี้ตอนทักทาย และเข้าใจภาษาถิ่นทุกภาค"
+                >
+                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-[1fr_140px]">
+                    <F
+                      id="elder_name"
+                      label="ชื่อที่ให้น้องหลานเรียก"
+                      hint="เช่น ยายมาลี, คุณตาสมชาย"
+                      error={e.elder_name}
+                    >
+                      <input
+                        {...fieldAria("elder_name", e.elder_name, true)}
+                        name="elder_name"
+                        defaultValue={v.elder_name}
+                        className={input}
+                      />
+                    </F>
+                    <F id="elder_age" label="อายุ" error={e.elder_age}>
+                      <input
+                        {...fieldAria("elder_age", e.elder_age)}
+                        name="elder_age"
+                        type="number"
+                        inputMode="numeric"
+                        min={60}
+                        max={120}
+                        defaultValue={v.elder_age}
+                        className={input}
+                      />
+                    </F>
+                  </div>
+                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                    <F
+                      id="elder_phone"
+                      label="เบอร์ที่จะให้โทรหา"
+                      hint="เบอร์มือถือของผู้สูงอายุ"
+                      error={e.elder_phone}
+                    >
+                      <input
+                        {...fieldAria("elder_phone", e.elder_phone, true)}
+                        name="elder_phone"
+                        type="tel"
+                        inputMode="tel"
+                        defaultValue={v.elder_phone}
+                        placeholder="089-123-4567"
+                        className={input}
+                      />
+                    </F>
+                    <F
+                      id="referral_code"
+                      label="รหัส อสม."
+                      optional
+                      hint="ถ้ามี อสม. ประจำ ใส่รหัสที่ได้จาก อสม. · ไม่มีก็สมัครได้ สรุปจะส่งถึงลูกหลานอย่างเดียว"
+                      error={e.referral_code}
+                    >
+                      <input
+                        {...fieldAria("referral_code", e.referral_code, true)}
+                        name="referral_code"
+                        defaultValue={v.referral_code}
+                        placeholder="OSM-XXXX"
+                        autoCapitalize="characters"
+                        className={`${input} font-mono uppercase tracking-wider`}
+                      />
+                    </F>
+                  </div>
+                </Row>
+
+                <Row
+                  id="meds"
+                  step={2}
+                  active={step === 1}
+                  dir={dir}
+                  title="ยาที่ใช้ประจำ"
+                  note="น้องหลานจะถามว่ากินยาแล้วหรือยังเท่านั้น AI จะไม่แนะนำยาหรือขนาดยา"
+                >
+                  <MedRows key={state.submission} initial={v.meds} errors={e} />
+                </Row>
+
+                <Row
+                  id="schedule"
+                  step={3}
+                  active={step === 2}
+                  dir={dir}
+                  title="เวลาโทรและแพ็กเกจบริการ"
+                  note="โทรตามเวลาที่เลือก ความถี่ขึ้นกับแพ็กเกจ"
+                >
+                  <div className="sm:max-w-[220px]">
+                    <F id="call_time" label="เวลาโทร" error={e.call_time}>
+                      <select
+                        {...fieldAria("call_time", e.call_time)}
+                        name="call_time"
+                        defaultValue={v.call_time}
+                        className={input}
+                      >
+                        {CALL_TIME_OPTIONS.map((t) => (
+                          <option key={t} value={t}>
+                            {t} น.
+                          </option>
+                        ))}
+                      </select>
+                    </F>
+                  </div>
+                  <fieldset
+                    aria-describedby={e.plan ? "plan-error" : undefined}
+                    className="m-0 border-0 p-0"
+                  >
+                    <legend className="pb-2 text-[15px] font-semibold text-ink">แพ็กเกจ</legend>
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      {PLANS.map((p) => (
+                        <label
+                          key={p.id}
+                          className="relative flex cursor-pointer flex-col gap-1 rounded-lg border border-[#ddd2ce] bg-white p-4 transition hover:border-brand-600/40 has-checked:border-brand-600 has-checked:bg-brand-50 has-checked:ring-2 has-checked:ring-brand-600/20"
+                        >
+                          <span className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-ink">{p.name}</span>
+                            <input
+                              type="radio"
+                              name="plan"
+                              value={p.id}
+                              defaultChecked={v.plan === p.id}
+                              className="size-5 shrink-0 accent-brand-600"
+                            />
+                          </span>
+                          <span className="text-[18px] font-bold tabular-nums text-ink">
+                            {p.price}
+                          </span>
+                          <span className="text-[14px] text-ink-muted">{p.detail}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <FieldError id="plan" error={e.plan} />
+                  </fieldset>
+                </Row>
+
+                <Row
+                  id="guardian"
+                  step={4}
+                  active={step === 3}
+                  dir={dir}
+                  title="ข้อมูลผู้สมัคร"
+                  note="สรุปหลังวางสายจะส่งเข้า LINE ของคุณ ถ้าเร่งด่วน น้องหลานจะแนะนำให้โทร 1669 แล้วแจ้งคุณและ อสม. (ระบบไม่ได้เรียกรถพยาบาลเอง)"
+                >
+                  <F id="guardian_name" label="ชื่อของคุณ" error={e.guardian_name}>
+                    <input
+                      {...fieldAria("guardian_name", e.guardian_name)}
+                      name="guardian_name"
+                      defaultValue={v.guardian_name}
+                      autoComplete="name"
+                      className={input}
+                    />
+                  </F>
+                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                    <F id="guardian_phone" label="เบอร์โทรของคุณ" error={e.guardian_phone}>
+                      <input
+                        {...fieldAria("guardian_phone", e.guardian_phone)}
+                        name="guardian_phone"
+                        type="tel"
+                        inputMode="tel"
+                        defaultValue={v.guardian_phone}
+                        placeholder="081-234-5678"
+                        autoComplete="tel"
+                        className={input}
+                      />
+                    </F>
+                    <F id="relation" label="เป็นอะไรกับผู้สูงอายุ" error={e.relation}>
+                      <select
+                        {...fieldAria("relation", e.relation)}
+                        name="relation"
+                        defaultValue={v.relation}
+                        className={input}
+                      >
+                        <option value="">— เลือก —</option>
+                        {RELATIONS.map((r) => (
+                          <option key={r} value={r}>
+                            {r}
+                          </option>
+                        ))}
+                      </select>
+                    </F>
+                  </div>
+                </Row>
+
+                <Row
+                  id="consent"
+                  step={5}
+                  active={step === 4}
+                  dir={dir}
+                  title="การให้ความยินยอม (PDPA)"
+                  note="ตาม PDPA ขอแยกเป็นรายข้อ สายแรกน้องหลานจะขอให้ผู้สูงอายุยืนยันด้วยเสียงอีกครั้ง"
+                >
+                  <div className="divide-y divide-[#ece3df]">
+                    {CONSENTS.map((c) => (
+                      <Consent
+                        key={c.name}
+                        name={c.name}
+                        defaultChecked={v[c.name]}
+                        error={e[c.name]}
+                        title={c.title}
+                        body={c.body}
+                        badge={c.required ? "จำเป็นต่อการให้บริการ" : "ไม่บังคับ"}
+                        required={c.required}
+                      />
+                    ))}
+                    <Consent
+                      name="osm_explained"
+                      defaultChecked={v.osm_explained}
+                      error={e.osm_explained}
+                      title="อสม. ได้อธิบายบริการให้ผู้สูงอายุฟังตัวต่อตัวแล้ว"
+                      badge="จำเป็นถ้าใส่รหัส อสม."
+                      required
+                    />
+                  </div>
+                </Row>
+              </div>
+
+              {/* back / next; the last step submits. Separate keys: React must not turn the clicked
+              "ถัดไป" button into the submit button mid-click (that submitted the form early). */}
+              <div className="mt-8 flex items-center justify-between gap-3 border-t border-[#f3ebe8] pt-6">
+                {step > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => go(step - 1)}
+                    className="inline-flex min-h-12 items-center gap-1.5 rounded-full px-4 font-semibold text-ink-muted transition hover:bg-[#faf6f4] hover:text-ink"
+                  >
+                    <ArrowLeft aria-hidden className="size-4" /> ย้อนกลับ
+                  </button>
+                ) : (
+                  <span />
+                )}
+                {step < LAST ? (
+                  <button
+                    key="next"
+                    type="button"
+                    onClick={() => go(step + 1)}
+                    className="inline-flex min-h-12 items-center gap-1.5 rounded-full bg-brand-600 px-7 text-[17px] font-bold text-white transition hover:bg-brand-900"
+                  >
+                    ถัดไป <ArrowRight aria-hidden className="size-4" />
+                  </button>
+                ) : (
+                  <button
+                    key="submit"
+                    type="submit"
+                    disabled={pending}
+                    className="inline-flex min-h-12 items-center justify-center rounded-full bg-brand-600 px-8 text-[17px] font-bold text-white shadow-[0_10px_24px_rgba(215,25,32,.25)] transition hover:bg-brand-900 disabled:opacity-60"
+                  >
+                    {pending ? "กำลังสมัคร…" : "สมัครบริการ"}
+                  </button>
+                )}
+              </div>
+              {step === LAST && (
+                <p className="m-0 mt-3 text-right text-[14px] text-ink-muted">
+                  สมัครแล้วจะได้รหัสสำหรับเชื่อม LINE ทันที
+                </p>
+              )}
+            </div>
+            <Disclaimer className="mt-8 md:hidden" />
           </div>
-        </Row>
-
-        <Row
-          id="consent"
-          title="ความยินยอม"
-          note="ตาม PDPA ขอแยกเป็นรายข้อ สายแรกน้องหลานจะขอให้ผู้สูงอายุยืนยันด้วยเสียงอีกครั้ง"
-        >
-          <div className="divide-y divide-[#ece3df]">
-            {CONSENTS.map((c) => (
-              <Consent
-                key={c.name}
-                name={c.name}
-                defaultChecked={v[c.name]}
-                error={e[c.name]}
-                title={c.title}
-                body={c.body}
-                badge={c.required ? "จำเป็นต่อการให้บริการ" : "ไม่บังคับ"}
-                required={c.required}
-              />
-            ))}
-            <Consent
-              name="osm_explained"
-              defaultChecked={v.osm_explained}
-              error={e.osm_explained}
-              title="อสม. ได้อธิบายบริการให้ผู้สูงอายุฟังตัวต่อตัวแล้ว"
-              badge="จำเป็น"
-              required
-            />
-          </div>
-        </Row>
-
-        <div className="flex flex-col-reverse items-stretch gap-4 border-t border-[#ece3df] py-8 sm:flex-row sm:items-center sm:justify-between">
-          <p className="m-0 max-w-md text-[15px] text-ink-muted">
-            สมัครแล้วจะได้รหัสสำหรับเชื่อม LINE ทันที
-          </p>
-          <button
-            type="submit"
-            disabled={pending}
-            className="inline-flex h-13 min-w-[200px] items-center justify-center rounded-lg bg-brand-600 px-8 text-[17px] font-bold text-white transition hover:bg-brand-900 disabled:opacity-60"
-          >
-            {pending ? "กำลังสมัคร…" : "สมัครบริการ"}
-          </button>
         </div>
-      </div>
+      </ViewTransition>
     </form>
   );
 }
 
 // ------------------------------------------------------------------ pieces
 
-/** One form row: title + note (and a small น้องหลาน) on the left, fields on the right. */
+/** One step: title + note, then its fields. Hidden (not removed) when it is not the current step. */
 function Row({
   id,
+  step,
+  active,
+  dir,
   title,
   note,
-  pose,
   children,
 }: {
   id: string;
+  step: number;
+  active: boolean;
+  dir: 1 | -1;
   title: string;
   note: string;
-  pose?: Pose;
   children: ReactNode;
 }) {
   return (
     <section
       aria-labelledby={`${id}-title`}
-      className="grid gap-6 border-t border-[#ece3df] py-8 first:border-t-0 md:grid-cols-[240px_minmax(0,1fr)] md:gap-10 md:py-10"
+      className={active ? (dir > 0 ? "animate-slide-next" : "animate-slide-back") : "hidden"}
+      data-step={step}
     >
-      <div>
-        <h2 id={`${id}-title`} className="m-0 text-[19px] font-bold leading-snug text-ink">
-          {title}
-        </h2>
-        <p className="m-0 mt-1.5 text-[15px] text-ink-muted">{note}</p>
-        {pose && <Mascot pose={pose} className="mt-4 h-20 w-auto max-md:hidden" />}
-      </div>
-      <div className="space-y-5">{children}</div>
+      <h2 id={`${id}-title`} className="m-0 text-[28px] font-extrabold leading-snug text-[#3b2420]">
+        {title}
+      </h2>
+      <p className="m-0 mt-1 text-[15px] text-ink-muted">{note}</p>
+      <div className="mt-6 space-y-5">{children}</div>
     </section>
   );
 }
@@ -342,18 +520,25 @@ function F({
   label,
   hint,
   error,
+  optional = false,
   children,
 }: {
   id: string;
   label: string;
   hint?: string;
+  optional?: boolean;
   error?: string;
   children: ReactNode;
 }) {
   return (
     <div className="space-y-1.5">
       <label htmlFor={id} className="block text-[15px] font-semibold text-ink">
-        {label} <span className="text-brand-600">*</span>
+        {label}{" "}
+        {optional ? (
+          <span className="text-[14px] font-normal text-ink-muted">(ถ้ามี)</span>
+        ) : (
+          <span className="text-brand-600">*</span>
+        )}
       </label>
       {children}
       {hint && (
@@ -399,8 +584,10 @@ function Consent({
         />
         <span>
           <span className={`font-semibold ${error ? "text-[#93000a]" : "text-ink"}`}>{title}</span>{" "}
-          <span className={`text-[14px] ${required ? "text-brand-600" : "text-ink-muted"}`}>
-            · {badge}
+          <span
+            className={`ml-1 inline-flex rounded-full px-2 py-0.5 align-middle text-[12px] font-semibold ${required ? "bg-brand-50 text-brand-600" : "bg-slate-100 text-ink-muted"}`}
+          >
+            {badge}
           </span>
           {body && (
             <span id={descId ?? undefined} className="mt-0.5 block text-[15px] text-ink-muted">
@@ -503,7 +690,7 @@ function MedRows({
 
 function Success({ result, lineOaUrl }: { result: RegisterResult; lineOaUrl: string | null }) {
   return (
-    <div className="mx-auto max-w-xl rounded-xl border border-[#ece3df] bg-white p-6 sm:p-10">
+    <div className="mx-auto my-10 w-[calc(100%-2rem)] max-w-xl rounded-xl border border-[#ece3df] bg-white p-6 sm:p-10">
       <Mascot pose="happy" className="h-28 w-auto" />
       <h1 className="m-0 mt-4 text-[28px] font-bold leading-snug text-ink">
         สมัครให้ {result.elder_name} เรียบร้อยแล้ว
@@ -546,5 +733,21 @@ function Success({ result, lineOaUrl }: { result: RegisterResult; lineOaUrl: str
         สายแรก น้องหลานจะขอให้ผู้สูงอายุยืนยันความยินยอมด้วยเสียงก่อนเริ่มพูดคุย
       </p>
     </div>
+  );
+}
+
+/** §7.5 line; this page has no site footer, so it sits at the foot of the panels. */
+function Disclaimer({ className = "" }: { className?: string }) {
+  return (
+    <p className={`m-0 text-[13px] leading-relaxed text-[#7a5a52] ${className}`}>
+      ไม่ใช่สายด่วน ไม่ใช่ระบบเฝ้าระวัง 24 ชั่วโมง และไม่ใช่การวินิจฉัยโรค · เหตุฉุกเฉินโทร{" "}
+      <a href="tel:1669" className="font-bold text-brand-600">
+        1669
+      </a>{" "}
+      ·{" "}
+      <Link href="/privacy" className="underline underline-offset-2 hover:text-brand-600">
+        นโยบายความเป็นส่วนตัว (ร่าง)
+      </Link>
+    </p>
   );
 }

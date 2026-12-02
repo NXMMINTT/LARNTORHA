@@ -132,7 +132,7 @@ def _elder_info(elder: Elder) -> str:
 def _contact(deps: Deps, elders: list[Elder]) -> str:
     lines = []
     for e in elders:
-        osm = deps.repo.get_osm(e.osm_id)
+        osm = deps.repo.get_osm(e.osm_id) if e.osm_id else None
         if osm is not None:
             tambon = osm.tambon if osm.tambon.startswith("ต.") else f"ต.{osm.tambon}"
             lines.append(f"• {e.name}: อสม. {osm.name} {tambon}")

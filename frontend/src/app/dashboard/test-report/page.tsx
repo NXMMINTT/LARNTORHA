@@ -28,10 +28,7 @@ export default async function TestReportPage({
       "ระยะเวลาเฉลี่ย",
       s.avg_duration_sec === null ? "—" : `${Math.round(s.avg_duration_sec / 6) / 10} นาที`,
     ],
-    [
-      "กดรับจนได้ยินเสียง (เฉลี่ย / p90)",
-      `${seconds(s.answer_ms_avg)} / ${seconds(s.answer_ms_p90)}`,
-    ],
+    ["กดรับจนได้ยินเสียง (เฉลี่ย / p90)", `${seconds(s.answer_ms_avg)} / ${seconds(s.answer_ms_p90)}`],
     ["คำคั่น / คำรับตามเรื่อง / ชวนต่อเมื่อเงียบ", `${s.fillers} / ${s.topic_acks} / ${s.nudges} ครั้ง`],
     ["ตอบประโยคแรก (เฉลี่ย / p90)", `${seconds(s.first_ms_avg)} / ${seconds(s.first_ms_p90)}`],
     ["ตอบครบทั้งรอบ (เฉลี่ย)", seconds(s.full_ms_avg)],
@@ -98,69 +95,73 @@ export default async function TestReportPage({
         {rows.length === 0 ? (
           <p className="m-0 text-[16px] text-ink-muted">ยังไม่มีสายในช่วงนี้</p>
         ) : (
-          <table className="w-full border-collapse text-left text-[15px] max-sm:block">
-            <thead className="max-sm:hidden">
-              <tr className="border-b border-line text-ink-muted">
-                {[
-                  "เวลา",
-                  "ผู้สูงอายุ",
-                  "ระยะเวลา",
-                  "รอบคุย",
-                  "กดรับจนได้ยิน",
-                  "คำคั่น/คำรับ/ชวนต่อ",
-                  "ประโยคแรก",
-                  "ครบรอบ",
-                  "ปัญหา",
-                  "ระดับ",
-                  "ต้นทุน",
-                ].map((h) => (
-                  <th key={h} scope="col" className="py-2 pr-3 font-semibold">
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="max-sm:block">
-              {rows.map((r) => (
-                <tr
-                  key={r.call_id}
-                  className="border-b border-line/70 max-sm:mb-3 max-sm:block max-sm:rounded-xl max-sm:border max-sm:p-3"
-                >
-                  <Cell label="เวลา">
-                    {formatThaiDateTime(r.started_at)}
-                    {r.source === "test" && (
-                      <span className="ml-1 rounded bg-brand-50 px-1.5 text-[12px] text-brand-900">
-                        ทดสอบ
-                      </span>
-                    )}
-                  </Cell>
-                  <Cell label="ผู้สูงอายุ">{r.elder_name}</Cell>
-                  <Cell label="ระยะเวลา">{Math.round(r.duration_sec / 6) / 10} นาที</Cell>
-                  <Cell label="รอบคุย">{r.turns ?? "—"}</Cell>
-                  <Cell label="กดรับจนได้ยิน">{seconds(r.answer_ms)}</Cell>
-                  <Cell label="คำคั่น/คำรับ/ชวนต่อ">
-                    {r.fillers} / {r.topic_acks} / {r.nudges}
-                  </Cell>
-                  <Cell label="ประโยคแรก">{seconds(r.first_ms_avg)}</Cell>
-                  <Cell label="ครบรอบ">{seconds(r.full_ms_avg)}</Cell>
-                  <Cell label="ปัญหา">
-                    {Object.entries(r.errors)
-                      .map(([k, n]) => `${errorLabel(k)} ${n}`)
-                      .join(", ") || "—"}
-                  </Cell>
-                  <Cell label="ระดับ">
-                    {r.risk_level ? <RiskBadge level={r.risk_level} outcome="answered" /> : "—"}
-                    {r.ai_status === "fallback" && (
-                      <span className="ml-1 text-[13px]">⚠️ fallback</span>
-                    )}
-                  </Cell>
-                  <Cell label="ต้นทุน">
-                    {r.cost_thb === null ? "—" : `${r.cost_thb.toFixed(2)} บาท`}
-                  </Cell>
+          // wide screens: the table scrolls inside its own box (English headers are longer);
+          // phones (<640px) still show cards, no sideways scroll (§7.3)
+          <div data-scroll-x className="sm:overflow-x-auto">
+            <table className="w-full border-collapse text-left text-[15px] max-sm:block">
+              <thead className="max-sm:hidden">
+                <tr className="border-b border-line text-ink-muted">
+                  {[
+                    "เวลา",
+                    "ผู้สูงอายุ",
+                    "ระยะเวลา",
+                    "รอบคุย",
+                    "กดรับจนได้ยิน",
+                    "คำคั่น/คำรับ/ชวนต่อ",
+                    "ประโยคแรก",
+                    "ครบรอบ",
+                    "ปัญหา",
+                    "ระดับ",
+                    "ต้นทุน",
+                  ].map((h) => (
+                    <th key={h} scope="col" className="py-2 pr-3 font-semibold">
+                      {h}
+                    </th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="max-sm:block">
+                {rows.map((r) => (
+                  <tr
+                    key={r.call_id}
+                    className="border-b border-line/70 max-sm:mb-3 max-sm:block max-sm:rounded-xl max-sm:border max-sm:p-3"
+                  >
+                    <Cell label="เวลา">
+                      {formatThaiDateTime(r.started_at)}
+                      {r.source === "test" && (
+                        <span className="ml-1 rounded bg-brand-50 px-1.5 text-[12px] text-brand-900">
+                          ทดสอบ
+                        </span>
+                      )}
+                    </Cell>
+                    <Cell label="ผู้สูงอายุ">{r.elder_name}</Cell>
+                    <Cell label="ระยะเวลา">{Math.round(r.duration_sec / 6) / 10} นาที</Cell>
+                    <Cell label="รอบคุย">{r.turns ?? "—"}</Cell>
+                    <Cell label="กดรับจนได้ยิน">{seconds(r.answer_ms)}</Cell>
+                    <Cell label="คำคั่น/คำรับ/ชวนต่อ">
+                      {r.fillers} / {r.topic_acks} / {r.nudges}
+                    </Cell>
+                    <Cell label="ประโยคแรก">{seconds(r.first_ms_avg)}</Cell>
+                    <Cell label="ครบรอบ">{seconds(r.full_ms_avg)}</Cell>
+                    <Cell label="ปัญหา">
+                      {Object.entries(r.errors)
+                        .map(([k, n]) => `${errorLabel(k)} ${n}`)
+                        .join(", ") || "—"}
+                    </Cell>
+                    <Cell label="ระดับ">
+                      {r.risk_level ? <RiskBadge level={r.risk_level} outcome="answered" /> : "—"}
+                      {r.ai_status === "fallback" && (
+                        <span className="ml-1 text-[13px]">⚠️ fallback</span>
+                      )}
+                    </Cell>
+                    <Cell label="ต้นทุน">
+                      {r.cost_thb === null ? "—" : `${r.cost_thb.toFixed(2)} บาท`}
+                    </Cell>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
         <p className="m-0 mt-3 text-[13px] text-ink-muted">
           ต้นทุนคำนวณจากการใช้งานจริงของสาย × ราคาในเอกสาร docs/COST.md (ElevenLabs เป็นราคาประมาณ) ·

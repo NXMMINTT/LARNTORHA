@@ -5,16 +5,25 @@
 import {
   Bot,
   CircleCheck,
+  Heart,
   LayoutDashboard,
   MessageCircle,
   Phone,
   Pill,
   Siren,
-  Sparkle,
 } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { Face, Mascot } from "@/components/Brand";
+import { Mascot } from "@/components/Brand";
+
+/** Plump four-point sparkle (decorative). */
+function Sparkle({ className }: { className: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
+      <path d="M12 1.5Q14.4 9.6 22.5 12Q14.4 14.4 12 22.5Q9.6 14.4 1.5 12Q9.6 9.6 12 1.5Z" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" />
+    </svg>
+  );
+}
 
 function Label({ icon: I, children }: { icon: typeof Phone; children: ReactNode }) {
   return (
@@ -28,8 +37,8 @@ function Label({ icon: I, children }: { icon: typeof Phone; children: ReactNode 
 function Ai({ children }: { children: ReactNode }) {
   return (
     <div className="flex items-end gap-1.5">
-      <span className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#FFF1EA]">
-        <Face className="size-[92%] translate-y-[3%]" />
+      <span className="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white shadow-sm ring-1 ring-[#f3e4e0]">
+        <Mascot pose="headset" className="size-[94%] w-auto" />
       </span>
       <span className="rounded-2xl rounded-bl-md bg-[#fff6f2] px-3 py-1.5 text-[13px] leading-snug text-[#3b2420]">
         {children}
@@ -62,15 +71,24 @@ export function HeroFlow() {
   return (
     <div aria-hidden className="relative mx-auto w-full max-w-[500px] py-4">
       {/* backdrop */}
-      <span className="absolute left-1/2 top-1/2 size-[440px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-br from-[#fff1ea] to-[#ffe4dc] max-sm:size-[320px]" />
-      <Sparkle className="absolute right-6 top-2 size-8 fill-brand-600 text-brand-600" />
-      <Sparkle className="absolute bottom-6 left-0 size-5 fill-brand-100 text-brand-100" />
+      {/* soft glow: two blurred patches, no hard edge */}
+      <span className="absolute -left-10 top-4 size-[340px] rounded-full bg-[#ffc4ae] opacity-70 blur-3xl max-sm:left-0 max-sm:size-[240px]" />
+      <span className="absolute -right-10 bottom-0 size-[320px] rounded-full bg-[#ffb1bc] opacity-60 blur-3xl max-sm:right-0 max-sm:size-[220px]" />
+      {/* scattered sparkles and hearts, soft so the cards stay the focus */}
+      <Sparkle className="absolute -left-6 -top-4 size-7 text-brand-600 max-sm:hidden" />
+      <Sparkle className="absolute -left-1 top-12 size-3 text-brand-600 max-sm:hidden" />
+      <Sparkle className="absolute right-2 top-0 size-8 text-brand-600" />
+      <Sparkle className="absolute -right-6 top-24 size-4 text-[#f6b8b0] max-sm:hidden" />
+      <Sparkle className="absolute -left-8 top-[52%] size-5 text-[#f6b8b0] max-sm:hidden" />
+      <Sparkle className="absolute -bottom-6 left-10 size-5 text-[#f6b8b0]" />
+      <Heart className="absolute -left-4 bottom-20 size-6 -rotate-12 fill-brand-600/80 text-brand-600/80 max-sm:hidden" />
+      <Heart className="absolute -right-2 top-[42%] size-4 rotate-12 fill-[#f6b8b0] text-[#f6b8b0] max-sm:hidden" />
 
       <div className="relative flex flex-col">
         {/* 1. the elder's call */}
         <div className={`${card} sm:mr-16`}>
           <div className="flex items-center justify-between">
-            <Label icon={Phone}>ผู้สูงอายุ · รับสายใน LINE</Label>
+            <Label icon={Phone}>ผู้สูงอายุ · รับสาย</Label>
             <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-bold text-brand-600">
               <Bot className="size-3" /> น้องหลานเป็น AI
             </span>
@@ -122,9 +140,9 @@ export function HeroFlow() {
 
       {/* mascot beside the cards */}
       <Mascot
-        pose="call"
+        pose="front"
         priority
-        className="absolute -right-4 bottom-2 h-36 w-auto drop-shadow-[0_16px_20px_rgba(80,20,25,.22)] max-sm:hidden"
+        className="absolute -bottom-4 -right-8 h-60 w-auto drop-shadow-[0_18px_22px_rgba(80,20,25,.25)] max-sm:hidden"
       />
     </div>
   );

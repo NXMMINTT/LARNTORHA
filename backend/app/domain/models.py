@@ -55,7 +55,7 @@ class Elder(BaseModel):
     name: str
     age: int
     phone: str
-    osm_id: str
+    osm_id: str | None = None  # None: no อสม. looks after this elder (2026-12-02)
     call_time: str
     plan: Plan
     medications: list[Medication] = Field(default_factory=list)
@@ -165,7 +165,7 @@ class UrgentAlert(BaseModel):
 
     call_id: str  # the id the call will be saved under (one alert per call)
     elder_id: str
-    osm_id: str
+    osm_id: str | None = None
     reason: str  # the rule label, never the elder's words
     self_harm: bool = False
     at: datetime

@@ -89,7 +89,7 @@ def elder_view(repo: Repo, elder: Elder, now: datetime | None = None) -> dict[st
     history = [
         _entry(by_day[d], elder) if d in by_day else {"date": d, "level": "none"} for d in week
     ]
-    osm = repo.get_osm(elder.osm_id)
+    osm = repo.get_osm(elder.osm_id) if elder.osm_id else None
     times = sorted({t for m in elder.medications for t in m.times})
     return {
         "elder": {

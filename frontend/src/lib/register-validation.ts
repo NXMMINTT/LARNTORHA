@@ -98,9 +98,11 @@ export function validateRegister(v: RegisterValues): {
 
   if (!CALL_TIME_OPTIONS.includes(v.call_time)) e.call_time = "กรุณาเลือกเวลาโทร";
 
-  const referral = v.referral_code.trim().toUpperCase();
+  // The อสม. code is optional (2026-12-02): empty = no อสม. looks after this elder (family only).
   // Generated codes avoid 0/O/1/I, but accept any A-Z0-9 on input (seed code is OSM-DEMO).
-  if (!/^OSM-[A-Z0-9]{4}$/.test(referral)) e.referral_code = "รหัส อสม. ต้องเป็นรูปแบบ OSM-XXXX";
+  const referral = v.referral_code.trim().toUpperCase();
+  if (referral && !/^OSM-[A-Z0-9]{4}$/.test(referral))
+    e.referral_code = "รหัส อสม. ต้องเป็นรูปแบบ OSM-XXXX";
 
   const meds: { name: string; times: string[] }[] = [];
   const filled = v.meds.filter((m) => m.name.trim() || m.times.trim());
@@ -133,7 +135,8 @@ export function validateRegister(v: RegisterValues): {
 
   if (!v.consent_record) e.consent_record = "ต้องยินยอมข้อนี้จึงจะให้บริการได้";
   if (!v.consent_family) e.consent_family = "ต้องยินยอมข้อนี้จึงจะให้บริการได้";
-  if (!v.osm_explained) e.osm_explained = "ต้องให้ อสม. อธิบายบริการให้ผู้สูงอายุฟังก่อนสมัคร";
+  // "the อสม. explained it" only applies when there is an อสม.
+  if (referral && !v.osm_explained) e.osm_explained = "ต้องให้ อสม. อธิบายบริการให้ผู้สูงอายุฟังก่อนสมัคร";
 
   if (Object.keys(e).length > 0 || !guardianPhone || !elderPhone) {
     return { errors: e, payload: null };
@@ -144,7 +147,7 @@ export function validateRegister(v: RegisterValues): {
     payload: {
       guardian: { name: guardianName, phone: guardianPhone, relation: v.relation },
       elder: { name: elderName, age, phone: elderPhone, call_time: v.call_time },
-      referral_code: referral,
+      referral_code: referral || null,
       medications: meds,
       plan: v.plan as Plan,
       consents: {
@@ -153,7 +156,7 @@ export function validateRegister(v: RegisterValues): {
         osm_share: v.consent_osm,
         screening_2q: v.consent_2q,
       },
-      osm_explained: true,
+      osm_explained: Boolean(referral) && v.osm_explained,
     },
   };
 }

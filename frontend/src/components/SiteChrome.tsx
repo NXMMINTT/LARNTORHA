@@ -1,7 +1,9 @@
+import { cookies } from "next/headers";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { Face, Logo } from "./Brand";
+import { LangToggle } from "./i18n/LangToggle";
 
 /** Round mascot-face avatar (น้องหลาน). `inverted` = white disc for red backgrounds. */
 export function BrandMark({
@@ -21,15 +23,19 @@ export function BrandMark({
   );
 }
 
-export function SiteHeader({ children }: { children?: ReactNode }) {
+export async function SiteHeader({ children }: { children?: ReactNode }) {
+  const lang = (await cookies()).get("lang")?.value === "en" ? "en" : "th";
   return (
     <header className="border-b border-line bg-white">
-      {/* max-md:pr-16: the top-right corner is the EN/ไทย button on phones (1 Dec audit) */}
-      <div className="mx-auto flex min-h-16 w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-2 max-md:pr-16">
+      <div className="mx-auto flex min-h-16 w-full max-w-6xl items-center justify-between gap-2 px-4 py-2">
         <Link href="/" aria-label="หลานโทรหา หน้าแรก" className="flex items-center">
-          <Logo className="h-11 w-auto" />
+          <Logo className="h-10 w-auto sm:h-11" />
         </Link>
-        {children && <nav className="flex flex-wrap items-center gap-2">{children}</nav>}
+        <nav className="flex items-center gap-1 sm:gap-2">
+          {/* language first, the page's main action last (rightmost), like the home navbar */}
+          <LangToggle lang={lang} inline />
+          {children}
+        </nav>
       </div>
     </header>
   );

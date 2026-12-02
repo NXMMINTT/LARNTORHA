@@ -271,8 +271,12 @@ class DynamoRepo:
                     f"ELDER#{elder.id}",
                     "PROFILE",
                     elder,
-                    GSI1PK=f"OSM#{elder.osm_id}",
-                    GSI1SK=f"ELDER#{elder.id}",
+                    # no อสม.: no GSI1 keys, so the elder is on no Dashboard
+                    **(
+                        {"GSI1PK": f"OSM#{elder.osm_id}", "GSI1SK": f"ELDER#{elder.id}"}
+                        if elder.osm_id
+                        else {}
+                    ),
                 ),
                 absent=True,
             ),

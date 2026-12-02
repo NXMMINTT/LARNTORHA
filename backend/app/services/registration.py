@@ -87,17 +87,18 @@ class ConsentsIn(BaseModel):
 class RegisterIn(BaseModel):
     guardian: GuardianIn
     elder: ElderIn
-    referral_code: str
+    referral_code: str | None = None  # optional since 2026-12-02
     medications: list[MedicationIn] = Field(default_factory=list, max_length=8)
     plan: Plan = "standard"
     consents: ConsentsIn
-    osm_explained: Literal[True]
+    osm_explained: bool = False  # required only with an อสม. code
     website: str | None = None  # honeypot
 
     @field_validator("referral_code")
     @classmethod
-    def _ref(cls, v: str) -> str:
-        return v.strip().upper()
+    def _ref(cls, v: str | None) -> str | None:
+        v = (v or "").strip().upper()
+        return v or None
 
 
 class RegistrationError(Exception):
@@ -117,15 +118,21 @@ def register(repo: Repo, req: RegisterIn, now: datetime | None = None) -> dict[s
     if req.website:
         raise RegistrationError(422, "rejected")
     now = now or datetime.now(UTC)
-    osm = repo.get_osm_by_referral(req.referral_code)
-    if osm is None:
-        raise RegistrationError(404, "referral_not_found")
+    # No code: the elder has no อสม. (family only). A code that is given must exist, and then
+    # the อสม. must have explained the service face to face (§7.1).
+    osm = None
+    if req.referral_code:
+        osm = repo.get_osm_by_referral(req.referral_code)
+        if osm is None:
+            raise RegistrationError(404, "referral_not_found")
+        if not req.osm_explained:
+            raise RegistrationError(422, "osm_explained_required")
     elder = Elder(
         id=f"eld_{secrets.token_hex(10)}",
         name=req.elder.name.strip(),
         age=req.elder.age,
         phone=req.elder.phone,
-        osm_id=osm.id,
+        osm_id=osm.id if osm else None,
         call_time=req.elder.call_time,
         plan=req.plan,
         medications=[Medication(name=m.name.strip(), times=m.times) for m in req.medications],

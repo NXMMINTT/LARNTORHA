@@ -3,8 +3,71 @@
     "page": "home",
     "size": "laptop",
     "lang": "en",
+    "kind": "text-cut",
+    "detail": "span \"Chest pain — introduced in 1669\""
+  },
+  {
+    "page": "home",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "สวัสดีครับคุณยาย ผมน้องหลาน ผู้ช่วย AI ครับ"
+  },
+  {
+    "page": "home",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "ผักบุ้งที่ปลูกขึ้นแล้วจ้า"
+  },
+  {
+    "page": "home",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "เก่งจังครับ กินยาตอนเช้าแล้วหรือยังครับ"
+  },
+  {
+    "page": "home",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "Amazon Bedrock สรุปสาย + จัดระดับ"
+  },
+  {
+    "page": "home",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "วันนี้เล่าว่า ผักบุ้งที่ปลูกไว้ขึ้นแล้ว อารมณ์ดี"
+  },
+  {
+    "page": "home",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "กินยาตอนเช้าแล้ว · สรุปโดย AI"
+  },
+  {
+    "page": "home",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "อสม. เห็นว่าควรเยี่ยมใครก่อน"
+  },
+  {
+    "page": "home",
+    "size": "laptop",
+    "lang": "en",
     "kind": "not-translated",
     "detail": "ส"
+  },
+  {
+    "page": "login",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "sticks-out",
+    "detail": "span \"\" right=1494"
   },
   {
     "page": "login",
@@ -17,8 +80,29 @@
     "page": "register",
     "size": "laptop",
     "lang": "en",
-    "kind": "fonts",
-    "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
+    "kind": "sticks-out",
+    "detail": "span \"\" right=1494"
+  },
+  {
+    "page": "register",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "5 ขั้น ใช้เวลาประมาณ 5 นาที ถ้ามีรหัส อสม. ในพื้นที่ เตรียมไว้ด้วย"
+  },
+  {
+    "page": "register",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "(ถ้ามี)"
+  },
+  {
+    "page": "register",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "ถ้ามี อสม. ประจำ ใส่รหัสที่ได้จาก อสม. · ไม่มีก็สมัครได้ สรุปจะส่งถึงลูกหลานอย่า"
   },
   {
     "page": "dashboard",
@@ -53,7 +137,14 @@
     "size": "laptop",
     "lang": "en",
     "kind": "not-translated",
-    "detail": "ตาสมชาย (เจ็บหน้าอก), ตาทองดี (2Q ผลบวก), ยายบัวลอย (2Q ผลบวก)"
+    "detail": "เจ็บหน้าอก"
+  },
+  {
+    "page": "dashboard",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "ตาทองดี (บทสนทนาสั้น ไม่พบอาการผิดปกติ), ตาสมชาย (ตอบคำถามไม่ตรงประเด็น อาจสื่อถ"
   },
   {
     "page": "dashboard",
@@ -187,6 +278,13 @@
     "lang": "en",
     "kind": "not-translated",
     "detail": "ทำแกงหน่อไม้กินเองเด้อ"
+  },
+  {
+    "page": "elder-detail",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "ข้อ (1) ของความยินยอม เมื่อถอนแล้วน้องหลานจะหยุดโทรหา"
   },
   {
     "page": "elder-detail",

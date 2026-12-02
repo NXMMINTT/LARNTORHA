@@ -185,7 +185,7 @@ export interface LoginResult {
 export interface RegisterPayload {
   guardian: { name: string; phone: string; relation: string };
   elder: { name: string; age: number; phone: string; call_time: string };
-  referral_code: string;
+  referral_code: string | null; // null: no อสม. (family only)
   medications: Medication[];
   plan: Plan;
   consents: {
@@ -194,7 +194,7 @@ export interface RegisterPayload {
     osm_share: boolean;
     screening_2q: boolean;
   };
-  osm_explained: true;
+  osm_explained: boolean; // true is required when referral_code is set
 }
 
 export interface RegisterResult {
@@ -397,7 +397,11 @@ export interface AssistantSettings {
 
 export interface AssistantSettingsData {
   /** Consent (1): given, or withdrawn when and by which role (never whose account). */
-  consent?: { record: boolean; withdrawn_at: string | null; withdrawn_by: "guardian" | "osm" | null };
+  consent?: {
+    record: boolean;
+    withdrawn_at: string | null;
+    withdrawn_by: "guardian" | "osm" | null;
+  };
   settings: AssistantSettings;
   voices: { key: string; label: string }[];
   dialects: { key: AssistantSettings["dialect"]; label: string }[];

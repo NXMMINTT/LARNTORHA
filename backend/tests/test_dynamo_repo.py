@@ -191,16 +191,28 @@ def test_osm_lookup_collision_is_atomic(repo: DynamoRepo, field: str) -> None:
     assert items(repo.client) == before
 
 
+def test_registration_without_osm_is_on_no_dashboard(repo: DynamoRepo) -> None:
+    e = elder(id="eld_noosm", osm_id=None)
+    g = guardian(elder_id="eld_noosm", line_user_id="Ufamily")
+    repo.create_registration(e, g)
+    assert repo.get_elder(e.id) == e
+    assert repo.list_elders_by_osm("osm_x") == []
+    item = repo.client.get_item(
+        TableName=repo.table_name, Key={"PK": {"S": "ELDER#eld_noosm"}, "SK": {"S": "PROFILE"}}
+    )["Item"]
+    assert "GSI1PK" not in item and "GSI1SK" not in item
+
+
 def test_registration_roundtrip_and_fresh_models(repo: DynamoRepo) -> None:
     e, g = elder(), guardian(line_user_id="Ufamily")
     repo.create_registration(e, g)
     assert repo.get_elder(e.id) == e
-    assert repo.list_elders_by_osm(e.osm_id) == [e]
+    assert repo.list_elders_by_osm("osm_x") == [e]
     assert repo.list_elders_by_osm("other") == []
     assert repo.list_guardians(e.id) == [g]
     assert repo.get_guardian_by_link_code("LTH-222222") == g
     assert repo.list_guardians_by_line_user("Ufamily") == [g]
-    fetched = repo.list_elders_by_osm(e.osm_id)[0]
+    fetched = repo.list_elders_by_osm("osm_x")[0]
     fetched.consents.osm_share = False
     assert repo.get_elder(e.id) == e
     repo.list_guardians(e.id)[0].name = "not saved"

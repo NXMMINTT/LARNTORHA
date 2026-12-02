@@ -3,7 +3,8 @@
 // how it works (01–04) → pricing ticket → FAQ → CTA → footer.
 // ("AI อ่านทุกสาย", "3 ระดับ" and "สิ่งที่ AI จะไม่ทำ" sections removed 2026-11-21, team decision.)
 // Icons only (lucide-react) — no emoji anywhere on this page.
-import { Check, Clock, UserRound } from "lucide-react";
+import { Check, Clock, PhoneCall, UserRound } from "lucide-react";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -12,6 +13,7 @@ import { FlexBubble } from "@/components/demo/FlexPreview";
 import { ChatInterlude } from "@/components/home/ChatInterlude";
 import { HeroFlow } from "@/components/home/HeroFlow";
 import { HomeFooter } from "@/components/home/HomeFooter";
+import { LangToggle } from "@/components/i18n/LangToggle";
 import { LineDemo } from "@/components/home/LineDemo";
 import { Logo, Mascot, type Pose } from "@/components/Brand";
 import { BrandMark } from "@/components/SiteChrome";
@@ -38,6 +40,15 @@ const btnLine =
 
 // ------------------------------------------------------------------ small pieces
 
+/** Filled speech bubble for the "add LINE friend" button, decorative. */
+function ChatBubble() {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" className="size-6 shrink-0" fill="currentColor">
+      <path d="M12 3C6.48 3 2 6.6 2 11.04c0 3.98 3.55 7.31 8.34 7.94.33.07.77.22.88.5.1.25.07.65.03.9l-.14.85c-.04.25-.2.98.86.53 1.06-.45 5.73-3.37 7.82-5.78C21.23 14.4 22 12.8 22 11.04 22 6.6 17.52 3 12 3Z" />
+    </svg>
+  );
+}
+
 /** Four-point sparkle, decorative. */
 function Sparkle({ className, delay = 0 }: { className: string; delay?: number }) {
   return (
@@ -47,7 +58,7 @@ function Sparkle({ className, delay = 0 }: { className: string; delay?: number }
       style={{ animationDelay: `${delay}ms` }}
     >
       <svg viewBox="0 0 24 24" className="size-full" fill="currentColor">
-        <path d="M12 0c.6 6.2 5.8 11.4 12 12-6.2.6-11.4 5.8-12 12-.6-6.2-5.8-11.4-12-12C6.2 11.4 11.4 6.2 12 0Z" />
+        <path d="M12 1.5Q14.4 9.6 22.5 12Q14.4 14.4 12 22.5Q9.6 14.4 1.5 12Q9.6 9.6 12 1.5Z" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" />
       </svg>
     </span>
   );
@@ -232,7 +243,7 @@ function Audience() {
 const STEPS: { title: string; body: string; foot: ReactNode }[] = [
   {
     title: "โทรตามเวลาที่เลือก",
-    body: "เช่น 09:00 ทุกวัน ผู้สูงอายุแค่แตะรับสายที่เด้งขึ้นใน LINE",
+    body: "เช่น 09:00 ทุกวัน ผู้สูงอายุแค่รับสาย",
     foot: (
       <span className="flex items-center gap-2 rounded-2xl bg-brand-50 px-3 py-1.5 text-[14px]">
         <Clock aria-hidden className="size-4 text-brand-600" /> 09:00 น.
@@ -465,13 +476,14 @@ function Faq() {
 
 // ------------------------------------------------------------------ page
 
-export default function Home() {
+export default async function Home() {
+  const lang = (await cookies()).get("lang")?.value === "en" ? "en" : "th";
   return (
     <div
       className={`theme-public ${anuphan.variable} flex flex-1 flex-col overflow-x-clip bg-white text-[17px] leading-relaxed text-ink`}
     >
       {/* floating pill nav */}
-      <header className="pointer-events-none sticky top-0 z-20 px-3 pt-3 max-md:pr-16 md:px-6">
+      <header className="pointer-events-none sticky top-0 z-20 px-3 pt-3 md:px-6">
         <div className="pointer-events-auto mx-auto flex max-w-[1120px] items-center justify-between gap-2 rounded-full border border-brand-100 bg-white/90 py-1.5 pl-3 pr-1.5 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.25)] backdrop-blur md:pl-4">
           <Link
             href="/"
@@ -492,13 +504,16 @@ export default function Home() {
               </a>
             ))}
           </nav>
-          <Link
-            href="/login"
-            className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-brand-600 px-5 font-bold text-white hover:bg-brand-900"
-          >
-            <UserRound aria-hidden className="size-5" />
-            <span className="max-sm:sr-only">เข้าสู่ระบบ</span>
-          </Link>
+          <div className="flex shrink-0 items-center gap-1">
+            <LangToggle lang={lang} inline />
+            <Link
+              href="/login"
+              className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-brand-600 px-5 font-bold text-white hover:bg-brand-900"
+            >
+              <UserRound aria-hidden className="size-5" />
+              <span className="max-sm:sr-only">เข้าสู่ระบบ</span>
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -507,15 +522,8 @@ export default function Home() {
         <section aria-labelledby="hero-title" className="relative bg-white">
           <div className="mx-auto grid max-w-[1200px] items-center gap-x-10 gap-y-12 px-5 pb-16 pt-10 md:px-6 lg:min-h-[min(calc(100svh-66px),780px)] lg:grid-cols-[1.05fr_1fr] lg:py-10">
             <div className="relative flex min-w-0 flex-col items-center gap-5 text-center sm:items-stretch sm:text-left">
-              <span className="max-lg:hidden">
-                <Sparkle className="left-[-3%] top-[8%] size-6" delay={200} />
-                <Sparkle className="bottom-[4%] left-[40%] size-4" delay={1400} />
-              </span>
               <span className="inline-flex items-center gap-2 rounded-full bg-brand-50 px-3.5 py-1.5 text-[15px] font-semibold text-brand-600 sm:self-start">
-                <span aria-hidden className="relative flex size-2">
-                  <span className="absolute inline-flex size-full animate-ping rounded-full bg-brand-600 opacity-60" />
-                  <span className="relative inline-flex size-2 rounded-full bg-brand-600" />
-                </span>
+                <PhoneCall aria-hidden className="size-4 shrink-0" />
                 ผู้ช่วย AI โทรถามไถ่ผู้สูงอายุที่อยู่คนเดียว
               </span>
               <h1
@@ -525,12 +533,9 @@ export default function Home() {
                 <span className="block">มีคนถามไถ่ทุกวัน</span>
                 <span className="block text-brand-600">แม้ลูกหลานจะอยู่ไกล</span>
               </h1>
-              <p className="m-0 max-w-[540px] text-[17px] leading-[1.7] text-ink-muted sm:text-lg">
-                โทรคุยกับผู้สูงอายุวันละครั้งด้วยเสียงภาษาไทย เตือนกินยา แล้วส่งสรุปเข้า LINE ลูกหลาน พร้อมช่วยให้ อสม.
-                ในพื้นที่รู้ว่าควรเยี่ยมใครก่อน
-              </p>
-              <p className="m-0 w-full max-w-[540px] rounded-2xl bg-brand-50 px-4 py-3 font-bold text-ink sm:bg-transparent sm:p-0 sm:text-lg">
-                ผู้สูงอายุแค่แตะรับสายใน LINE ไม่ต้องตั้งค่าอะไรเอง
+              <p className="m-0 max-w-[500px] text-[17px] leading-[1.8] text-ink-muted sm:text-lg">
+                น้องหลาน ผู้ช่วย AI โทรไปเป็นเพื่อนคุยทุกวัน ระหว่างคุยก็คอยถามไถ่เรื่องกิน การนอน และยา
+                แล้วสรุปส่งให้ลูกหลานทาง LINE ถ้าพบสัญญาณผิดปกติ อสม. ในพื้นที่จะรู้ทันที
               </p>
               <div className="mt-1 flex w-full flex-wrap items-center gap-3 max-sm:flex-col">
                 <Link href="/register" className={`${btnRed} max-sm:w-full`}>
@@ -543,6 +548,7 @@ export default function Home() {
                     rel="noopener noreferrer"
                     className={`${btnLine} max-sm:w-full`}
                   >
+                    <ChatBubble />
                     เพิ่มเพื่อน LINE
                   </a>
                 )}
@@ -574,6 +580,7 @@ export default function Home() {
           reply="ผมแนะนำให้โทร 1669 ทันที แล้วแจ้งคุณกับ อสม. ในพื้นที่ครับ"
           chip="แจ้งลูกหลานและ อสม. ทาง LINE"
           chipIcon="bell"
+          face="shock"
         />
         <How />
         <Pricing />
@@ -590,8 +597,8 @@ export default function Home() {
               aria-hidden
               className="absolute -bottom-24 -left-10 size-60 rounded-full bg-white/5"
             />
-            <span className="relative flex size-28 animate-bob items-center justify-center rounded-full bg-white shadow-lg">
-              <Mascot pose="wink" className="h-24 w-auto" />
+            <span className="relative flex size-28 animate-bob items-center justify-center overflow-hidden rounded-full bg-white shadow-lg">
+              <Mascot pose="phone" className="h-24 w-auto" />
             </span>
             <h2 className="relative m-0 font-display text-[30px] font-bold leading-snug md:text-[38px]">
               ให้ทุกวันมีคนถามไถ่

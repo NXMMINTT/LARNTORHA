@@ -75,6 +75,10 @@ function boxStyle(n: Node, defaultPad?: number): CSSProperties {
   });
 }
 
+/** Card images: https (CARD_IMAGE_BASE_URL) or a same-site path such as /static/cards/... (home page). */
+const imageUrlOk = (url: string) =>
+  url.startsWith("https://") || (url.startsWith("/") && !url.startsWith("//"));
+
 // LINE image sizes (keyword → px width); "full" = whole width.
 const IMAGE_SIZE: Record<string, number> = {
   xxs: 40,
@@ -166,7 +170,7 @@ function render(n: Node, key: number, parentRow: boolean): ReactNode {
     case "image": {
       const url = str(n.url);
       const ratio = (str(n.aspectRatio) ?? "1:1").split(":").map(Number);
-      if (!url?.startsWith("https://")) return null;
+      if (!url || !imageUrlOk(url)) return null;
       const size = str(n.size) ?? "md";
       const w = size === "full" ? undefined : (px(size, IMAGE_SIZE) ?? 100);
       return (
@@ -193,7 +197,7 @@ function render(n: Node, key: number, parentRow: boolean): ReactNode {
     }
     case "icon": {
       const url = str(n.url);
-      if (!url?.startsWith("https://")) return null;
+      if (!url || !imageUrlOk(url)) return null;
       const size = TEXT_SIZE[str(n.size) ?? "md"] ?? 14;
       return (
         // eslint-disable-next-line @next/next/no-img-element -- remote card icon, preview only

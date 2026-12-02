@@ -1,16 +1,27 @@
 import { expect, test, type Page } from "@playwright/test";
 
+// /register is step by step (2 Dec): fill a step, press "ถัดไป", and so on to the consents.
 async function fillRegister(page: Page, age: string) {
+  const next = () => page.getByRole("button", { name: "ถัดไป" }).click();
   await page.goto("/register");
-  await page.fill('[name="guardian_name"]', "สุดา ทดสอบ");
-  await page.fill('[name="guardian_phone"]', "081-234-5678");
-  await page.selectOption('[name="relation"]', "ลูกสาว");
+  // 1. elder
   await page.fill('[name="elder_name"]', "ยายทดสอบ");
   await page.fill('[name="elder_age"]', age);
   await page.fill('[name="elder_phone"]', "0891234567");
   await page.fill('[name="referral_code"]', "osm-demo");
+  await next();
+  // 2. medicines
   await page.fill('[name="med_name"]', "ยาความดัน");
   await page.fill('[name="med_times"]', "8.00");
+  await next();
+  // 3. call time and plan: defaults
+  await next();
+  // 4. guardian
+  await page.fill('[name="guardian_name"]', "สุดา ทดสอบ");
+  await page.fill('[name="guardian_phone"]', "081-234-5678");
+  await page.selectOption('[name="relation"]', "ลูกสาว");
+  await next();
+  // 5. consents
   for (const n of ["consent_record", "consent_family", "osm_explained"]) {
     await page.check(`[name="${n}"]`);
   }
@@ -34,7 +45,9 @@ test.beforeEach(async ({ request }) => {
 test("register: invalid input keeps values", async ({ page }) => {
   await fillRegister(page, "59");
   await page.getByRole("button", { name: "สมัครบริการ" }).click();
+  // the step with the error opens again, and every value is still there
   await expect(page.locator('[name="elder_age"]')).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator('[name="elder_age"]')).toBeVisible();
   await expect(page.locator('[name="guardian_name"]')).toHaveValue("สุดา ทดสอบ");
   await expect(page.locator('[name="med_name"]')).toHaveValue("ยาความดัน");
   await expect(page.locator('[name="consent_record"]')).toBeChecked();
