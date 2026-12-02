@@ -24,10 +24,10 @@ import lineCards from "@/components/home/line-cards.json";
 const LINE_OA_URL = process.env.NEXT_PUBLIC_LINE_OA_URL ?? null;
 
 const NAV = [
-  ["#features", "ประโยชน์ของบริการ"],
-  ["#line", "ตัวอย่างการแจ้งเตือน"],
-  ["#how", "หลักการทำงาน"],
-  ["#pricing", "อัตราค่าบริการ"],
+  ["#features", "บริการของเรา"],
+  ["#line", "ตัวอย่างการ์ด LINE"],
+  ["#how", "วิธีการทำงาน"],
+  ["#pricing", "ค่าบริการ"],
   ["#faq", "คำถามที่พบบ่อย"],
 ] as const;
 
