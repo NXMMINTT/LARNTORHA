@@ -314,7 +314,41 @@ def elder_daily(repo: Repo, elder: Elder, days: int) -> dict[str, Any]:
     }
 
 
+_DAY_ORDER = {"red": 0, "yellow": 1, "unreachable": 2}
+
+
+def _past_digest(repo: Repo, osm_id: str, date: str) -> dict[str, Any]:
+    """A past day from that day's own calls (one status per elder: the most serious call of the
+    day, the same rule as the 14-day trend). Today's digest keeps the live status instead."""
+    counts = {"red": 0, "yellow": 0, "unreachable": 0, "green": 0}
+    visit: list[dict[str, Any]] = []
+    total = 0
+    for e in visible_elders(repo, osm_id):
+        day = [c for c in repo.list_calls(e.id, 200) if bangkok_date(c.started_at) == date]
+        if not day:
+            continue
+        total += 1
+        c = max(day, key=_rank)
+        a = c.analysis
+        if c.outcome == "no_answer" or a is None:
+            status, reason = "unreachable", "ไม่รับสาย 2 ครั้ง"
+        else:
+            status = a.risk_level
+            reason = (a.urgent_reason if status == "red" else None) or (
+                a.risk_reasons[0] if a.risk_reasons else ""
+            )
+            if status == "yellow" and not reason and a.transcript_quality == "poor":
+                reason = "ฟังไม่ชัดจนสรุปไม่ได้"
+        counts[status] += 1
+        if status != "green":
+            visit.append({"elder_id": e.id, "name": e.name, "status": status, "reason": reason})
+    visit.sort(key=lambda v: (_DAY_ORDER[v["status"]], v["name"]))
+    return {"date": date, "total_calls": total, "counts": counts, "visit_first": visit}
+
+
 def daily_digest(repo: Repo, osm_id: str, date: str | None) -> dict[str, Any]:
+    if date is not None and date < bangkok_date(datetime.now(UTC)):
+        return _past_digest(repo, osm_id, date)
     data = dashboard(repo, osm_id)
     rows = data["rows"]
     if date is None:

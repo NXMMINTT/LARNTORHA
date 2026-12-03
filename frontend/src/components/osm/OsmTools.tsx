@@ -6,7 +6,13 @@ import Link from "next/link";
 
 import { aiFeedbackAction, followUpAction, followUpReviewAction } from "@/app/dashboard/actions";
 import { formatThaiDateTime } from "@/lib/format";
-import type { DailyEntry, FeedbackReason, FollowUp, FollowUpKind, PendingFollowUp } from "@/lib/types";
+import type {
+  DailyEntry,
+  FeedbackReason,
+  FollowUp,
+  FollowUpKind,
+  PendingFollowUp,
+} from "@/lib/types";
 
 export const FEEDBACK_LABEL: Record<FeedbackReason, string> = {
   wrong_status: "ระดับความเสี่ยงผิด",
@@ -100,27 +106,40 @@ export function DayTools({ elderId, d }: { elderId: string; d: DailyEntry }) {
 }
 
 /** Follow-ups by type for this elder: a form and the last 30 days. */
-export function FollowUpPanel({ elderId, items, pending }: {
-  elderId: string; items: FollowUp[]; pending: PendingFollowUp[];
+export function FollowUpPanel({
+  elderId,
+  items,
+  pending,
+}: {
+  elderId: string;
+  items: FollowUp[];
+  pending: PendingFollowUp[];
 }) {
   return (
-    <section
-      className="rounded-3xl border border-line bg-white p-5 shadow-sm"
-      aria-label="บันทึกการติดตาม"
-    >
+    <section className="border-t border-slate-200 pt-5" aria-label="บันทึกการติดตาม">
       <h2 className="m-0 mb-3 flex items-center gap-2 text-lg font-bold text-ink">
         <ClipboardCheck aria-hidden className="size-5 text-brand-600" /> บันทึกการติดตาม
       </h2>
       {pending.length > 0 && (
-        <section aria-label="คิวติดตาม" className="mb-4 rounded-2xl bg-slate-50 p-3">
+        <section aria-label="คิวติดตาม" className="mb-4">
           <h3 className="m-0 text-base font-bold">คิวติดตาม</h3>
-          <p className="mt-1 text-sm text-ink-muted">AI เสนอจากการเปลี่ยนแปลงที่สังเกตได้ อสม. เป็นผู้ตรวจและยืนยัน</p>
+          <p className="mt-1 text-sm text-ink-muted">
+            AI เสนอจากการเปลี่ยนแปลงที่สังเกตได้ อสม. เป็นผู้ตรวจและยืนยัน
+          </p>
           <ul className="m-0 flex list-none flex-col gap-3 p-0">
             {pending.map((f) => (
-              <li key={f.call_id} className="rounded-xl border border-line bg-white p-3">
-                <p className="m-0"><strong>{f.status === "needs_review" ? "รอตรวจสอบ" : "รอติดตาม"}</strong> · {formatThaiDateTime(f.observed_at)}</p>
+              <li key={f.call_id} className="border-b border-slate-100 py-3">
+                <p className="m-0">
+                  <strong>{f.status === "needs_review" ? "รอตรวจสอบ" : "รอติดตาม"}</strong> ·{" "}
+                  {formatThaiDateTime(f.observed_at)}
+                </p>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <Link className={btn} href={`/dashboard/elders/${encodeURIComponent(elderId)}/calls/${encodeURIComponent(f.call_id)}`}>ดูข้อมูลสาย</Link>
+                  <Link
+                    className={btn}
+                    href={`/dashboard/elders/${encodeURIComponent(elderId)}/calls/${encodeURIComponent(f.call_id)}`}
+                  >
+                    ดูข้อมูลสาย
+                  </Link>
                   {f.status === "needs_review" ? (
                     <form action={followUpReviewAction.bind(null, elderId, f.call_id, "confirm")}>
                       <button className={btn}>ยืนยันติดตาม</button>
@@ -156,15 +175,15 @@ export function FollowUpPanel({ elderId, items, pending }: {
         />
         <button
           type="submit"
-          className={`${btn} mt-1 min-w-24 justify-center self-start bg-brand-600 text-white`}
+          className="mt-1 inline-flex min-h-11 min-w-24 items-center justify-center self-start rounded-full bg-brand-600 px-5 text-[15px] font-semibold text-white hover:bg-brand-900"
         >
           บันทึก
         </button>
       </form>
       {items.length > 0 && (
-        <ul className="m-0 mt-4 flex list-none flex-col gap-2 p-0 text-[15px]">
+        <ul className="m-0 mt-4 list-none p-0 text-[15px]">
           {items.map((f) => (
-            <li key={f.id} className="rounded-xl bg-slate-50 px-3 py-2">
+            <li key={f.id} className="border-b border-slate-100 py-2">
               <strong>{FOLLOWUP_LABEL[f.kind]}</strong> · {formatThaiDateTime(f.at)}
               {f.note && <span className="text-ink-muted"> · {f.note}</span>}
             </li>

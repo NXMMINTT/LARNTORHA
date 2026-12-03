@@ -10,7 +10,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { softCard } from "@/components/console/OverviewPanels";
+import { overviewCard } from "@/components/console/OverviewPanels";
 import type { FollowUpKind, WeeklyFollowUps } from "@/lib/types";
 
 import { FOLLOWUP_LABEL } from "./OsmTools";
@@ -36,7 +36,7 @@ export function WeeklyFollowUpsPanel({ data }: { data: WeeklyFollowUps }) {
   const kinds = Object.keys(FOLLOWUP_LABEL) as FollowUpKind[];
   const total = kinds.reduce((n, k) => n + data.this_week[k], 0);
   return (
-    <section aria-label="การติดตามสัปดาห์นี้" className={`${softCard} p-5`}>
+    <section aria-label="การติดตามสัปดาห์นี้" className={`${overviewCard} p-5`}>
       <h2 className="m-0 mb-4 flex items-center gap-2.5 text-[17px] font-bold text-ink">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
           <ClipboardCheck aria-hidden className="size-5" />

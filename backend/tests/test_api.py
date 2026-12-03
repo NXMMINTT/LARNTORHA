@@ -571,6 +571,22 @@ def test_resolve_and_daily(env: dict[str, Any]) -> None:
     )
 
 
+def test_daily_digest_past_day_uses_that_days_calls(env: dict[str, Any]) -> None:
+    """A past day is built from that day's calls, so it matches the 14-day trend (it used to
+    repeat today's live status for every date)."""
+    c = env["client"]
+    h = login(c)
+    trend = c.get("/v1/osm/dashboard", headers=h).json()["trend"]["days"]
+    for day in trend[:-1]:  # every past day; today keeps the live status
+        d = c.get(f"/v1/osm/daily-digest?date={day['date']}", headers=h).json()
+        assert d["date"] == day["date"]
+        assert d["counts"] == {k: day[k] for k in ("red", "yellow", "unreachable", "green")}
+        assert d["total_calls"] == sum(d["counts"].values())
+        assert len(d["visit_first"]) == d["total_calls"] - d["counts"]["green"]
+        ranks = [{"red": 0, "yellow": 1, "unreachable": 2}[v["status"]] for v in d["visit_first"]]
+        assert ranks == sorted(ranks)
+
+
 def test_session_tokens() -> None:
     tok, _ = issue_session("osm_1", SECRET)
     assert verify_session(tok, SECRET) == "osm_1"

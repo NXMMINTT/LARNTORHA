@@ -29,6 +29,7 @@ import { startTransition, useActionState, useEffect, useRef, useState } from "re
 import { liveTurnAction, runDemoAction, type DemoState } from "@/app/demo/actions";
 import { RiskBadge, STATUS_META } from "@/components/Badge";
 import { Face, Mascot, type Pose } from "@/components/Brand";
+import { ElderAvatar } from "@/components/console/ElderAvatar";
 import { waitForOpening } from "@/components/call/openingWait";
 import {
   ackFor,
@@ -42,7 +43,7 @@ import {
   useVoiceOut,
   type DemoVoice,
 } from "@/components/call/voice";
-import type { CallAnalysis, DemoScenario, TranscriptTurn } from "@/lib/types";
+import type { CallAnalysis, DemoScenario, ElderStatus, TranscriptTurn } from "@/lib/types";
 
 import { FlexPreview } from "./FlexPreview";
 import { useSpeech } from "./useSpeech";
@@ -192,6 +193,184 @@ function Steps({ step }: { step: 1 | 2 | 3 }) {
   );
 }
 
+function SetupNo({ n }: { n: number }) {
+  return (
+    <span className="flex size-6 items-center justify-center rounded-full bg-brand-900 text-[12px] font-bold text-white">
+      {n}
+    </span>
+  );
+}
+
+// ------------------------------------------------------------------ setup (who / how / what)
+
+type Mode = "voice" | "auto" | "manual";
+
+function SetupPanel({
+  elders,
+  elderId,
+  mode,
+  scenarios,
+  scenarioId,
+  live,
+  pending,
+  onElder,
+  onMode,
+  onScenario,
+  onRestart,
+}: {
+  elders: { id: string; name: string; status: ElderStatus }[];
+  elderId: string;
+  mode: Mode;
+  scenarios: DemoScenario[];
+  scenarioId: string | null;
+  live: boolean;
+  pending: boolean;
+  onElder: (id: string) => void;
+  onMode: (m: Mode) => void;
+  onScenario: (id: string | null) => void;
+  onRestart: () => void;
+}) {
+  const voice = mode === "voice";
+  const auto = mode === "auto";
+  return (
+    <aside
+      aria-label="ตั้งค่าสาย"
+      className={`${panel} flex flex-col gap-5 lg:col-span-2 xl:col-span-1`}
+    >
+      <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+        <legend className="mb-2 flex items-center gap-2 p-0 text-[15px] font-bold text-ink">
+          <SetupNo n={1} /> โทรหาใคร
+        </legend>
+        <div
+          role="radiogroup"
+          aria-label="โทรหา"
+          className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-2"
+        >
+          {elders.map((e) => {
+            const on = e.id === elderId;
+            return (
+              <button
+                key={e.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => onElder(e.id)}
+                disabled={live || pending}
+                className={`flex min-h-12 items-center gap-2 rounded-xl border px-2 py-1.5 text-left text-[14px] transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${on ? "border-brand-900 bg-brand-50 font-bold text-brand-900" : "border-console-line bg-white text-ink hover:bg-console-low"}`}
+              >
+                <ElderAvatar name={e.name} status={e.status} className="size-8" />
+                <span className="min-w-0 truncate">{e.name}</span>
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
+
+      <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+        <legend className="mb-2 flex items-center gap-2 p-0 text-[15px] font-bold text-ink">
+          <SetupNo n={2} /> คุยแบบไหน
+        </legend>
+        <div
+          role="radiogroup"
+          aria-label="วิธีคุย"
+          className="grid grid-cols-1 gap-2 sm:grid-cols-3 xl:grid-cols-1"
+        >
+          {(
+            [
+              ["voice", "พูดเองด้วยเสียง", "คุณเป็นผู้สูงอายุ คุยกับน้องหลานผ่านไมค์", Mic],
+              ["auto", "AI คุยเองทั้งสาย", "ดูน้องหลานคุยกับผู้สูงอายุจำลอง", Sparkles],
+              ["manual", "เล่นบท / พิมพ์เอง", "เล่นทีละประโยค หรือพิมพ์แทนเสียง", Keyboard],
+            ] as const
+          ).map(([value, label, hint, I]) => {
+            const on = mode === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => onMode(value)}
+                disabled={pending}
+                className={`flex min-h-12 items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors ${on ? "border-brand-900 bg-brand-50" : "border-console-line bg-white hover:bg-console-low"}`}
+              >
+                <I
+                  aria-hidden
+                  className={`mt-0.5 size-5 shrink-0 ${on ? "text-brand-900" : "text-ink-muted"}`}
+                />
+                <span>
+                  <span
+                    className={`block text-[14px] ${on ? "font-bold text-brand-900" : "font-semibold text-ink"}`}
+                  >
+                    {label}
+                  </span>
+                  <span className="block text-[12px] text-ink-muted">{hint}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
+
+      {!voice && (
+        <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+          <legend className="mb-2 flex items-center gap-2 p-0 text-[15px] font-bold text-ink">
+            <SetupNo n={3} /> {auto ? "ผู้สูงอายุจำลองจะเล่าเรื่อง" : "เลือกสถานการณ์"}
+          </legend>
+          <div role="radiogroup" aria-label="บทสนทนา" className="flex flex-wrap gap-2">
+            {scenarios.map((s) => {
+              const on = s.id === scenarioId;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => onScenario(s.id)}
+                  disabled={pending}
+                  className={`inline-flex min-h-10 items-center gap-2 rounded-full px-3.5 text-[13px] transition-colors ${on ? "bg-brand-900 font-bold text-white" : "bg-console-low text-ink hover:bg-console"}`}
+                >
+                  <span
+                    aria-hidden
+                    className={`size-2 rounded-full ${RISK_DOT[s.expected_risk]}`}
+                  />
+                  {s.title}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={scenarioId === null}
+              onClick={() => onScenario(null)}
+              disabled={pending}
+              className={`inline-flex min-h-10 items-center gap-2 rounded-full px-3.5 text-[13px] ${scenarioId === null ? "bg-brand-900 font-bold text-white" : "bg-console-low text-ink hover:bg-console"}`}
+            >
+              {auto ? (
+                <>
+                  <span aria-hidden className="size-2 rounded-full bg-ok" /> สบายดี (ไม่มีบท)
+                </>
+              ) : (
+                <>
+                  <Keyboard aria-hidden className="size-4" /> พิมพ์เองทั้งสาย
+                </>
+              )}
+            </button>
+          </div>
+        </fieldset>
+      )}
+
+      <button
+        type="button"
+        onClick={onRestart}
+        disabled={pending}
+        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-console-low px-4 text-[14px] font-semibold text-ink hover:bg-console disabled:opacity-50"
+      >
+        <RotateCcw aria-hidden className="size-4" /> เริ่มสายใหม่
+      </button>
+    </aside>
+  );
+}
+
 // ------------------------------------------------------------------ phone mockup
 
 function PhoneMock({
@@ -224,7 +403,7 @@ function PhoneMock({
   return (
     <div className="flex w-full flex-col items-center gap-3">
       <div className="w-full max-w-[340px] rounded-[44px] bg-[#293040] p-3 shadow-2xl">
-        <div className="relative flex h-[600px] flex-col items-center justify-between overflow-hidden rounded-[34px] bg-slate-950 px-6 py-5 text-white">
+        <div className="relative flex h-[560px] flex-col items-center justify-between overflow-hidden rounded-[34px] bg-slate-950 px-6 py-5 text-white">
           <span
             aria-hidden
             className="pointer-events-none absolute -left-16 -top-16 size-56 rounded-full bg-brand-900/25 blur-3xl"
@@ -390,7 +569,7 @@ export function DemoRunner({
   elders,
   scenarios,
 }: {
-  elders: { id: string; name: string }[];
+  elders: { id: string; name: string; status: ElderStatus }[];
   scenarios: DemoScenario[];
 }) {
   const [state, action, pending] = useActionState<DemoState, FormData>(runDemoAction, {
@@ -640,12 +819,14 @@ export function DemoRunner({
       // The intro first (it plays at the tap), then this voice's fillers.
       void voiceOut.prefetch(text, isFixedIntro(text) ? { opening: true } : undefined);
       for (const f of FILLER_MOODS_BY[genderRef.current].general) void voiceOut.prefetch(f);
-      return liveTurnAction(elderId, "ai", null, [{ speaker: "ai", text }], callId, callId).then((r) => {
-        if (r.ok && gen === callGen.current && voiceCallId.current === callId) {
-          void voiceOut.prefetch(r.turn.text);
-        }
-        return r;
-      });
+      return liveTurnAction(elderId, "ai", null, [{ speaker: "ai", text }], callId, callId).then(
+        (r) => {
+          if (r.ok && gen === callGen.current && voiceCallId.current === callId) {
+            void voiceOut.prefetch(r.turn.text);
+          }
+          return r;
+        },
+      );
     });
   }
 
@@ -765,9 +946,12 @@ export function DemoRunner({
     fd.set("elder_id", elderId);
     fd.set("mode", "turns");
     if (voice && liveCallId.current && answeredAt.current !== null) {
-      fd.set("client", JSON.stringify({
-        duration_sec: Math.max(1, Math.round((performance.now() - answeredAt.current) / 1000)),
-      }));
+      fd.set(
+        "client",
+        JSON.stringify({
+          duration_sec: Math.max(1, Math.round((performance.now() - answeredAt.current) / 1000)),
+        }),
+      );
     }
     fd.set("turns", JSON.stringify(history.map(({ speaker, text }) => ({ speaker, text }))));
     if (liveCallId.current) fd.set("call_id", liveCallId.current);
@@ -811,120 +995,33 @@ export function DemoRunner({
                   : "รอผู้สูงอายุพูด…";
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       <Steps step={step} />
 
-      {/* ---------------------------------------------------------------- setup bar */}
-      <div className={`${panel} flex flex-col gap-3`}>
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="flex min-w-56 flex-col gap-1 text-[13px] font-semibold text-ink">
-            โทรหา
-            <select
-              value={elderId}
-              onChange={(e) => {
-                setElderId(e.target.value);
-                reset();
-              }}
-              disabled={phase === "live" || pending}
-              className="min-h-11 rounded-xl border border-console-line bg-white px-3 text-[14px] font-normal"
-            >
-              {elders.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            onClick={() => reset()}
-            disabled={pending}
-            className="ml-auto inline-flex min-h-11 items-center gap-2 rounded-full bg-console-low px-4 text-[13px] font-semibold text-ink hover:bg-console disabled:opacity-50"
-          >
-            <RotateCcw aria-hidden className="size-4" /> เริ่มสายใหม่
-          </button>
-        </div>
-        <div
-          role="radiogroup"
-          aria-label="วิธีคุย"
-          className="grid w-full grid-cols-1 gap-1 rounded-2xl bg-console-low p-1 text-[14px] sm:inline-flex sm:w-auto sm:self-start sm:rounded-full"
-        >
-          {(
-            [
-              ["voice", "พูดเองด้วยเสียง", Mic],
-              ["auto", "AI คุยเองทั้งสาย", Sparkles],
-              ["manual", "เล่นบท / พิมพ์เอง", Keyboard],
-            ] as const
-          ).map(([value, label, I]) => (
-            <button
-              key={value}
-              type="button"
-              role="radio"
-              aria-checked={mode === value}
-              onClick={() => {
-                setMode(value);
-                reset();
-              }}
-              disabled={pending}
-              className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-left ${mode === value ? "bg-white font-bold text-brand-900 shadow-sm" : "text-ink-muted"}`}
-            >
-              <I aria-hidden className="size-4" /> {label}
-            </button>
-          ))}
-        </div>
-        <p className="m-0 text-[13px] text-ink-muted">
-          {voice
-            ? "คุณเป็นผู้สูงอายุ: กดปุ่มเขียวให้น้องหลานโทรมา แล้วกดรับสาย น้องหลานพูดเป็นเสียงจริง พูดจบแล้วไมค์จะเปิดฟังเอง กดไมค์เพื่อพูดแทรกได้"
-            : auto
-              ? "เลือกเรื่องที่ผู้สูงอายุจำลองจะเล่า แล้วกดปุ่มเขียว น้องหลานกับผู้สูงอายุจำลองจะคุยกันเองจนวางสาย"
-              : "เลือกสถานการณ์เพื่อเล่นทีละประโยค หรือพิมพ์เองทั้งสาย"}
-        </p>
-        <div
-          role="radiogroup"
-          aria-label="บทสนทนา"
-          className={`flex flex-wrap gap-2 ${voice ? "hidden" : ""}`}
-        >
-          {scenarios.map((s) => {
-            const on = s.id === scenarioId;
-            return (
-              <button
-                key={s.id}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                onClick={() => reset(s.id)}
-                disabled={pending}
-                className={`inline-flex min-h-10 items-center gap-2 rounded-full px-3.5 text-[13px] transition-colors ${on ? "bg-brand-900 font-bold text-white" : "bg-console-low text-ink hover:bg-console"}`}
-              >
-                <span aria-hidden className={`size-2 rounded-full ${RISK_DOT[s.expected_risk]}`} />
-                {s.title}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            role="radio"
-            aria-checked={scenarioId === null}
-            onClick={() => reset(null)}
-            disabled={pending}
-            className={`inline-flex min-h-10 items-center gap-2 rounded-full px-3.5 text-[13px] ${scenarioId === null ? "bg-brand-900 font-bold text-white" : "bg-console-low text-ink hover:bg-console"}`}
-          >
-            {auto ? (
-              <>
-                <span aria-hidden className="size-2 rounded-full bg-ok" /> สบายดี (ไม่มีบท)
-              </>
-            ) : (
-              <>
-                <Keyboard aria-hidden className="size-4" /> พิมพ์เองทั้งสาย
-              </>
-            )}
-          </button>
-        </div>
-      </div>
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[300px_340px_minmax(0,1fr)]">
+        {/* ---------------------------------------------------------------- setup */}
+        <SetupPanel
+          elders={elders}
+          elderId={elderId}
+          mode={mode}
+          scenarios={scenarios}
+          scenarioId={scenarioId}
+          live={phase === "live"}
+          pending={pending}
+          onElder={(id) => {
+            setElderId(id);
+            reset();
+          }}
+          onMode={(m) => {
+            setMode(m);
+            reset();
+          }}
+          onScenario={(id) => reset(id)}
+          onRestart={() => reset()}
+        />
 
-      {/* ---------------------------------------------------------------- step 1: live call */}
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-        <div className="lg:col-span-5">
+        {/* ---------------------------------------------------------------- step 1: live call */}
+        <div>
           <PhoneMock
             phase={phase}
             elderName={elderName}
@@ -954,10 +1051,7 @@ export function DemoRunner({
           />
         </div>
 
-        <section
-          aria-labelledby="chat-title"
-          className={`${panel} flex flex-col gap-3 lg:col-span-7`}
-        >
+        <section aria-labelledby="chat-title" className={`${panel} flex flex-col gap-3`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="chat-title" className="m-0 flex items-center gap-2 text-lg font-bold text-ink">
               <MessageSquareQuote aria-hidden className="size-5 text-brand-900" /> บทสนทนาในสาย
@@ -970,7 +1064,7 @@ export function DemoRunner({
           <ol
             ref={chatRef}
             aria-live="polite"
-            className="m-0 flex h-[420px] list-none flex-col gap-3 overflow-y-auto rounded-xl bg-console-low/50 p-4"
+            className="m-0 flex h-[380px] list-none flex-col gap-3 overflow-y-auto rounded-xl bg-console-low/50 p-4"
           >
             {turns.length === 0 && (
               <li className="m-auto max-w-sm text-center text-[14px] text-ink-muted">

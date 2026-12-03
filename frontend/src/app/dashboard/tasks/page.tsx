@@ -20,9 +20,9 @@ const WINDOW_DAYS = 7;
 type Urgency = "late" | "soon" | "ok";
 
 const LOOK: Record<Urgency, { chip: string; bar: string; row: string }> = {
-  late: { chip: "bg-danger text-white", bar: "bg-danger", row: "bg-red-50/50" },
-  soon: { chip: "bg-amber-100 text-amber-800", bar: "bg-amber-500", row: "" },
-  ok: { chip: "bg-slate-100 text-ink", bar: "bg-slate-400", row: "" },
+  late: { chip: "text-danger", bar: "bg-danger", row: "" },
+  soon: { chip: "text-amber-700", bar: "bg-amber-500", row: "" },
+  ok: { chip: "text-ink", bar: "bg-slate-400", row: "" },
 };
 
 function urgency(n: number): Urgency {
@@ -35,10 +35,8 @@ function Due({ n }: { n: number }) {
   const [num, unit] =
     n < 0 ? [String(-n), "วันที่เลย"] : n === 0 ? ["วันนี้", "ครบกำหนด"] : [String(n), "วันที่เหลือ"];
   return (
-    <div
-      className={`flex w-[84px] shrink-0 flex-col items-center justify-center rounded-2xl py-2.5 ${LOOK[u].chip}`}
-    >
-      <span className="text-[26px] font-extrabold leading-none tabular-nums">{num}</span>
+    <div className={`flex w-[72px] shrink-0 flex-col items-center justify-center ${LOOK[u].chip}`}>
+      <span className="text-[30px] font-extrabold leading-none tabular-nums">{num}</span>
       <span className="mt-1 text-[12px] font-semibold">{unit}</span>
     </div>
   );
@@ -122,7 +120,7 @@ export default async function TasksPage() {
       </ol>
 
       {tasks.length === 0 ? (
-        <div className={`flex items-center gap-5 p-6 ${softCard}`}>
+        <div className={`flex items-center gap-5 py-6 ${softCard}`}>
           <Mascot pose="happy" className="h-20 w-auto shrink-0" />
           <div>
             <p className="m-0 flex items-center gap-2 text-[18px] font-bold text-ink">
@@ -134,7 +132,7 @@ export default async function TasksPage() {
           </div>
         </div>
       ) : (
-        <ul aria-label="งานประเมิน 9Q" className={`m-0 list-none overflow-hidden p-0 ${softCard}`}>
+        <ul aria-label="งานประเมิน 9Q" className={`m-0 list-none p-0 ${softCard}`}>
           {tasks.map(({ t, n }) => (
             <TaskRow key={t.id} t={t} n={n} age={age.get(t.elder_id)} />
           ))}
@@ -158,7 +156,7 @@ function TaskRow({ t, n, age }: { t: NineQTaskView; n: number; age: number | und
   const href = `/dashboard/elders/${encodeURIComponent(t.elder_id)}`;
   return (
     <li
-      className={`grid items-center gap-4 border-t border-slate-100 px-4 py-4 first:border-t-0 sm:px-5 lg:grid-cols-[auto_minmax(0,1fr)_minmax(340px,440px)] lg:gap-6 ${LOOK[u].row}`}
+      className={`grid items-center gap-4 border-t border-slate-100 px-1 py-4 first:border-t-0 sm:px-3 lg:grid-cols-[auto_minmax(0,1fr)_minmax(340px,440px)] lg:gap-6 ${LOOK[u].row}`}
     >
       <div className="flex items-center gap-4 lg:contents">
         <Due n={n} />

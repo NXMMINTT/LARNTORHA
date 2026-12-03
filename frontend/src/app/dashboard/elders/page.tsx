@@ -1,9 +1,12 @@
-// /dashboard/elders — "ผู้สูงอายุทั้งหมด": risk-ordered table (CLAUDE.md §7.3) with status
-// filters and name search. Each name opens /dashboard/elders/[id].
-import { Search } from "lucide-react";
+// /dashboard/elders — "ผู้สูงอายุทั้งหมด" (CLAUDE.md §7.3). Design B (user picked 2026-12-03):
+// five number cards on top (each one filters the list), then the elders grouped by status in risk
+// order. Name search keeps the filter. Each name opens /dashboard/elders/[id].
+import { Phone, Search, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 
 import { AutoRefresh } from "@/components/AutoRefresh";
+import { STATUS_META } from "@/components/Badge";
+import { STATUS_LOOK } from "@/components/console/elderLook";
 import { PageHeader, pageWrap } from "@/components/console/PageHeader";
 import { ElderTable } from "@/components/ElderTable";
 import { getDashboard } from "@/lib/api";
@@ -12,25 +15,60 @@ import type { DashboardRow, ElderStatus } from "@/lib/types";
 export const metadata = { title: "ผู้สูงอายุทั้งหมด" };
 
 type FilterId = "all" | ElderStatus | "meds";
-const FILTERS: {
-  id: FilterId;
-  label: string;
-  dot?: string;
-  test: (r: DashboardRow) => boolean;
-}[] = [
+const FILTERS: { id: FilterId; label: string; test: (r: DashboardRow) => boolean }[] = [
   { id: "all", label: "ทั้งหมด", test: () => true },
-  { id: "red", label: "เร่งด่วน", dot: "bg-danger", test: (r) => r.status === "red" },
-  { id: "yellow", label: "ต้องติดตาม", dot: "bg-amber-400", test: (r) => r.status === "yellow" },
-  {
-    id: "unreachable",
-    label: "ติดต่อไม่ได้",
-    dot: "bg-orange-400",
-    test: (r) => r.status === "unreachable",
-  },
-  { id: "green", label: "ปกติ", dot: "bg-ok", test: (r) => r.status === "green" },
-  { id: "pending", label: "รอสายแรก", dot: "bg-slate-300", test: (r) => r.status === "pending" },
-  { id: "meds", label: "ยังไม่ทานยา", dot: "bg-brand-600", test: (r) => r.med_taken === false },
+  { id: "red", label: "เร่งด่วน", test: (r) => r.status === "red" },
+  { id: "yellow", label: "ต้องติดตาม", test: (r) => r.status === "yellow" },
+  { id: "unreachable", label: "ติดต่อไม่ได้", test: (r) => r.status === "unreachable" },
+  { id: "green", label: "ปกติ", test: (r) => r.status === "green" },
+  { id: "pending", label: "รอสายแรก", test: (r) => r.status === "pending" },
+  { id: "meds", label: "ยังไม่ทานยา", test: (r) => r.med_taken === false },
 ];
+
+/** Number colour per status cell (the icon circle and the active underline use the dot colour). */
+const NUM: Partial<Record<ElderStatus, string>> = {
+  red: "text-danger",
+  yellow: "text-amber-600",
+  unreachable: "text-orange-600",
+  green: "text-ok",
+};
+
+function StatCard({
+  href,
+  label,
+  value,
+  icon: I,
+  circle,
+  num,
+  on,
+}: {
+  href: string;
+  label: string;
+  value: number;
+  icon: LucideIcon;
+  circle: string;
+  num: string;
+  on: boolean;
+}) {
+  return (
+    <Link
+      href={href}
+      aria-current={on ? "true" : undefined}
+      className={`relative flex flex-col gap-2 bg-white px-4 py-4 transition first:max-sm:col-span-2 hover:bg-slate-50 ${on ? "bg-slate-50" : ""}`}
+    >
+      {on && <span aria-hidden className={`absolute inset-x-0 bottom-0 h-0.5 ${circle}`} />}
+      <span className="flex items-center gap-2 text-[14px] text-ink-muted">
+        <span
+          className={`flex size-6 items-center justify-center rounded-full text-white ${circle}`}
+        >
+          <I aria-hidden className="size-3.5" strokeWidth={2.5} />
+        </span>
+        {label}
+      </span>
+      <span className={`text-[30px] font-extrabold leading-none tabular-nums ${num}`}>{value}</span>
+    </Link>
+  );
+}
 
 export default async function EldersPage({
   searchParams,
@@ -43,6 +81,8 @@ export default async function EldersPage({
   const active = FILTERS.find((f) => f.id === sp.f) ?? FILTERS[0];
   const q = (sp.q ?? "").trim();
   const shown = rows.filter((r) => active.test(r) && r.name.includes(q));
+  const count = (s: ElderStatus) => rows.filter((r) => r.status === s).length;
+  const called = rows.filter((r) => r.latest_outcome).length;
 
   const href = (f: FilterId, query = q) => {
     const p = new URLSearchParams();
@@ -51,13 +91,15 @@ export default async function EldersPage({
     const s = p.toString();
     return `/dashboard/elders${s ? `?${s}` : ""}`;
   };
+  // A card toggles: tapping the active one shows everyone again.
+  const toggle = (f: FilterId) => href(active.id === f ? "all" : f);
 
   return (
     <div className={pageWrap}>
       <AutoRefresh seconds={60} />
       <PageHeader
         title="ผู้สูงอายุทั้งหมด"
-        sub={`เรียงตามความเสี่ยง ที่ยังไม่ได้ติดตามขึ้นก่อน · แสดง ${shown.length} จาก ${rows.length} ราย`}
+        sub={`แบ่งตามสถานะ ส่วนที่ต้องทำอยู่บนสุด · แสดง ${shown.length} จาก ${rows.length} ราย`}
         aside={
           <form action="/dashboard/elders" className="relative w-full sm:w-72">
             {active.id !== "all" && <input type="hidden" name="f" value={active.id} />}
@@ -80,44 +122,58 @@ export default async function EldersPage({
         }
       />
 
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <nav
-            aria-label="กรองตามสถานะ"
-            className="flex max-w-full gap-1 overflow-x-auto rounded-2xl border border-slate-200/80 bg-slate-50 p-1 sm:flex-wrap"
-          >
-            {FILTERS.map((f) => {
-              const on = f.id === active.id;
-              const n = rows.filter(f.test).length;
-              return (
-                <Link
-                  key={f.id}
-                  href={href(f.id)}
-                  aria-current={on ? "true" : undefined}
-                  className={`inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 text-[15px] transition ${on ? "bg-white font-semibold text-ink shadow-[0_1px_3px_rgba(15,23,42,0.12)]" : "text-ink-muted hover:text-ink"} ${n === 0 && !on ? "opacity-50" : ""}`}
-                >
-                  {f.dot && <span aria-hidden className={`size-2 rounded-full ${f.dot}`} />}
-                  {f.label}
-                  <span
-                    className={`min-w-6 rounded-full px-1.5 text-center text-[13px] tabular-nums ${on ? "bg-ink text-white" : "bg-slate-200/70 text-ink-muted"}`}
-                  >
-                    {n}
-                  </span>
-                </Link>
-              );
-            })}
-          </nav>
+      <nav
+        aria-label="กรองตามสถานะ"
+        className="grid grid-cols-2 gap-px border-y border-slate-200 bg-slate-200 sm:grid-cols-5"
+      >
+        <StatCard
+          href={href("all")}
+          label="โทรทั้งหมด"
+          value={called}
+          icon={Phone}
+          circle="bg-ink"
+          num="text-ink"
+          on={active.id === "all"}
+        />
+        {(["red", "yellow", "unreachable", "green"] as const).map((s) => (
+          <StatCard
+            key={s}
+            href={toggle(s)}
+            label={STATUS_META[s].label}
+            value={count(s)}
+            icon={STATUS_META[s].icon}
+            circle={STATUS_LOOK[s].dot}
+            num={NUM[s] ?? "text-ink"}
+            on={active.id === s}
+          />
+        ))}
+      </nav>
+
+      {(active.id !== "all" || q) && (
+        <p className="m-0 flex flex-wrap items-center gap-2 text-[15px] text-ink-muted">
+          แสดงเฉพาะ
+          {active.id !== "all" && (
+            <Link
+              href={href("all")}
+              className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 font-semibold text-ink hover:bg-slate-200"
+            >
+              {active.label} <X aria-hidden className="size-3.5" />
+              <span className="sr-only">ล้างตัวกรอง</span>
+            </Link>
+          )}
           {q && (
             <Link
               href={href(active.id, "")}
-              className="inline-flex min-h-11 items-center rounded-xl px-3 text-[15px] font-semibold text-brand-600 hover:bg-brand-50"
+              className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 font-semibold text-ink hover:bg-slate-200"
             >
-              ล้างคำค้น “{q}”
+              ชื่อ “{q}” <X aria-hidden className="size-3.5" />
+              <span className="sr-only">ล้างคำค้น</span>
             </Link>
           )}
-        </div>
-        <ElderTable rows={shown} />
-      </div>
+        </p>
+      )}
+
+      <ElderTable rows={shown} />
     </div>
   );
 }

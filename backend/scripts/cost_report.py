@@ -47,8 +47,8 @@ def from_dynamo(table: str, region: str) -> list[dict[str, float]]:
     while True:
         page = client.scan(
             TableName=table,
-            FilterExpression="begins_with(SK, :c) AND attribute_exists(#d.metrics)",
-            ExpressionAttributeNames={"#d": "data"},
+            FilterExpression="begins_with(SK, :c) AND attribute_exists(#d.#m)",
+            ExpressionAttributeNames={"#d": "data", "#m": "metrics"},
             ExpressionAttributeValues={":c": {"S": "CALL#"}},
             **kw,
         )

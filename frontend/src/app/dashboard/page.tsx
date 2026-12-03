@@ -27,8 +27,10 @@ import {
   FamilyPanel,
   SchedulePanel,
   StreaksPanel,
-  softCard,
+  overviewCard,
 } from "@/components/console/OverviewPanels";
+import { ElderAvatar } from "@/components/console/ElderAvatar";
+import { STATUS_LOOK, STRIPED } from "@/components/console/elderLook";
 import { LiveAlerts } from "@/components/osm/LiveAlerts";
 import { WeeklyFollowUpsPanel } from "@/components/osm/WeeklyFollowUps";
 import {
@@ -42,32 +44,6 @@ import { formatThaiTime } from "@/lib/format";
 import type { ElderStatus } from "@/lib/types";
 
 const ORDER: ElderStatus[] = ["red", "yellow", "unreachable", "green", "pending"];
-const BAR: Record<ElderStatus, string> = {
-  red: "bg-danger",
-  yellow: "bg-warn",
-  unreachable: "bg-yellow-700",
-  green: "bg-ok",
-  pending: "bg-slate-300",
-};
-
-// "ควรไปเยี่ยมก่อน" grouped by status (2026-12-03): each group a tinted block with a coloured edge.
-const GROUPS: { key: string; label: string; statuses: ElderStatus[]; box: string }[] = [
-  { key: "red", label: "เร่งด่วน", statuses: ["red"], box: "border-l-danger bg-red-50" },
-  { key: "yellow", label: "ต้องติดตาม", statuses: ["yellow"], box: "border-l-warn bg-amber-50/70" },
-  {
-    key: "unreachable",
-    label: "ติดต่อไม่ได้",
-    statuses: ["unreachable"],
-    box: "border-l-yellow-700 bg-orange-50/70",
-  },
-  {
-    key: "other",
-    label: "อื่น ๆ",
-    statuses: ["green", "pending"],
-    box: "border-l-slate-300 bg-slate-50",
-  },
-];
-
 function Kpi({
   href,
   icon: I,
@@ -272,7 +248,7 @@ export default async function DashboardPage() {
       >
         {/* left: what to do */}
         <div className="flex min-w-0 flex-col gap-5">
-          <section aria-label="ควรไปเยี่ยมก่อน" className={`${softCard} p-5`}>
+          <section aria-label="ควรไปเยี่ยมก่อน" className={`${overviewCard} p-5`}>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="m-0 flex items-center gap-2.5 text-[17px] font-bold text-ink">
@@ -308,49 +284,47 @@ export default async function DashboardPage() {
                 </p>
               </div>
             ) : (
-              <div className="mt-5 flex flex-col gap-4">
-                {GROUPS.map((g) => {
-                  const list = visitFirst.slice(0, 6).filter((v) => g.statuses.includes(v.status));
-                  if (!list.length) return null;
-                  const m = STATUS_META[g.statuses[0]];
-                  const I = m.icon;
+              <ul className="m-0 mt-4 list-none overflow-hidden rounded-xl border border-slate-100 p-0">
+                {visitFirst.slice(0, 6).map((v) => {
+                  const m = STATUS_META[v.status];
+                  const look = STATUS_LOOK[v.status];
                   return (
-                    <div key={g.key}>
-                      <p
-                        className={`m-0 mb-2 flex items-center gap-1.5 text-[14px] font-bold ${m.text}`}
+                    <li key={v.elder_id} className="border-t border-slate-100 first:border-t-0">
+                      <Link
+                        href={`/dashboard/elders/${encodeURIComponent(v.elder_id)}`}
+                        className={`group relative flex items-center gap-3 py-3 pr-3 pl-4 transition hover:bg-slate-50 ${v.status === "red" ? "bg-red-50/40" : ""}`}
                       >
-                        <I aria-hidden className="size-4" /> {g.label}
-                        <span className="font-normal text-ink-muted">· {list.length} ราย</span>
-                      </p>
-                      <ul
-                        className={`m-0 list-none divide-y divide-white overflow-hidden rounded-xl border-l-4 p-0 ${g.box}`}
-                      >
-                        {list.map((v) => (
-                          <li key={v.elder_id}>
-                            <Link
-                              href={`/dashboard/elders/${encodeURIComponent(v.elder_id)}`}
-                              className="group flex items-center gap-4 px-4 py-3 transition hover:bg-white/70"
+                        {STRIPED.has(v.status) && (
+                          <span
+                            aria-hidden
+                            className={`absolute inset-y-0 left-0 w-1 ${look.dot}`}
+                          />
+                        )}
+                        <ElderAvatar name={v.name} status={v.status} className="size-10" />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <span className="text-[16px] font-bold text-ink group-hover:underline">
+                              {v.name}
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[12px] font-bold ${look.chip}`}
                             >
-                              <span className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-4">
-                                <span className="block shrink-0 text-[16px] font-bold text-ink group-hover:underline sm:w-28">
-                                  {v.name}
-                                </span>
-                                <span className="line-clamp-2 text-[15px] text-ink/75">
-                                  {v.reason}
-                                </span>
-                              </span>
-                              <ChevronRight
-                                aria-hidden
-                                className="size-4 shrink-0 text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ink/60"
-                              />
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
+                              {m.label}
+                            </span>
+                          </span>
+                          <span className="mt-0.5 line-clamp-2 block text-[14px] text-ink-muted">
+                            {v.reason}
+                          </span>
+                        </span>
+                        <ChevronRight
+                          aria-hidden
+                          className="size-4 shrink-0 text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ink/60"
+                        />
+                      </Link>
+                    </li>
                   );
                 })}
-              </div>
+              </ul>
             )}
           </section>
           <StreaksPanel items={data.streaks} />
@@ -359,7 +333,7 @@ export default async function DashboardPage() {
         {/* right: context */}
         <div className="flex min-w-0 flex-col gap-5">
           {total > 0 && (
-            <section aria-label="สถานะทุกคน" className={`${softCard} p-5`}>
+            <section aria-label="สถานะทุกคน" className={`${overviewCard} p-5`}>
               <div className="flex items-center justify-between gap-3">
                 <h2 className="m-0 flex items-center gap-2.5 text-[17px] font-bold text-ink">
                   <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
@@ -382,30 +356,32 @@ export default async function DashboardPage() {
                 className="mt-4 flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-slate-100"
               >
                 {ORDER.filter((s) => c[s] > 0).map((s) => (
-                  <span key={s} className={BAR[s]} style={{ width: `${(c[s] / total) * 100}%` }} />
+                  <span
+                    key={s}
+                    className={STATUS_LOOK[s].dot}
+                    style={{ width: `${(c[s] / total) * 100}%` }}
+                  />
                 ))}
               </div>
-              <ul className="m-0 mt-4 grid list-none grid-cols-5 gap-2 p-0">
-                {ORDER.map((s) => {
-                  const m = STATUS_META[s];
-                  const I = m.icon;
-                  return (
-                    <li key={s}>
-                      <Link
-                        href={`/dashboard/elders?f=${s}`}
-                        className="flex h-full flex-col items-center gap-1 rounded-xl bg-slate-50 px-1 py-2.5 text-center hover:bg-slate-100"
-                      >
-                        <I aria-hidden className={`size-4 ${c[s] ? m.text : "text-slate-300"}`} />
-                        <span
-                          className={`text-[20px] font-bold leading-none tabular-nums ${c[s] ? "text-ink" : "text-slate-300"}`}
-                        >
-                          {c[s]}
-                        </span>
-                        <span className="text-[12px] leading-tight text-ink-muted">{m.label}</span>
-                      </Link>
-                    </li>
-                  );
-                })}
+              <ul className="m-0 mt-4 list-none overflow-hidden rounded-xl border border-slate-100 p-0">
+                {ORDER.map((s) => (
+                  <li key={s}>
+                    <Link
+                      href={`/dashboard/elders?f=${s}`}
+                      className={`flex min-h-11 items-center gap-3 rounded-lg px-2 text-[15px] hover:bg-slate-50 ${c[s] ? "text-ink" : "text-ink-muted opacity-60"}`}
+                    >
+                      <span
+                        aria-hidden
+                        className={`size-2.5 shrink-0 rounded-full ${STATUS_LOOK[s].dot}`}
+                      />
+                      <span className="flex-1">{STATUS_META[s].label}</span>
+                      <span className="text-[16px] font-bold tabular-nums">{c[s]}</span>
+                      <span className="w-12 text-right text-[13px] tabular-nums text-ink-muted">
+                        {Math.round((c[s] / total) * 100)}%
+                      </span>
+                    </Link>
+                  </li>
+                ))}
               </ul>
             </section>
           )}

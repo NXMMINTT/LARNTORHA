@@ -242,7 +242,70 @@
     "size": "360",
     "lang": "en",
     "kind": "sticks-out",
-    "detail": "span \"\" right=407"
+    "detail": "span \"No abnormal signs were found.\" right=387"
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "en",
+    "kind": "sticks-out",
+    "detail": "span \"No abnormal signs were found.\" right=387"
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "en",
+    "kind": "sticks-out",
+    "detail": "span \"No abnormal signs were found.\" right=387"
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "en",
+    "kind": "sticks-out",
+    "detail": "span \"No abnormal signs were found.\" right=387"
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "en",
+    "kind": "sticks-out",
+    "detail": "span \"No abnormal signs were found.\" right=387"
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "en",
+    "kind": "sticks-out",
+    "detail": "span \"No abnormal signs were found.\" right=387"
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "en",
+    "kind": "sticks-out",
+    "detail": "span \"No abnormal signs were found.\" right=387"
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "en",
+    "kind": "sticks-out",
+    "detail": "span \"No abnormal signs were found.\" right=387"
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "en",
+    "kind": "sticks-out",
+    "detail": "span \"No abnormal signs were found.\" right=387"
+  },
+  {
+    "page": "elder-detail",
+    "size": "360",
+    "lang": "en",
+    "kind": "sticks-out",
+    "detail": "span \"No abnormal signs were found.\" right=387"
   },
   {
     "page": "elder-detail",
@@ -369,6 +432,55 @@
     "lang": "en",
     "kind": "small-tap-target",
     "detail": "a \"Privacy Policy (Draft)\""
+  },
+  {
+    "page": "demo",
+    "size": "360",
+    "lang": "en",
+    "kind": "text-cut",
+    "detail": "span \"Grandpa Somchai\""
+  },
+  {
+    "page": "demo",
+    "size": "360",
+    "lang": "en",
+    "kind": "text-cut",
+    "detail": "span \"Grandpa Thongdee\""
+  },
+  {
+    "page": "demo",
+    "size": "360",
+    "lang": "en",
+    "kind": "text-cut",
+    "detail": "span \"Grandma Bualoy\""
+  },
+  {
+    "page": "demo",
+    "size": "360",
+    "lang": "en",
+    "kind": "text-cut",
+    "detail": "span \"Grandma Samlee\""
+  },
+  {
+    "page": "demo",
+    "size": "360",
+    "lang": "en",
+    "kind": "text-cut",
+    "detail": "span \"Grandma Malee\""
+  },
+  {
+    "page": "demo",
+    "size": "360",
+    "lang": "en",
+    "kind": "text-cut",
+    "detail": "span \"Grandma Somsri\""
+  },
+  {
+    "page": "demo",
+    "size": "360",
+    "lang": "en",
+    "kind": "text-cut",
+    "detail": "span \"Grandma Kham\""
   },
   {
     "page": "demo",

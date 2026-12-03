@@ -10,7 +10,7 @@ import { resetDemoAction } from "./actions";
 export default async function DemoPage() {
   if (!isDemoMode()) notFound();
   const [data, scenarios] = await Promise.all([getDashboard(), getDemoScenarios()]);
-  const elders = data.rows.map((r) => ({ id: r.elder_id, name: r.name }));
+  const elders = data.rows.map((r) => ({ id: r.elder_id, name: r.name, status: r.status }));
 
   return (
     <div className="flex w-full flex-col gap-6 px-4 py-6 sm:px-6 lg:px-10 lg:py-8 2xl:px-14">

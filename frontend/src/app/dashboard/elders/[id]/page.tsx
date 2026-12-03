@@ -3,6 +3,7 @@
 // latest AI summary + 14-day strip + history (left) · schedule, medications, consents (right).
 // Only data the backend really has is shown — no invented scores.
 import {
+  ChevronDown,
   ArrowLeft,
   Bot,
   CalendarClock,
@@ -21,7 +22,6 @@ import {
   ShieldCheck,
   Smile,
   TriangleAlert,
-  UserRound,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -31,6 +31,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { Badge, RiskBadge, STATUS_META, StatusDot, Tag } from "@/components/Badge";
+import { ElderAvatar } from "@/components/console/ElderAvatar";
 import { ElderLinePanel } from "@/components/osm/ElderLinePanel";
 import { WithdrawConsent } from "@/components/WithdrawConsent";
 import { DayExtras, DayTools, FollowUpPanel } from "@/components/osm/OsmTools";
@@ -56,7 +57,8 @@ const CONSENTS = [
   ["screening_2q", "(4) คัดกรอง 2Q"],
 ] as const;
 
-const card = "rounded-3xl border border-line bg-white shadow-sm";
+/** A section: one hairline on top, no card (clean console, 2026-12-03). */
+const card = "border-t border-slate-200";
 
 function dayStatus(e: DailyEntry | undefined): { status: ElderStatus | null; label: string } {
   if (!e) return { status: null, label: "ไม่มีสาย" };
@@ -88,10 +90,7 @@ export default async function ElderDailyPage({ params }: { params: Promise<{ id:
   let line = { linked: false, liff: false };
   try {
     data = await getElderDaily(id, 14);
-    [reviews, line] = await Promise.all([
-      getFollowUps(id),
-      getElderLine(id).catch(() => line),
-    ]);
+    [reviews, line] = await Promise.all([getFollowUps(id), getElderLine(id).catch(() => line)]);
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) notFound();
     throw e;
@@ -118,18 +117,10 @@ export default async function ElderDailyPage({ params }: { params: Promise<{ id:
       </Link>
 
       {/* ---------------------------------------------------------- profile hero */}
-      <header
-        className={`${card} relative flex flex-col justify-between gap-6 overflow-hidden p-6 lg:flex-row lg:items-center`}
-      >
-        <span
-          aria-hidden
-          className="pointer-events-none absolute -right-16 -top-16 size-64 rounded-full bg-brand-50 blur-3xl"
-        />
+      <header className="relative flex flex-col justify-between gap-6 border-b border-slate-200 pb-6 lg:flex-row lg:items-center">
         <div className="relative flex min-w-0 items-start gap-4 sm:items-center">
           <span className="relative shrink-0">
-            <span className="flex size-20 items-center justify-center rounded-full bg-brand-50 text-brand-900 sm:size-24">
-              <UserRound aria-hidden className="size-10 sm:size-12" />
-            </span>
+            <ElderAvatar name={elder.name} status={data.status} className="size-20 sm:size-24" />
             <span className="absolute -bottom-1 -right-1 rounded-full ring-4 ring-white">
               <StatusDot status={data.status} size="size-8" iconSize="size-4" />
             </span>
@@ -183,7 +174,10 @@ export default async function ElderDailyPage({ params }: { params: Promise<{ id:
       </p>
 
       {/* ---------------------------------------------------------- stat tiles */}
-      <section aria-label="ภาพรวม 14 วัน" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section
+        aria-label="ภาพรวม 14 วัน"
+        className="grid gap-px border-y border-slate-200 bg-slate-200 sm:grid-cols-2 lg:grid-cols-4"
+      >
         <StatTile icon={Pill} label="การกินยา (14 วัน)">
           {medKnown.length === 0 ? (
             <Big>—</Big>
@@ -256,10 +250,10 @@ export default async function ElderDailyPage({ params }: { params: Promise<{ id:
       </section>
 
       {/* ---------------------------------------------------------- main grid */}
-      <div className="grid items-start gap-6 lg:grid-cols-12">
-        <div className="flex flex-col gap-6 lg:col-span-8">
+      <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-12">
+        <div className="flex flex-col gap-8 lg:col-span-8">
           {/* latest summary */}
-          <section aria-labelledby="latest-title" className={`${card} flex flex-col gap-4 p-6`}>
+          <section aria-labelledby="latest-title" className={`${card} flex flex-col gap-4 pt-5`}>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
               <h2 id="latest-title" className="m-0 text-lg font-bold text-ink">
                 สรุปสายล่าสุด
@@ -290,10 +284,13 @@ export default async function ElderDailyPage({ params }: { params: Promise<{ id:
           {/* history */}
           {history.length > 0 && (
             <section aria-labelledby="timeline-title" className="flex flex-col gap-3">
-              <h2 id="timeline-title" className="m-0 text-lg font-bold text-ink">
-                สรุปการโทรรายวันย้อนหลัง
-              </h2>
-              <ol className="m-0 flex list-none flex-col gap-3 p-0">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 id="timeline-title" className="m-0 text-lg font-bold text-ink">
+                  สรุปการโทรรายวันย้อนหลัง
+                </h2>
+                <p className="m-0 text-[14px] text-ink-muted">แตะวันเพื่อดูหลักฐานและบทสนทนา</p>
+              </div>
+              <ol className="m-0 list-none divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white p-0">
                 {history.map((d) => (
                   <DayCard key={d.date} d={d} elderId={elder.id} />
                 ))}
@@ -303,8 +300,12 @@ export default async function ElderDailyPage({ params }: { params: Promise<{ id:
         </div>
 
         {/* right column */}
-        <aside className="flex flex-col gap-6 lg:col-span-4">
-          <FollowUpPanel elderId={elder.id} items={reviews.followups} pending={reviews.pending ?? []} />
+        <aside className="flex flex-col gap-8 lg:col-span-4">
+          <FollowUpPanel
+            elderId={elder.id}
+            items={reviews.followups}
+            pending={reviews.pending ?? []}
+          />
           {line.liff && <ElderLinePanel elderId={elder.id} linked={line.linked} />}
           <SideCard icon={Pill} title="ยาตามตาราง">
             {elder.medications.length === 0 ? (
@@ -364,7 +365,8 @@ export default async function ElderDailyPage({ params }: { params: Promise<{ id:
             elderName={elder.name}
             withdrawnAt={elder.consents.record_withdrawn_at}
             withdrawnBy={
-              (elder.consents.record_withdrawn_by?.split(":")[0] as "guardian" | "osm" | undefined) ?? null
+              (elder.consents.record_withdrawn_by?.split(":")[0] as
+                "guardian" | "osm" | undefined) ?? null
             }
             action={withdrawConsentOsmAction.bind(null, elder.id)}
           />
@@ -411,7 +413,7 @@ function StatTile({
   children: ReactNode;
 }) {
   return (
-    <div className={`${card} flex flex-col gap-3 p-5`}>
+    <div className="flex flex-col gap-3 bg-white p-5">
       <span className="flex items-center justify-between gap-2">
         <span className="text-sm font-semibold text-ink-muted">{label}</span>
         <span className="flex size-9 items-center justify-center rounded-full bg-brand-50 text-brand-600">
@@ -433,8 +435,8 @@ function SideCard({
   children: ReactNode;
 }) {
   return (
-    <section className={`${card} flex flex-col gap-3 p-5`}>
-      <h2 className="m-0 flex items-center gap-2 border-b border-line pb-3 text-lg font-bold text-ink">
+    <section className={`${card} flex flex-col gap-3 pt-5`}>
+      <h2 className="m-0 flex items-center gap-2 text-lg font-bold text-ink">
         <I aria-hidden className="size-5 text-brand-600" /> {title}
       </h2>
       {children}
@@ -447,7 +449,7 @@ function TrendStrip({ days }: { days: DailyEntry[] }) {
   const byDate = new Map(days.map((d) => [d.date, d]));
   const strip = lastNDays(14, days[0]?.date ?? bangkokDateKey(new Date()));
   return (
-    <section aria-labelledby="trend-title" className={`${card} flex flex-col gap-4 p-6`}>
+    <section aria-labelledby="trend-title" className={`${card} flex flex-col gap-4 pt-5`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="trend-title" className="m-0 text-lg font-bold text-ink">
           แนวโน้ม 14 วัน
@@ -495,7 +497,16 @@ function TrendStrip({ days }: { days: DailyEntry[] }) {
   );
 }
 
-function DayBody({ d, large = false }: { d: DailyEntry; large?: boolean }) {
+function DayBody({
+  d,
+  large = false,
+  hideSummary = false,
+}: {
+  d: DailyEntry;
+  large?: boolean;
+  /** The row above already shows the summary (history list). */
+  hideSummary?: boolean;
+}) {
   if (d.outcome === "no_answer") {
     return <p className="m-0 text-ink-muted">ไม่รับสาย 2 ครั้ง (ระบบไม่ได้ตีความว่าเกิดเหตุ)</p>;
   }
@@ -503,7 +514,7 @@ function DayBody({ d, large = false }: { d: DailyEntry; large?: boolean }) {
   const negated = d.rule_flags.filter((f) => f.startsWith("negated:")).map((f) => f.slice(8));
   return (
     <div className="flex flex-col gap-3">
-      {d.summary_osm && (
+      {d.summary_osm && !hideSummary && (
         <p className={`m-0 leading-relaxed ${large ? "text-lg" : ""}`}>{d.summary_osm}</p>
       )}
       {d.risk_reasons.length > 0 && (
@@ -568,25 +579,44 @@ function DayBody({ d, large = false }: { d: DailyEntry; large?: boolean }) {
 }
 
 function DayCard({ d, elderId }: { d: DailyEntry; elderId: string }) {
-  const accent =
+  // One line per day; days that need attention open by default (redesign 2026-12-03).
+  const flagged = d.outcome === "no_answer" || (d.risk_level !== null && d.risk_level !== "green");
+  const bar =
     d.risk_level === "red"
-      ? "border-l-danger"
+      ? "bg-danger"
       : d.risk_level === "yellow" || d.outcome === "no_answer"
-        ? "border-l-warn"
-        : "border-l-ok";
+        ? "bg-warn"
+        : "bg-ok";
+  const line =
+    d.outcome === "no_answer" ? "ไม่รับสาย 2 ครั้ง" : (d.summary_osm ?? d.risk_reasons[0] ?? "");
   return (
-    <li className={`${card} border-l-[6px] p-5 ${accent}`}>
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <p className="m-0 font-semibold">
-          {formatThaiWeekday(d.started_at)} {formatThaiDate(d.started_at)}{" "}
-          <span className="font-normal text-ink-muted">{formatThaiTime(d.started_at)} น.</span>
-        </p>
-        <RiskBadge level={d.risk_level} outcome={d.outcome} />
-      </div>
-      <DayBody d={d} />
-      <div className="mt-3">
-        <DayTools elderId={elderId} d={d} />
-      </div>
+    <li className="relative">
+      <span aria-hidden className={`absolute inset-y-0 left-0 w-1 ${bar}`} />
+      <details open={flagged} className="group">
+        <summary className="grid cursor-pointer list-none grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1 py-3 pl-5 pr-4 hover:bg-console-low/60 sm:grid-cols-[7.5rem_minmax(0,1fr)_auto_auto] [&::-webkit-details-marker]:hidden">
+          <span className="leading-tight">
+            <span className="block text-[15px] font-semibold text-ink">
+              {formatThaiWeekday(d.started_at)}{" "}
+              {formatThaiDate(d.started_at).split(" ").slice(0, 2).join(" ")}
+            </span>
+            <span className="block text-[13px] text-ink-muted">
+              {formatThaiTime(d.started_at)} น.
+            </span>
+          </span>
+          <span className="line-clamp-2 text-[15px] text-ink sm:line-clamp-1">{line}</span>
+          <span className="col-start-2 justify-self-start sm:col-start-auto sm:justify-self-end">
+            <RiskBadge level={d.risk_level} outcome={d.outcome} />
+          </span>
+          <ChevronDown
+            aria-hidden
+            className="hidden size-5 text-ink-muted transition-transform group-open:rotate-180 sm:block"
+          />
+        </summary>
+        <div className="flex flex-col gap-3 border-t border-line/70 bg-slate-50/60 py-4 pl-5 pr-4">
+          <DayBody d={d} hideSummary />
+          <DayTools elderId={elderId} d={d} />
+        </div>
+      </details>
     </li>
   );
 }

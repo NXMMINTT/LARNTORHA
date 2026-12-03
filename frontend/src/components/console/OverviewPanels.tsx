@@ -20,9 +20,14 @@ import type { ReactNode } from "react";
 import { formatThaiDate, formatThaiTime } from "@/lib/format";
 import type { AreaTrend, FamilyUnlinked, ScheduleItem, StreakItem } from "@/lib/types";
 
-export const softCard =
+/** A list frame: hairlines above and below, no box (clean console, 2026-12-03). */
+export const softCard = "border-y border-slate-200";
+/** A page section: one hairline on top, then the heading and the content — no card. */
+export const sectionRule = "border-t border-slate-200 pt-5";
+/** The overview keeps its white cards (user, 2026-12-03: "ภาพรวมวันนี้ เอาแบบเดิม"). */
+export const overviewCard =
   "rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)]";
-const card = softCard;
+const card = overviewCard;
 
 /** Same frame for the three side panels: title + count, a divided list, an optional note. */
 function Panel({
@@ -73,7 +78,7 @@ function Empty({ children }: { children: ReactNode }) {
 const STATE: Record<ScheduleItem["state"], { label: string; cls: string }> = {
   done: { label: "คุยแล้ว", cls: "bg-ok-bg text-green-800" },
   no_answer: { label: "ไม่รับสาย 2 ครั้ง", cls: "bg-danger-bg text-red-800" },
-  unclear: { label: "ฟังไม่ชัด", cls: "bg-warn-bg text-yellow-800" },
+  unclear: { label: "ฟังไม่ชัด", cls: "bg-amber-100 text-amber-800" },
   pending: { label: "รอโทร", cls: "bg-slate-100 text-ink-muted" },
 };
 
@@ -96,7 +101,7 @@ export function SchedulePanel({ items }: { items: ScheduleItem[] }) {
             >
               <span className="bg-ok" style={{ width: `${(n(["done"]) / items.length) * 100}%` }} />
               <span
-                className="bg-warn"
+                className="bg-amber-400"
                 style={{ width: `${(n(["no_answer", "unclear"]) / items.length) * 100}%` }}
               />
             </span>
@@ -173,7 +178,7 @@ export function StreaksPanel({ items }: { items: StreakItem[] }) {
                   href={`/dashboard/elders/${s.elder_id}`}
                   className="group flex items-center gap-3 rounded-xl border border-slate-100 px-3 py-2.5 hover:bg-slate-50"
                 >
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-warn-bg text-yellow-700">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-800">
                     <I aria-hidden className="size-5" />
                   </span>
                   <span className="min-w-0 flex-1">
@@ -184,12 +189,12 @@ export function StreaksPanel({ items }: { items: StreakItem[] }) {
                       {m.label}
                       <span aria-hidden className="flex gap-0.5">
                         {Array.from({ length: Math.min(s.count, 7) }, (_, k) => (
-                          <span key={k} className="size-1.5 rounded-full bg-warn" />
+                          <span key={k} className="size-1.5 rounded-full bg-amber-400" />
                         ))}
                       </span>
                     </span>
                   </span>
-                  <span className="shrink-0 rounded-full bg-warn-bg px-2.5 py-0.5 text-[13px] font-semibold tabular-nums text-yellow-800">
+                  <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-0.5 text-[13px] font-semibold tabular-nums text-amber-800">
                     {s.count} {m.unit}
                   </span>
                 </Link>
@@ -292,8 +297,8 @@ export function AreaTrendPanel({ trend }: { trend: AreaTrend }) {
           {(
             [
               ["bg-danger", "เร่งด่วน"],
-              ["bg-warn", "ต้องติดตาม"],
-              ["bg-yellow-700", "ไม่รับสาย"],
+              ["bg-amber-400", "ต้องติดตาม"],
+              ["bg-orange-400", "ไม่รับสาย"],
             ] as const
           ).map(([c, l]) => (
             <li key={l} className="inline-flex items-center gap-1.5">
@@ -352,10 +357,10 @@ export function AreaTrendPanel({ trend }: { trend: AreaTrend }) {
                       >
                         {d.red > 0 && <span className="bg-danger" style={{ flexGrow: d.red }} />}
                         {d.yellow > 0 && (
-                          <span className="bg-warn" style={{ flexGrow: d.yellow }} />
+                          <span className="bg-amber-400" style={{ flexGrow: d.yellow }} />
                         )}
                         {d.unreachable > 0 && (
-                          <span className="bg-yellow-700" style={{ flexGrow: d.unreachable }} />
+                          <span className="bg-orange-400" style={{ flexGrow: d.unreachable }} />
                         )}
                       </span>
                     )}

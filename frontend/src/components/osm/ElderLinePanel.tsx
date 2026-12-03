@@ -13,7 +13,7 @@ export function ElderLinePanel({ elderId, linked }: { elderId: string; linked: b
   const [code, makeCode, making] = useActionState(elderLineCodeAction, null);
   const [rang, ring, ringing] = useActionState(ringElderAction, null);
   return (
-    <section className="flex flex-col gap-3 rounded-3xl border border-line bg-white p-5 shadow-sm">
+    <section className="flex flex-col gap-3 border-t border-slate-200 pt-5">
       <h2 className="m-0 flex items-center gap-2 text-[17px] font-bold text-ink">
         <PhoneCall aria-hidden className="size-5 text-brand-600" /> สายน้องหลานผ่าน LINE
       </h2>

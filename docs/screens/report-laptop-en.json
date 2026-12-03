@@ -157,13 +157,6 @@
     "page": "elder-detail",
     "size": "laptop",
     "lang": "en",
-    "kind": "sticks-out",
-    "detail": "span \"\" right=1389"
-  },
-  {
-    "page": "elder-detail",
-    "size": "laptop",
-    "lang": "en",
     "kind": "not-translated",
     "detail": "แ"
   },
@@ -299,6 +292,55 @@
     "lang": "en",
     "kind": "text-cut",
     "detail": "span \"VHV Ban Tuayang subdistrict\""
+  },
+  {
+    "page": "demo",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "text-cut",
+    "detail": "span \"Grandpa Somchai\""
+  },
+  {
+    "page": "demo",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "text-cut",
+    "detail": "span \"Grandpa Thongdee\""
+  },
+  {
+    "page": "demo",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "text-cut",
+    "detail": "span \"Grandma Bualoy\""
+  },
+  {
+    "page": "demo",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "text-cut",
+    "detail": "span \"Grandma Samlee\""
+  },
+  {
+    "page": "demo",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "text-cut",
+    "detail": "span \"Grandma Malee\""
+  },
+  {
+    "page": "demo",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "text-cut",
+    "detail": "span \"Grandma Somsri\""
+  },
+  {
+    "page": "demo",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "text-cut",
+    "detail": "span \"Grandma Kham\""
   },
   {
     "page": "demo",

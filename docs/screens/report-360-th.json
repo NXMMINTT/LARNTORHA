@@ -80,13 +80,6 @@
     "page": "elder-detail",
     "size": "360",
     "lang": "th",
-    "kind": "sticks-out",
-    "detail": "span \"\" right=407"
-  },
-  {
-    "page": "elder-detail",
-    "size": "360",
-    "lang": "th",
     "kind": "small-tap-target",
     "detail": "a \"นโยบายความเป็นส่วนตัว (ร่าง)\""
   },
