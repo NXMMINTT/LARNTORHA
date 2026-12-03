@@ -1,8 +1,8 @@
 # LarnTorHa — Scenario Contract v1
 
-สถานะ: scenario contract และ regression สำหรับ backend; ยังไม่ deploy และไม่ใช่ผลรับรองความแม่น AI/การคัดกรองทางคลินิก
+สถานะ: ต่อ 32 scenario เข้าสู่ runtime prompt แล้ว; ผ่านการทดสอบด้านล่างและผู้ใช้อนุมัติ merge main/deploy เว็บหลังตรวจครบ (3 ธ.ค. 2026); ไม่ใช่ผลรับรองทางคลินิก
 ข้อมูลทุกสายเป็นข้อมูลสมมติ ตั้งต้นจาก source ของ b26-e9b0c58 แล้วรวมบน CodeCommit main 8931e478d9c3c6457329242532ca86acad201fa5 โดยเก็บงานหน้า อสม. ใหม่ไว้ครบ
-ไม่เปลี่ยน keep-warm ไม่ deploy ไม่เรียก Bedrock หรือ LINE จริงในการทดสอบชุดนี้
+ไม่เปลี่ยน AgentCore Runtime/Memory/เสียง/keep-warm; ชุด pytest เป็น offline ส่วน evaluator แยกเรียก Bedrock จริงด้วยข้อมูลสมมติ ไม่ส่ง LINE จริงหรือเขียนฐานข้อมูล AWS
 
 ## หลักที่ทุกส่วนต้องเข้าใจตรงกัน
 
@@ -276,4 +276,25 @@ pytest จำลองคำตอบ LLM แล้วเรียก merge/fall
 - คำล้มปัจจุบัน/กำกวม และคำอันตรายระดับ red ต้องไม่ถูกข้อความอดีตหรือการบอกว่าดีขึ้นล้างทิ้ง ทดสอบทั้ง in-call และ finalization
 - SC-032: การสร้าง `PendingFollowUp` ใช้ `enough_history` เดียวกับกฎ status (อย่างน้อย 3 สายก่อนหน้าที่เข้าเกณฑ์ใน 7 สายล่าสุด) ไม่เปิดงานจากการเดาความเปลี่ยนแปลงเมื่อฐานประวัติไม่พอ
 - ไม่เปลี่ยนทาง 9Q/ฉุกเฉิน, consent, retention หรือสิทธิ์ IAM; AI ยังคงเสนอ `needs_review` เท่านั้น มนุษย์เป็นผู้ยืนยันเปิดงาน
-- ยังต้องทดสอบ Bedrock จริง/เสียง/LINE จริงแยกต่างหาก ไม่อ้างผล offline เป็นผลความเข้าใจภาษาของโมเดล
+- ผล Bedrock จริงอยู่ด้านล่าง; เสียงและการส่งถึงแอป LINE จริงยังเป็นคนละขอบเขต ไม่อ้างผล offline/capture ว่าส่งถึงผู้รับแล้ว
+
+## การนำ 32 ตัวอย่างไปใช้จริง (3 ธ.ค. 2026)
+
+- `backend/scripts/build_card_examples.py` compile fixture เป็น `backend/app/ai/examples/card_scenarios_v1.json` ซึ่งถูก COPY เข้า image พร้อม `app` (ไม่พึ่ง directory `tests` ที่ Docker exclude)
+- catalog มีครบ 32 IDs; 28 เป็นตัวอย่างคำตอบโมเดล ส่วน SC-025/026/027/028 เป็น no-answer/pending/model-failure ที่ backend จัดการเอง ไม่สอนให้โมเดลแต่งคำตอบว่าระบบล้มเหลว
+- fixture ที่จงใจจำลองคำตอบผิด SC-021/029 ถูกแก้เป็น teaching target ที่ถูกต้อง และ SC-032 ไม่สอนให้เดาความเปลี่ยนแปลงจากประวัติไม่พอ; compiler และ target ถูกตรวจด้วย unit tests
+- `BedrockAnalyzer` เลือกตัวอย่างเกี่ยวข้องจากคำพูดผู้สูงอายุเท่านั้น สูงสุด 4 ตัวอย่าง/6,500 serialized characters ต่อ request แล้วส่งเป็น system context ใน Converse จริง เป็น few-shot prompting ไม่ใช่ fine-tuning
+- การจัดอันดับข้อความเป็นเพียงตัวช่วยเลือกตัวอย่าง ไม่ใช่ classifier ทางการแพทย์; AI ยังคืน schema `record_call_analysis` เดิม ไม่ได้สิทธิ์กำหนด `status`, `card_kind`, ผู้รับหรือการส่งเอง
+- ตัวอย่างห้ามกลายเป็นข้อเท็จจริง/evidence ของสายปัจจุบัน; กฎ merge/fallback, consent, ประวัติ, งาน 9Q และมนุษย์ยืนยันคิวติดตามยังเป็นผู้ควบคุมผลหลังบ้าน
+- prompt version: `2026-12-03.card-scenarios.1`; ตรวจ wheel ที่ติดตั้งนอก checkout แล้วว่าโหลด catalog ครบ 32 และ import analyzer/selector ได้จริง
+
+## ผลที่ตรวจแล้วและข้อจำกัด
+
+- Bedrock จริง → pipeline/cards: 44/44 กรณี ได้แก่ 32 contract เดิม (28 เรียกโมเดล + 4 backend-only) และ 12 ถ้อยคำใหม่ที่ไม่อยู่ใน catalog; ไม่รวม smoke rerun ซ้ำเข้าเป็นจำนวนเพิ่ม
+- ใช้โมเดลเดียวกับเว็บจริง `anthropic.claude-sonnet-5`, region `ap-southeast-1`, Guardrail version 2; รวม successful model requests 40, input tokens 353,656 / output tokens 30,258
+- raw model risk ตรง target ทั้ง 40; audit raw/final evidence ไม่พบข้อความที่ไม่ใช่ quote ผู้สูงอายุ และข้อความครอบครัวผ่าน validator เดิมทุกกรณี
+- pytest ทั้ง backend เก็บครบ 587 cases ครั้งละหนึ่งครั้ง: 586 ผ่าน / 1 ตก / 0 skip; ข้อเดียวที่ตกคือ baseline `tests/test_dialects.py::test_every_example_is_caught_and_negations_are_not_red` เพราะไฟล์ input JSON ไม่อยู่ใน clean checkout ไม่ใช่เทสต์ถูกลบ ผู้ใช้ยอมรับยกเว้นข้อนี้เฉพาะรอบการ์ด โดยไม่แก้ expectation/skip
+- Ruff, mypy (60 source files), frontend build/typecheck/lint และ unit 101/101 ผ่าน
+- ใช้ MemoryRepo และ LINE capture เฉพาะใน evaluator: ไม่พิสูจน์ LINE delivery, STT/TTS, สายเสียงจริง หรือความถูกต้องเชิงคลินิก
+- 32 teaching cases เป็นการตรวจ wiring ไม่ใช่ independent accuracy; 12 held-out เป็นเพียง paraphrase checks ขนาดเล็กจาก contract เดียวกัน ไม่ใช่ชุดผู้ป่วยอิสระหรือหลักประกันว่าจะเข้าใจทุกประโยค
+- เรียกซ้ำได้จาก `backend`: `python scripts/eval_card_scenarios.py --model anthropic.claude-sonnet-5 --region ap-southeast-1 --guardrail-id <existing-id> --guardrail-version 2 --extra-cases tests/fixtures/card_scenarios_holdout_v1.json --workers 2 --report <outside-repo-report.json>` (เรียก Bedrock มีค่าใช้จ่าย)

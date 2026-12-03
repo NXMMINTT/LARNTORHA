@@ -4,7 +4,17 @@
 > 28 พ.ย. 2026 กลางวัน Kiro ทำงานแทน · ตั้งแต่ 28 พ.ย. ค่ำ Claude Code กลับมาทำคนเดียว (กฎเดิมใน `.kiro/steering/working-rules.md`)
 > ระบบจริง: ECS service `larntorha` (stack `larntorha-app`) · deploy: git archive → S3 `source/larntorha.zip` → CodeBuild `larntorha-images` (TAG) → update stack เปลี่ยน `ImageTag`
 
-## 3 ธ.ค. — Scenario contract / backend (branch แยก; ยังไม่ deploy)
+## 3 ธ.ค. — Runtime examples → การ์ด (ตรวจครบ; อนุมัติ deploy เว็บแล้ว)
+
+- ต่อ catalog สมมติ 32 กรณีเข้า `BedrockAnalyzer` จริง ไม่ใช่มีแค่ tests/docs; เลือกไม่เกิน 4 ตัวอย่าง/6,500 characters ต่อ request จาก 28 answered-success cases ส่วน no-answer/pending/failure 4 กรณียังคุมด้วย backend
+- compiler แยก deliberately-wrong fixture responses ออกจาก positive teaching answers; schema/consent/กฎรวมประวัติ/คิวมนุษย์ยืนยันไม่เปลี่ยน และไม่ให้ AI กำหนด card/status/การส่งเอง
+- Bedrock จริง → backend → captured cards ผ่าน 44/44 (32 เดิม + 12 held-out ถ้อยคำใหม่): เรียกโมเดลสำเร็จ 40 / backend-only 4; raw model risk ตรง target 40/40, evidence เป็น quote ผู้สูงอายุและข้อความครอบครัวผ่าน validator เดิมทั้งหมด; ข้อมูลสมมติ ไม่ส่ง LINE จริง/เขียนฐานข้อมูล AWS
+- backend full regression รันครบ 587 cases ครั้งละหนึ่งครั้ง: 586 passed / 1 failed / 0 skipped; fail เดียวคือ JSON ภาษาถิ่นที่ไม่มีใน clean checkout ตาม baseline เดิม ผู้ใช้ยืนยันไม่ให้ขวางรอบการ์ด ไม่ลบ/skip/เปลี่ยนเทสต์
+- Ruff/mypy 60 source files ผ่าน; frontend build/typecheck/lint และ unit 101/101 ผ่าน; build wheel และติดตั้งนอก checkout ยืนยัน catalog 32 อยู่ใน artifact และ analyzer import ได้
+- ผู้ใช้อนุมัติชัดเจนผ่านฟอร์ม: รวมเข้า main และ deploy เว็บผ่าน pipeline เดิมหลังตรวจครบ รวมหน้า อสม. ใหม่ใน main ด้วย; รอบนี้ไม่เปลี่ยน AgentCore Runtime/Memory/เสียง/keep-warm หรือ resource อื่น ดูรายละเอียด/ข้อจำกัด `docs/CARD-SCENARIOS.md`
+- ตรวจ preflight 3 ธ.ค. 16:44 น. (UTC+07): live ยัง `b26-e9b0c58` / `larntorha:29`, healthy และ source เป็น ancestor ของ main; มี build วันนี้ก่อนรอบนี้ 1 รอบ; สถานะ deploy จะบันทึกหลังตรวจ ECS/endpoints จริง ไม่อ้างจาก build อย่างเดียว
+
+## 3 ธ.ค. — Scenario contract / backend (รอบแรกก่อนต่อ runtime; สถานะขณะนั้น)
 
 - ฐาน `main=8931e478d9c3c6457329242532ca86acad201fa5`; ยืนยัน live `b26-e9b0c58` อยู่ใน main แล้ว และเก็บงานหน้า อสม. ใหม่ของ main ไว้ครบ ไม่มี diff frontend
 - เพิ่ม `docs/CARD-SCENARIOS.md` และ fixture สมมติ 32 กรณี แยก `risk_level`, history-aware `status`, `card_kind`, ผู้รับ และคิวติดตาม; pytest วิ่ง pipeline จริงกับ MemoryRepo/DynamoRepo ผ่าน Moto โดย stub LLM/LINE และปิด network

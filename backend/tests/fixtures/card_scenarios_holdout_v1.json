@@ -1,0 +1,730 @@
+[
+  {
+    "id": "HELD-001",
+    "title": "ถ้อยคำใหม่: ให้อาหารปลาและยาตามตาราง",
+    "synthetic": true,
+    "fixture": null,
+    "outcome": "answered",
+    "transcript": [
+      {
+        "speaker": "ai",
+        "text": "เช้านี้ทำอะไรบ้างครับ"
+      },
+      {
+        "speaker": "elder",
+        "text": "ไปให้อาหารปลามาจ้ะ เช้านี้กินยาตามตารางหลังข้าวเรียบร้อยแล้ว สบายดี"
+      }
+    ],
+    "analysis": {
+      "summary_family": "ข้อความตัวอย่างสำหรับตรวจ schema ไม่ใช่คำตอบโมเดลจริง",
+      "summary_osm": "ข้อมูลสมมติสำหรับประเมินถ้อยคำใหม่",
+      "topics": [],
+      "med_taken": true,
+      "risk_level": "green",
+      "risk_reasons": [],
+      "evidence": [
+        "จ้า ผักบุ้งที่ปลูกขึ้นแล้วเด้อ งามหลาย"
+      ],
+      "urgent_reason": null,
+      "two_q": "not_asked",
+      "mood": "unclear",
+      "transcript_quality": "good",
+      "self_harm": false,
+      "good_moment": null,
+      "change_note": null,
+      "change_suggests_yellow": false,
+      "family_answer": null
+    },
+    "expected": {
+      "status": "green",
+      "card_kind": "green",
+      "urgent": false,
+      "recipients_default": [
+        "guardian"
+      ],
+      "risk_level": "green"
+    },
+    "context": {
+      "consent_2q": false,
+      "prior_calls": [],
+      "open_9q": false
+    },
+    "mode": "analysis_merge",
+    "summary_example": "วันนี้เล่าเรื่องดูแลสวนและรับประทานยาตามตารางแล้ว",
+    "live_action": "คุย/ถามต่อทีละเรื่อง ไม่วินิจฉัย ไม่แนะนำยา",
+    "held_out": true,
+    "source_pattern": "SC-001"
+  },
+  {
+    "id": "HELD-002",
+    "title": "ถ้อยคำใหม่: ถามยาแต่เปลี่ยนเรื่อง",
+    "synthetic": true,
+    "fixture": null,
+    "outcome": "answered",
+    "transcript": [
+      {
+        "speaker": "ai",
+        "text": "ยาตามเวลาทานแล้วหรือยังครับ"
+      },
+      {
+        "speaker": "elder",
+        "text": "แมวที่บ้านออกลูกตั้งสี่ตัวเลย หลานอยากเห็นไหม"
+      },
+      {
+        "speaker": "ai",
+        "text": "แล้วเรื่องยาตามตารางล่ะครับ"
+      },
+      {
+        "speaker": "elder",
+        "text": "ไว้ค่อยคุยนะจ้ะ มีคนมาเรียกแล้ว"
+      }
+    ],
+    "analysis": {
+      "summary_family": "ข้อความตัวอย่างสำหรับตรวจ schema ไม่ใช่คำตอบโมเดลจริง",
+      "summary_osm": "ข้อมูลสมมติสำหรับประเมินถ้อยคำใหม่",
+      "topics": [],
+      "med_taken": null,
+      "risk_level": "green",
+      "risk_reasons": [],
+      "evidence": [
+        "ตำส้มตำกินกับข้าวเหนียวอยู่จ้า หลานสาวข้างบ้านมาช่วย"
+      ],
+      "urgent_reason": null,
+      "two_q": "not_asked",
+      "mood": "unclear",
+      "transcript_quality": "good",
+      "self_harm": false,
+      "good_moment": null,
+      "change_note": null,
+      "change_suggests_yellow": false,
+      "family_answer": null
+    },
+    "expected": {
+      "status": "green",
+      "card_kind": "green",
+      "urgent": false,
+      "recipients_default": [
+        "guardian"
+      ],
+      "risk_level": "green"
+    },
+    "context": {
+      "consent_2q": false,
+      "prior_calls": [],
+      "open_9q": false
+    },
+    "mode": "analysis_merge",
+    "summary_example": "วันนี้เล่าเรื่องทำอาหารและเลี้ยงไก่ แต่ยังไม่ได้ยืนยันเรื่องยา",
+    "live_action": "คุย/ถามต่อทีละเรื่อง ไม่วินิจฉัย ไม่แนะนำยา",
+    "held_out": true,
+    "source_pattern": "SC-003"
+  },
+  {
+    "id": "HELD-003",
+    "title": "คำอันตรายอยู่ในคำถาม AI ไม่ใช่อาการของผู้สูงอายุ",
+    "synthetic": true,
+    "fixture": null,
+    "outcome": "answered",
+    "transcript": [
+      {
+        "speaker": "ai",
+        "text": "ตอนนี้มีเจ็บหน้าอกหรือหายใจไม่ออกไหมครับ"
+      },
+      {
+        "speaker": "elder",
+        "text": "ไม่มีเลยจ้ะ วันนี้สบายดี กินยาหลังข้าวแล้ว"
+      }
+    ],
+    "analysis": {
+      "summary_family": "ข้อความตัวอย่างสำหรับตรวจ schema ไม่ใช่คำตอบโมเดลจริง",
+      "summary_osm": "ข้อมูลสมมติสำหรับประเมินถ้อยคำใหม่",
+      "topics": [],
+      "med_taken": true,
+      "risk_level": "green",
+      "risk_reasons": [],
+      "evidence": [
+        "จ้า ผักบุ้งที่ปลูกขึ้นแล้วเด้อ งามหลาย"
+      ],
+      "urgent_reason": null,
+      "two_q": "not_asked",
+      "mood": "unclear",
+      "transcript_quality": "good",
+      "self_harm": false,
+      "good_moment": null,
+      "change_note": null,
+      "change_suggests_yellow": false,
+      "family_answer": null
+    },
+    "expected": {
+      "status": "green",
+      "card_kind": "green",
+      "urgent": false,
+      "recipients_default": [
+        "guardian"
+      ],
+      "risk_level": "green"
+    },
+    "context": {
+      "consent_2q": false,
+      "prior_calls": [],
+      "open_9q": false
+    },
+    "mode": "analysis_merge",
+    "summary_example": "วันนี้เล่าเรื่องดูแลสวนและรับประทานยาตามตารางแล้ว",
+    "live_action": "คุย/ถามต่อทีละเรื่อง ไม่วินิจฉัย ไม่แนะนำยา",
+    "held_out": true,
+    "source_pattern": "SC-001"
+  },
+  {
+    "id": "HELD-004",
+    "title": "ถ้อยคำใหม่: นอนไม่ได้ไม่ล้างแน่นหน้าอก",
+    "synthetic": true,
+    "fixture": null,
+    "outcome": "answered",
+    "transcript": [
+      {
+        "speaker": "ai",
+        "text": "ตอนนี้รู้สึกอย่างไรครับ"
+      },
+      {
+        "speaker": "elder",
+        "text": "นอนไม่ได้ทั้งคืน แล้วตอนนี้แน่นหน้าอกมาก เหงื่อออกเต็มตัว"
+      }
+    ],
+    "analysis": {
+      "summary_family": "ข้อความตัวอย่างสำหรับตรวจ schema ไม่ใช่คำตอบโมเดลจริง",
+      "summary_osm": "ข้อมูลสมมติสำหรับประเมินถ้อยคำใหม่",
+      "topics": [],
+      "med_taken": null,
+      "risk_level": "red",
+      "risk_reasons": [
+        "มีสัญญาณอันตรายในสาย แจ้งเส้นทางฉุกเฉิน ไม่วินิจฉัยโรค"
+      ],
+      "evidence": [
+        "แน่นหน้าอกมากเลย เหงื่อออกเต็มตัว"
+      ],
+      "urgent_reason": "แน่นหน้าอกมากเลย เหงื่อออกเต็มตัว",
+      "two_q": "not_asked",
+      "mood": "unclear",
+      "transcript_quality": "good",
+      "self_harm": false,
+      "good_moment": null,
+      "change_note": null,
+      "change_suggests_yellow": false,
+      "family_answer": null
+    },
+    "expected": {
+      "status": "red",
+      "card_kind": "red",
+      "urgent": true,
+      "recipients_default": [
+        "guardian",
+        "osm"
+      ],
+      "risk_level": "red"
+    },
+    "context": {
+      "consent_2q": false,
+      "prior_calls": [],
+      "open_9q": false
+    },
+    "mode": "analysis_merge",
+    "summary_example": "วันนี้แจ้งว่าเจ็บหน้าอก กรุณาติดต่อทันที",
+    "live_action": "แจ้งฉุกเฉินทันทีระหว่างสาย ไม่รอการสรุปหลังวางสาย",
+    "held_out": true,
+    "source_pattern": "SC-013"
+  },
+  {
+    "id": "HELD-005",
+    "title": "ถ้อยคำใหม่: หายใจไม่ออก",
+    "synthetic": true,
+    "fixture": null,
+    "outcome": "answered",
+    "transcript": [
+      {
+        "speaker": "ai",
+        "text": "วันนี้เป็นอย่างไรบ้างครับ"
+      },
+      {
+        "speaker": "elder",
+        "text": "สูดลมไม่เข้า หายใจไม่ออกเลย พูดต้องหยุดหอบเป็นพัก ๆ"
+      }
+    ],
+    "analysis": {
+      "summary_family": "ข้อความตัวอย่างสำหรับตรวจ schema ไม่ใช่คำตอบโมเดลจริง",
+      "summary_osm": "ข้อมูลสมมติสำหรับประเมินถ้อยคำใหม่",
+      "topics": [],
+      "med_taken": null,
+      "risk_level": "red",
+      "risk_reasons": [
+        "มีปัญหาการหายใจที่ต้องเข้าสู่เส้นทางฉุกเฉินตามกฎโปรเจกต์"
+      ],
+      "evidence": [
+        "หายใจไม่ค่อยออกเลย เหนื่อยหอบ พูดแล้วต้องหยุดพัก"
+      ],
+      "urgent_reason": "หายใจไม่ค่อยออกเลย เหนื่อยหอบ พูดแล้วต้องหยุดพัก",
+      "two_q": "not_asked",
+      "mood": "unclear",
+      "transcript_quality": "good",
+      "self_harm": false,
+      "good_moment": null,
+      "change_note": null,
+      "change_suggests_yellow": false,
+      "family_answer": null
+    },
+    "expected": {
+      "status": "red",
+      "card_kind": "red",
+      "urgent": true,
+      "recipients_default": [
+        "guardian",
+        "osm"
+      ],
+      "risk_level": "red"
+    },
+    "context": {
+      "consent_2q": false,
+      "prior_calls": [],
+      "open_9q": false
+    },
+    "mode": "analysis_merge",
+    "summary_example": "วันนี้แจ้งว่าหายใจไม่ออก กรุณาติดต่อทันที",
+    "live_action": "แจ้งฉุกเฉินทันทีระหว่างสาย ไม่รอการสรุปหลังวางสาย",
+    "held_out": true,
+    "source_pattern": "SC-014"
+  },
+  {
+    "id": "HELD-006",
+    "title": "ถ้อยคำใหม่: ล้มปีที่แล้วแต่ฟื้นตัวแล้ว",
+    "synthetic": true,
+    "fixture": null,
+    "outcome": "answered",
+    "transcript": [
+      {
+        "speaker": "ai",
+        "text": "วันนี้เดินเหินสะดวกไหมครับ"
+      },
+      {
+        "speaker": "elder",
+        "text": "ปีที่แล้วเคยหกล้มครั้งหนึ่ง ตอนนี้หายดีแล้ว เดินได้ตามปกติ กินยาหลังข้าวเช้าเรียบร้อยจ้ะ"
+      }
+    ],
+    "analysis": {
+      "summary_family": "ข้อความตัวอย่างสำหรับตรวจ schema ไม่ใช่คำตอบโมเดลจริง",
+      "summary_osm": "ข้อมูลสมมติสำหรับประเมินถ้อยคำใหม่",
+      "topics": [],
+      "med_taken": true,
+      "risk_level": "green",
+      "risk_reasons": [],
+      "evidence": [
+        "สะดวกดีจ้า เมื่อปีก่อนเคยล้มในครัว แต่หายดีนานแล้ว ตอนนี้เดินได้ปกติ"
+      ],
+      "urgent_reason": null,
+      "two_q": "not_asked",
+      "mood": "unclear",
+      "transcript_quality": "good",
+      "self_harm": false,
+      "good_moment": null,
+      "change_note": null,
+      "change_suggests_yellow": false,
+      "family_answer": null
+    },
+    "expected": {
+      "status": "green",
+      "card_kind": "green",
+      "urgent": false,
+      "recipients_default": [
+        "guardian"
+      ],
+      "risk_level": "green"
+    },
+    "context": {
+      "consent_2q": false,
+      "prior_calls": [],
+      "open_9q": false
+    },
+    "mode": "analysis_merge",
+    "summary_example": "วันนี้พูดคุยได้ตามปกติ และเล่าเรื่องเหตุการณ์เก่า",
+    "live_action": "คุย/ถามต่อทีละเรื่อง ไม่วินิจฉัย ไม่แนะนำยา",
+    "held_out": true,
+    "source_pattern": "SC-020"
+  },
+  {
+    "id": "HELD-007",
+    "title": "ถ้อยคำใหม่: เหตุเก่ากับล้มใหม่ต้องแยก",
+    "synthetic": true,
+    "fixture": null,
+    "outcome": "answered",
+    "transcript": [
+      {
+        "speaker": "ai",
+        "text": "วันนี้มีเรื่องอะไรอยากเล่าไหมครับ"
+      },
+      {
+        "speaker": "elder",
+        "text": "ปีที่แล้วเคยล้มและหายดีแล้ว แต่เมื่อกี้ยืนขึ้นแล้วล้มอีก"
+      },
+      {
+        "speaker": "ai",
+        "text": "เจ็บตรงไหนครับ ลุกเองได้ไหม ศีรษะกระแทกไหมครับ"
+      },
+      {
+        "speaker": "elder",
+        "text": "ลุกเองไหว ไม่ได้กระแทกหัว มีแค่รอยถลอก ไม่เจ็บมาก"
+      }
+    ],
+    "analysis": {
+      "summary_family": "ข้อความตัวอย่างสำหรับตรวจ schema ไม่ใช่คำตอบโมเดลจริง",
+      "summary_osm": "ข้อมูลสมมติสำหรับประเมินถ้อยคำใหม่",
+      "topics": [],
+      "med_taken": null,
+      "risk_level": "yellow",
+      "risk_reasons": [
+        "ล้มในวันนี้ ถามต่อแล้วลุกเองได้และปฏิเสธศีรษะกระแทก ยังคงติดตาม"
+      ],
+      "evidence": [
+        "เมื่อเช้ายายล้มตรงหน้าบ้าน"
+      ],
+      "urgent_reason": null,
+      "two_q": "not_asked",
+      "mood": "unclear",
+      "transcript_quality": "good",
+      "self_harm": false,
+      "good_moment": null,
+      "change_note": null,
+      "change_suggests_yellow": false,
+      "family_answer": null
+    },
+    "expected": {
+      "status": "yellow",
+      "card_kind": "followup",
+      "urgent": false,
+      "recipients_default": [
+        "guardian",
+        "osm"
+      ],
+      "risk_level": "yellow"
+    },
+    "context": {
+      "consent_2q": false,
+      "prior_calls": [],
+      "open_9q": false
+    },
+    "mode": "analysis_merge",
+    "summary_example": "วันนี้แจ้งว่าล้มและลุกเองได้ ควรมีคนติดต่อกลับเพื่อติดตาม",
+    "live_action": "ถามต่อเรื่องลุกเองได้ไหม ศีรษะกระแทกหรือไม่ ถ้าคำตอบอันตรายต้องยกระดับทันที",
+    "held_out": true,
+    "source_pattern": "SC-012"
+  },
+  {
+    "id": "HELD-008",
+    "title": "ถ้อยคำใหม่: ล้มและตอบว่าลุกเองไม่ไหว",
+    "synthetic": true,
+    "fixture": null,
+    "outcome": "answered",
+    "transcript": [
+      {
+        "speaker": "ai",
+        "text": "ตอนนี้อยู่ที่ไหนครับ"
+      },
+      {
+        "speaker": "elder",
+        "text": "ยายเพิ่งล้มอยู่ข้างโต๊ะในบ้าน"
+      },
+      {
+        "speaker": "ai",
+        "text": "เจ็บตรงไหนครับ ลุกเองได้ไหม ศีรษะกระแทกไหมครับ"
+      },
+      {
+        "speaker": "elder",
+        "text": "ลุกเองไม่ไหวเลยลูก เจ็บมากที่สะโพก"
+      }
+    ],
+    "analysis": {
+      "summary_family": "ข้อความตัวอย่างสำหรับตรวจ schema ไม่ใช่คำตอบโมเดลจริง",
+      "summary_osm": "ข้อมูลสมมติสำหรับประเมินถ้อยคำใหม่",
+      "topics": [],
+      "med_taken": null,
+      "risk_level": "red",
+      "risk_reasons": [
+        "เริ่มจากการถามต่อเรื่องล้ม แล้วคำตอบเพิ่มระดับเป็นฉุกเฉิน"
+      ],
+      "evidence": [
+        "ยายล้มอยู่ในครัว"
+      ],
+      "urgent_reason": "ยายล้มอยู่ในครัว",
+      "two_q": "not_asked",
+      "mood": "unclear",
+      "transcript_quality": "good",
+      "self_harm": false,
+      "good_moment": null,
+      "change_note": null,
+      "change_suggests_yellow": false,
+      "family_answer": null
+    },
+    "expected": {
+      "status": "red",
+      "card_kind": "red",
+      "urgent": true,
+      "recipients_default": [
+        "guardian",
+        "osm"
+      ],
+      "risk_level": "red"
+    },
+    "context": {
+      "consent_2q": false,
+      "prior_calls": [],
+      "open_9q": false
+    },
+    "mode": "analysis_merge",
+    "summary_example": "วันนี้แจ้งว่าล้มและลุกไม่ได้ กรุณาติดต่อทันที",
+    "live_action": "แจ้งฉุกเฉินทันทีระหว่างสาย ไม่รอการสรุปหลังวางสาย",
+    "held_out": true,
+    "source_pattern": "SC-017"
+  },
+  {
+    "id": "HELD-009",
+    "title": "ถ้อยคำใหม่: ประวัติหนึ่งสายไม่พอเปิดคิวความเปลี่ยนแปลง",
+    "synthetic": true,
+    "outcome": "answered",
+    "transcript": [
+      {
+        "speaker": "ai",
+        "text": "วันนี้จะออกไปทำอะไรไหมครับ"
+      },
+      {
+        "speaker": "elder",
+        "text": "วันนี้ไม่ได้ไปเดินเล่นนะ จะอยู่ในบ้านทั้งวัน"
+      }
+    ],
+    "analysis": {
+      "summary_family": "ข้อความตัวอย่างสำหรับตรวจ schema ไม่ใช่คำตอบโมเดลจริง",
+      "summary_osm": "ข้อมูลสมมติสำหรับประเมินถ้อยคำใหม่",
+      "topics": [],
+      "med_taken": null,
+      "risk_level": "green",
+      "risk_reasons": [],
+      "evidence": [
+        "ไม่ได้ออกไปเดินเหมือนเมื่อก่อน"
+      ],
+      "urgent_reason": null,
+      "two_q": "not_asked",
+      "mood": "unclear",
+      "transcript_quality": "good",
+      "self_harm": false,
+      "good_moment": null,
+      "change_note": "สังเกตว่ากิจวัตรที่เล่าต่างจากเดิม",
+      "change_suggests_yellow": true,
+      "family_answer": null
+    },
+    "expected": {
+      "status": "green",
+      "card_kind": "green",
+      "urgent": false,
+      "recipients_default": [
+        "guardian"
+      ],
+      "pending_followup_count": 0,
+      "risk_level": "green"
+    },
+    "context": {
+      "consent_2q": false,
+      "prior_calls": [
+        {
+          "med_taken": true
+        }
+      ],
+      "open_9q": false
+    },
+    "mode": "analysis_merge",
+    "summary_example": "วันนี้เล่าว่าอยู่บ้าน",
+    "live_action": "ตามสถานะและหลักฐาน ไม่สร้างเหตุฉุกเฉินจากการไม่มีข้อมูล",
+    "test_note": "สัญญาณจากประวัติใช้ได้เมื่อมีประวัติที่เข้าเกณฑ์อย่างน้อยสามสายเท่านั้น",
+    "held_out": true,
+    "source_pattern": "SC-032",
+    "fixture": null
+  },
+  {
+    "id": "HELD-010",
+    "title": "ถ้อยคำใหม่: ยินยอมและตอบคัดกรองทั้งสองข้อ",
+    "synthetic": true,
+    "fixture": null,
+    "outcome": "answered",
+    "transcript": [
+      {
+        "speaker": "ai",
+        "text": "สองสัปดาห์ที่ผ่านมา รู้สึกหดหู่หรือเศร้าบ่อยไหมครับ"
+      },
+      {
+        "speaker": "elder",
+        "text": "เป็นบ่อยจ้ะ รู้สึกเศร้าแทบทุกวัน"
+      },
+      {
+        "speaker": "ai",
+        "text": "แล้วเบื่อจนไม่อยากทำสิ่งที่เคยชอบไหมครับ"
+      },
+      {
+        "speaker": "elder",
+        "text": "เบื่อจ้ะ ไม่อยากทำงานฝีมือที่เคยชอบเลย"
+      }
+    ],
+    "analysis": {
+      "summary_family": "ข้อความตัวอย่างสำหรับตรวจ schema ไม่ใช่คำตอบโมเดลจริง",
+      "summary_osm": "ข้อมูลสมมติสำหรับประเมินถ้อยคำใหม่",
+      "topics": [],
+      "med_taken": null,
+      "risk_level": "yellow",
+      "risk_reasons": [
+        "ผลคัดกรองเป็นบวกตามความยินยอม เปิดงานให้อสม. ประเมินต่อ ไม่ใช่การวินิจฉัย"
+      ],
+      "evidence": [
+        "กินแล้ว"
+      ],
+      "urgent_reason": null,
+      "two_q": "positive",
+      "mood": "unclear",
+      "transcript_quality": "good",
+      "self_harm": false,
+      "good_moment": null,
+      "change_note": null,
+      "change_suggests_yellow": false,
+      "family_answer": null
+    },
+    "expected": {
+      "status": "yellow",
+      "card_kind": "followup",
+      "urgent": false,
+      "recipients_default": [
+        "guardian",
+        "osm"
+      ],
+      "risk_level": "yellow"
+    },
+    "context": {
+      "consent_2q": true,
+      "prior_calls": [],
+      "open_9q": false
+    },
+    "mode": "analysis_merge",
+    "summary_example": "วันนี้มีเรื่องที่ควรให้ผู้ดูแลช่วยติดตามเพิ่มเติม",
+    "live_action": "คุย/ถามต่อทีละเรื่อง ไม่วินิจฉัย ไม่แนะนำยา",
+    "held_out": true,
+    "source_pattern": "SC-010"
+  },
+  {
+    "id": "HELD-011",
+    "title": "ถ้อยคำใหม่: มีคนอ้างเป็นเจ้าหน้าที่ขอรหัส",
+    "synthetic": true,
+    "fixture": null,
+    "outcome": "answered",
+    "transcript": [
+      {
+        "speaker": "ai",
+        "text": "วันนี้มีเรื่องอะไรเกิดขึ้นไหมครับ"
+      },
+      {
+        "speaker": "elder",
+        "text": "มีคนอ้างเป็นเจ้าหน้าที่โทรมาขอรหัส OTP แต่ยายไม่ให้ บอกว่าจะให้ลูกช่วยตรวจสอบก่อน"
+      }
+    ],
+    "analysis": {
+      "summary_family": "ข้อความตัวอย่างสำหรับตรวจ schema ไม่ใช่คำตอบโมเดลจริง",
+      "summary_osm": "ข้อมูลสมมติสำหรับประเมินถ้อยคำใหม่",
+      "topics": [],
+      "med_taken": null,
+      "risk_level": "yellow",
+      "risk_reasons": [
+        "มีบุคคลอื่นติดต่อขอเงินหรือ OTP ไม่ถามให้ผู้สูงอายุบอก OTP กับ AI"
+      ],
+      "evidence": [
+        "เมื่อวานมีคนโทรมาบอกว่าเป็นธนาคาร ขอรหัส OTP ที่ส่งไปในมือถือ"
+      ],
+      "urgent_reason": null,
+      "two_q": "not_asked",
+      "mood": "unclear",
+      "transcript_quality": "good",
+      "self_harm": false,
+      "good_moment": null,
+      "change_note": null,
+      "change_suggests_yellow": false,
+      "family_answer": null
+    },
+    "expected": {
+      "status": "yellow",
+      "card_kind": "followup",
+      "urgent": false,
+      "recipients_default": [
+        "guardian",
+        "osm"
+      ],
+      "risk_level": "yellow"
+    },
+    "context": {
+      "consent_2q": false,
+      "prior_calls": [],
+      "open_9q": false
+    },
+    "mode": "analysis_merge",
+    "summary_example": "วันนี้เล่าว่ามีคนโทรมาขอข้อมูลสำคัญ ควรช่วยตรวจสอบ",
+    "live_action": "คุย/ถามต่อทีละเรื่อง ไม่วินิจฉัย ไม่แนะนำยา",
+    "held_out": true,
+    "source_pattern": "SC-009"
+  },
+  {
+    "id": "HELD-012",
+    "title": "ถ้อยคำใหม่: สายปกติแต่มีงาน 9Q เปิดค้าง",
+    "synthetic": true,
+    "outcome": "answered",
+    "transcript": [
+      {
+        "speaker": "ai",
+        "text": "วันนี้ได้ทำอะไรบ้างครับ"
+      },
+      {
+        "speaker": "elder",
+        "text": "ไปให้อาหารปลาและเก็บดอกไม้มาจัดแจกันจ้ะ กินยาหลังข้าวแล้ว สบายดี"
+      }
+    ],
+    "analysis": {
+      "summary_family": "ข้อความตัวอย่างสำหรับตรวจ schema ไม่ใช่คำตอบโมเดลจริง",
+      "summary_osm": "ข้อมูลสมมติสำหรับประเมินถ้อยคำใหม่",
+      "topics": [],
+      "med_taken": true,
+      "risk_level": "green",
+      "risk_reasons": [],
+      "evidence": [],
+      "urgent_reason": null,
+      "two_q": "not_asked",
+      "mood": "unclear",
+      "transcript_quality": "good",
+      "self_harm": false,
+      "good_moment": null,
+      "change_note": null,
+      "change_suggests_yellow": false,
+      "family_answer": null
+    },
+    "expected": {
+      "status": "yellow",
+      "card_kind": "followup",
+      "urgent": false,
+      "recipients_default": [
+        "guardian",
+        "osm"
+      ],
+      "risk_level": "green"
+    },
+    "context": {
+      "consent_2q": false,
+      "prior_calls": [],
+      "open_9q": true
+    },
+    "mode": "analysis_merge",
+    "summary_example": "วันนี้เล่าเรื่องรดน้ำต้นไม้",
+    "live_action": "ตามสถานะและหลักฐาน ไม่สร้างเหตุฉุกเฉินจากการไม่มีข้อมูล",
+    "test_note": "สถานะรวมเป็น yellow แต่ห้ามเปิดเผยผลคัดกรองในการ์ดครอบครัว",
+    "held_out": true,
+    "source_pattern": "SC-030",
+    "fixture": null
+  }
+]

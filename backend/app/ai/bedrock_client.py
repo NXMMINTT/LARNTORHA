@@ -42,7 +42,9 @@ def make_client(region: str, timeout_sec: float) -> ConverseClient:
     return client  # type: ignore[no-any-return]
 
 
-def build_request(s: BedrockSettings, user_text: str) -> dict[str, Any]:
+def build_request(
+    s: BedrockSettings, user_text: str, *, examples_text: str | None = None
+) -> dict[str, Any]:
     req: dict[str, Any] = {
         "modelId": s.model_id,
         "system": [{"text": SYSTEM_PROMPT}],
@@ -53,6 +55,8 @@ def build_request(s: BedrockSettings, user_text: str) -> dict[str, Any]:
         # maxTokens 2000 (spec says 800): Thai output is token-heavy and 800 cut off red cases.
         "inferenceConfig": {"maxTokens": 2000},
     }
+    if examples_text:
+        req["system"].append({"text": examples_text})
     if s.guardrail_id:
         req["guardrailConfig"] = {
             "guardrailIdentifier": s.guardrail_id,
@@ -61,9 +65,15 @@ def build_request(s: BedrockSettings, user_text: str) -> dict[str, Any]:
     return req
 
 
-def invoke_tool(client: ConverseClient, s: BedrockSettings, user_text: str) -> dict[str, Any]:
+def invoke_tool(
+    client: ConverseClient,
+    s: BedrockSettings,
+    user_text: str,
+    *,
+    examples_text: str | None = None,
+) -> dict[str, Any]:
     """Call Converse and return the tool input dict. Raises on guardrail or malformed output."""
-    req = build_request(s, user_text)
+    req = build_request(s, user_text, examples_text=examples_text)
     resp = client.converse(**req)
     usage.add_converse("analysis", resp, guardrail="guardrailConfig" in req)
     if resp.get("stopReason") == "guardrail_intervened":

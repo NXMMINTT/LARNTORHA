@@ -2,7 +2,7 @@
 
 from typing import Any
 
-PROMPT_VERSION = "2026-12-02.1"
+PROMPT_VERSION = "2026-12-03.card-scenarios.1"
 TOOL_NAME = "record_call_analysis"
 
 SYSTEM_PROMPT = """\

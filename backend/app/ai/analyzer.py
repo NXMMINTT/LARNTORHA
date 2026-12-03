@@ -17,6 +17,7 @@ from app.ai.bedrock_client import (
     GuardrailBlocked,
     invoke_tool,
 )
+from app.ai.card_examples import load_catalog, render_card_examples
 from app.ai.prompts import PROMPT_VERSION
 from app.domain.models import (
     CallAnalysis,
@@ -142,6 +143,7 @@ def render_user_text(turns: Sequence[TranscriptTurn], ctx: AnalysisContext) -> s
         f"- ยาตามตาราง: {meds}\n- เรื่องที่คุยใน 3 สายล่าสุด: {topics}\n"
         f"- การคัดกรอง 2Q: {consent}\n"
         f"- 7 สายก่อนหน้า (ใหม่ไปเก่า):\n{history}\n"
+        f"- จำนวนสายก่อนหน้าที่เข้าเกณฑ์ในบริบทนี้: {len(ctx.history[:7])}\n"
         f"- เรื่องที่ลูกหลานฝากถามวันนี้: {question}\n"
         f"- เสียงน้องหลาน: {voice}\n\n"
         "<transcript>\n" + "\n".join(lines) + "\n</transcript>\n\n"
@@ -300,6 +302,7 @@ def merge(
 
 class BedrockAnalyzer:
     def __init__(self, client: ConverseClient, settings: BedrockSettings) -> None:
+        load_catalog()  # fail startup if the reviewed examples were not packaged completely
         self.client = client
         self.settings = settings
 
@@ -307,6 +310,9 @@ class BedrockAnalyzer:
         rules = check_transcript(turns)
         poor = transcript_is_poor(turns)
         user_text = render_user_text(turns, ctx)
+        examples_text = render_card_examples(
+            turns, consent_2q=ctx.consent_2q, prior_calls=len(ctx.history[:7])
+        )
         model = self.settings.model_id
         t0 = time.monotonic()
 
@@ -316,7 +322,9 @@ class BedrockAnalyzer:
         out: AiOutput | None = None
         for attempt in range(2):  # schema failure → retry once (§5A.3)
             try:
-                raw = invoke_tool(self.client, self.settings, user_text)
+                raw = invoke_tool(
+                    self.client, self.settings, user_text, examples_text=examples_text
+                )
                 out = AiOutput.model_validate(raw)
                 break
             except GuardrailBlocked:
