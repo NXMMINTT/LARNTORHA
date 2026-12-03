@@ -129,13 +129,6 @@
     "page": "dashboard",
     "size": "laptop",
     "lang": "en",
-    "kind": "text-cut",
-    "detail": "a \"Grandma Malee\""
-  },
-  {
-    "page": "dashboard",
-    "size": "laptop",
-    "lang": "en",
     "kind": "not-translated",
     "detail": "แ"
   },
@@ -144,7 +137,21 @@
     "size": "laptop",
     "lang": "en",
     "kind": "not-translated",
+    "detail": "24 ชั่วโมงล่าสุด · ส่งถึงลูกหลานและ อสม. ทันที"
+  },
+  {
+    "page": "dashboard",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
     "detail": "เจ็บหน้าอก"
+  },
+  {
+    "page": "dashboard",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "· แนะนำ 1669 แล้ว"
   },
   {
     "page": "elder-detail",
@@ -283,6 +290,13 @@
     "page": "test-report",
     "size": "laptop",
     "lang": "en",
+    "kind": "text-cut",
+    "detail": "span \"Falling stream (use fallback)\""
+  },
+  {
+    "page": "test-report",
+    "size": "laptop",
+    "lang": "en",
     "kind": "not-translated",
     "detail": "แ"
   },
@@ -292,13 +306,6 @@
     "lang": "en",
     "kind": "text-cut",
     "detail": "span \"VHV Ban Tuayang subdistrict\""
-  },
-  {
-    "page": "demo",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "text-cut",
-    "detail": "span \"Grandpa Somchai\""
   },
   {
     "page": "demo",
@@ -327,6 +334,13 @@
     "lang": "en",
     "kind": "text-cut",
     "detail": "span \"Grandma Malee\""
+  },
+  {
+    "page": "demo",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "text-cut",
+    "detail": "span \"Grandpa Somchai\""
   },
   {
     "page": "demo",

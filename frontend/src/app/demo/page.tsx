@@ -3,13 +3,18 @@ import { FlaskConical, RotateCcw } from "lucide-react";
 import { notFound } from "next/navigation";
 
 import { DemoRunner } from "@/components/demo/DemoRunner";
-import { getDashboard, getDemoScenarios, isDemoMode } from "@/lib/api";
+import { getDashboard, getDemoScenarios, getDemoVoices, isDemoMode } from "@/lib/api";
 
 import { resetDemoAction } from "./actions";
 
 export default async function DemoPage() {
   if (!isDemoMode()) notFound();
-  const [data, scenarios] = await Promise.all([getDashboard(), getDemoScenarios()]);
+  const [data, scenarios, voices] = await Promise.all([
+    getDashboard(),
+    getDemoScenarios(),
+    // An older backend has no /v1/demo/voices: the page still works, without the picker.
+    getDemoVoices().catch(() => null),
+  ]);
   const elders = data.rows.map((r) => ({ id: r.elder_id, name: r.name, status: r.status }));
 
   return (
@@ -34,7 +39,7 @@ export default async function DemoPage() {
           </button>
         </form>
       </header>
-      <DemoRunner elders={elders} scenarios={scenarios} />
+      <DemoRunner elders={elders} scenarios={scenarios} voices={voices} />
     </div>
   );
 }

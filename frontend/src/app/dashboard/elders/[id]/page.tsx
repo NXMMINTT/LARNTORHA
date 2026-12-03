@@ -111,9 +111,15 @@ export default async function ElderDailyPage({ params }: { params: Promise<{ id:
     <div className="flex w-full flex-col gap-6 px-4 py-6 sm:px-6 lg:px-10 lg:py-8 2xl:px-14">
       <Link
         href="/dashboard/elders"
-        className="inline-flex min-h-11 items-center gap-1.5 self-start text-brand-900 underline underline-offset-4"
+        className="inline-flex min-h-11 items-center gap-2 self-start rounded-full border border-line bg-white py-2 pl-3 pr-5 text-[15px] font-semibold text-ink shadow-sm transition-colors hover:border-slate-300 hover:bg-slate-50"
       >
-        <ArrowLeft aria-hidden className="size-4" /> กลับไปรายชื่อผู้สูงอายุ
+        <span
+          aria-hidden
+          className="flex size-7 items-center justify-center rounded-full bg-slate-100 text-ink-muted"
+        >
+          <ArrowLeft className="size-4" />
+        </span>
+        กลับไปรายชื่อผู้สูงอายุ
       </Link>
 
       {/* ---------------------------------------------------------- profile hero */}

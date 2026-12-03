@@ -14,6 +14,7 @@ import {
   resetDemo,
   runDemoCall,
   runLiveTurn,
+  setDemoVoice,
 } from "@/lib/api";
 import type { ClientMetrics } from "@/lib/api";
 import type { DemoCallResult, LiveTurn } from "@/lib/types";
@@ -229,4 +230,22 @@ export async function resetDemoAction(): Promise<void> {
   if (!me || me.id !== DEMO_OSM_ID) return;
   await resetDemo();
   revalidatePath("/", "layout");
+}
+
+/** /demo voice picker: switch น้องหลาน's ready-made voice for a demo elder (never a real family's). */
+export async function setDemoVoiceAction(
+  elderId: string,
+  voice: string,
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  if (!isDemoMode()) return { ok: false, message: "โหมดเดโมปิดอยู่" };
+  if (!(await getDashboard()).rows.some((r) => r.elder_id === elderId)) {
+    return { ok: false, message: "ไม่พบผู้สูงอายุ" };
+  }
+  try {
+    await setDemoVoice(elderId, voice);
+    revalidatePath("/demo"); // the picker shows the saved voice when this elder is picked again
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, message: failMessage(e, "เปลี่ยนเสียงไม่สำเร็จ") };
+  }
 }

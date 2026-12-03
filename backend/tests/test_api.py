@@ -971,3 +971,47 @@ def test_wrong_link_codes_are_limited_per_line_user(env: dict[str, Any]) -> None
     hook(client, text_event("Uother", code))  # 1 wrong, then right: linked
     assert repo.list_guardians("eld_somsri")[0].line_user_id == "Uother"
     assert env["deps"].link_limiter.allow("link|Uother")  # cleared on success
+
+
+def test_demo_voice_switch_only_for_demo_elders(env: dict[str, Any]) -> None:
+    """/demo voice picker: a preset key, only the demo อสม.'s elders, other settings kept."""
+    from app.domain.assistant_settings import AssistantSettings
+    from app.repo.osm_accounts import create_in_repo
+
+    c, repo, deps = env["client"], env["repo"], env["deps"]
+    deps.settings.tts_voice_presets = json.dumps(
+        {"female": {"label": "เสียงผู้หญิง", "voice_id": "v_erin", "gender": "female"}}
+    )
+    repo.put_assistant_settings("eld_somsri", AssistantSettings(address_as="แม่ใหญ่"))
+    got = c.get("/v1/demo/voices", headers=H).json()
+    assert [v["key"] for v in got["voices"]] == ["default", "female"]
+    assert got["current"]["eld_somsri"] == "default"
+
+    r = c.post("/v1/demo/voice", json={"elder_id": "eld_somsri", "voice": "female"}, headers=H)
+    assert r.status_code == 200
+    saved = repo.get_assistant_settings("eld_somsri")
+    assert saved is not None and saved.voice == "female" and saved.address_as == "แม่ใหญ่"
+    assert c.get("/v1/demo/voices", headers=H).json()["current"]["eld_somsri"] == "female"
+
+    bad = c.post("/v1/demo/voice", json={"elder_id": "eld_somsri", "voice": "clone"}, headers=H)
+    assert bad.status_code == 422
+
+    # a real อสม.'s elder is never changed from /demo
+    tester = create_in_repo(repo, "ผู้ทดสอบ 2", "0990000002", "ต.ทดสอบ", "tester-password-2")
+    demo_elder = repo.get_elder("eld_somsri")
+    assert demo_elder is not None
+    mine = demo_elder.model_copy(update={"id": "eld_tester2a", "osm_id": tester.id})
+    g = Guardian(
+        id="gdn_tester2a",
+        elder_id=mine.id,
+        name="ลูกหลานทดสอบ",
+        phone="0800000098",
+        relation="ลูกสาว",
+        created_at=datetime.now(UTC),
+    )
+    repo.create_registration(mine, g)
+    body = {"elder_id": "eld_tester2a", "voice": "female"}
+    other = c.post("/v1/demo/voice", json=body, headers=H)
+    assert other.status_code == 404 and repo.get_assistant_settings("eld_tester2a") is None
+    assert "eld_tester2a" not in c.get("/v1/demo/voices", headers=H).json()["current"]
+    assert c.get("/v1/demo/voices").status_code == 401

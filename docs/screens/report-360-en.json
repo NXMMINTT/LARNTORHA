@@ -221,13 +221,6 @@
     "size": "360",
     "lang": "en",
     "kind": "small-tap-target",
-    "detail": "a \"Grandma Malee\""
-  },
-  {
-    "page": "dashboard",
-    "size": "360",
-    "lang": "en",
-    "kind": "small-tap-target",
     "detail": "a \"Privacy Policy (Draft)\""
   },
   {
@@ -235,7 +228,21 @@
     "size": "360",
     "lang": "en",
     "kind": "not-translated",
+    "detail": "24 ชั่วโมงล่าสุด · ส่งถึงลูกหลานและ อสม. ทันที"
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "en",
+    "kind": "not-translated",
     "detail": "เจ็บหน้าอก"
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "· แนะนำ 1669 แล้ว"
   },
   {
     "page": "elder-detail",
@@ -430,15 +437,15 @@
     "page": "test-report",
     "size": "360",
     "lang": "en",
-    "kind": "small-tap-target",
-    "detail": "a \"Privacy Policy (Draft)\""
+    "kind": "text-cut",
+    "detail": "span \"Falling stream (use fallback)\""
   },
   {
-    "page": "demo",
+    "page": "test-report",
     "size": "360",
     "lang": "en",
-    "kind": "text-cut",
-    "detail": "span \"Grandpa Somchai\""
+    "kind": "small-tap-target",
+    "detail": "a \"Privacy Policy (Draft)\""
   },
   {
     "page": "demo",
@@ -467,6 +474,13 @@
     "lang": "en",
     "kind": "text-cut",
     "detail": "span \"Grandma Malee\""
+  },
+  {
+    "page": "demo",
+    "size": "360",
+    "lang": "en",
+    "kind": "text-cut",
+    "detail": "span \"Grandpa Somchai\""
   },
   {
     "page": "demo",

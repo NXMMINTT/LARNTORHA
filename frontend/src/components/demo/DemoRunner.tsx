@@ -26,7 +26,12 @@ import {
 import Link from "next/link";
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 
-import { liveTurnAction, runDemoAction, type DemoState } from "@/app/demo/actions";
+import {
+  liveTurnAction,
+  runDemoAction,
+  setDemoVoiceAction,
+  type DemoState,
+} from "@/app/demo/actions";
 import { RiskBadge, STATUS_META } from "@/components/Badge";
 import { Face, Mascot, type Pose } from "@/components/Brand";
 import { ElderAvatar } from "@/components/console/ElderAvatar";
@@ -43,6 +48,7 @@ import {
   useVoiceOut,
   type DemoVoice,
 } from "@/components/call/voice";
+import type { DemoVoiceOption } from "@/lib/api";
 import type { CallAnalysis, DemoScenario, ElderStatus, TranscriptTurn } from "@/lib/types";
 
 import { FlexPreview } from "./FlexPreview";
@@ -201,13 +207,89 @@ function SetupNo({ n }: { n: number }) {
   );
 }
 
+// ------------------------------------------------------------------ voice picker
+
+const VOICE_WORDS = { male: "แทนตัวว่า ผม · ลงท้าย ครับ", female: "แทนตัวว่า หนู · ลงท้าย ค่ะ" } as const;
+
+/** น้องหลาน's ready-made voice for this demo elder. Saved like the family's own choice, so the
+ * audio, the words (ผม/ครับ or หนู/ค่ะ) and the LINE summary all follow it from the next call. */
+function VoicePicker({
+  elderId,
+  options,
+  initial,
+  disabled,
+}: {
+  elderId: string;
+  options: DemoVoiceOption[];
+  initial: string;
+  disabled: boolean;
+}) {
+  const [chosen, setChosen] = useState(initial);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function choose(key: string) {
+    if (key === chosen || saving) return;
+    const before = chosen;
+    setChosen(key);
+    setError(null);
+    setSaving(true);
+    startTransition(async () => {
+      const res = await setDemoVoiceAction(elderId, key);
+      setSaving(false);
+      if (!res.ok) {
+        setChosen(before);
+        setError(res.message);
+      }
+    });
+  }
+
+  return (
+    <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+      <legend className="mb-2 flex items-center gap-2 p-0 text-[15px] font-bold text-ink">
+        <SetupNo n={2} /> เสียงน้องหลาน
+      </legend>
+      <div role="radiogroup" aria-label="เสียงน้องหลาน" className="grid grid-cols-2 gap-2">
+        {options.map((o) => {
+          const on = o.key === chosen;
+          return (
+            <button
+              key={o.key}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => choose(o.key)}
+              disabled={disabled || saving}
+              className={`flex min-h-12 flex-col items-start justify-center rounded-xl border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${on ? "border-brand-900 bg-brand-50" : "border-console-line bg-white hover:bg-console-low"}`}
+            >
+              <span
+                className={`text-[14px] ${on ? "font-bold text-brand-900" : "font-semibold text-ink"}`}
+              >
+                {o.gender === "female" ? "เสียงผู้หญิง" : "เสียงผู้ชาย"}
+              </span>
+              <span className="text-[12px] text-ink-muted">{VOICE_WORDS[o.gender]}</span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="m-0 text-[12px] text-ink-muted" aria-live="polite">
+        {error ??
+          (saving ? "กำลังบันทึก…" : "เสียงสำเร็จรูป ไม่ได้โคลนเสียงคนจริง · ใช้กับสายถัดไป")}
+      </p>
+    </fieldset>
+  );
+}
+
 // ------------------------------------------------------------------ setup (who / how / what)
 
 type Mode = "voice" | "auto" | "manual";
 
+type DemoVoices = { voices: DemoVoiceOption[]; current: Record<string, string> } | null;
+
 function SetupPanel({
   elders,
   elderId,
+  voices,
   mode,
   scenarios,
   scenarioId,
@@ -220,6 +302,7 @@ function SetupPanel({
 }: {
   elders: { id: string; name: string; status: ElderStatus }[];
   elderId: string;
+  voices: DemoVoices;
   mode: Mode;
   scenarios: DemoScenario[];
   scenarioId: string | null;
@@ -232,6 +315,8 @@ function SetupPanel({
 }) {
   const voice = mode === "voice";
   const auto = mode === "auto";
+  // The picker only for demo elders, and only when there is more than one ready-made voice.
+  const pick = !!voices && voices.voices.length > 1 && elderId in voices.current;
   return (
     <aside
       aria-label="ตั้งค่าสาย"
@@ -266,9 +351,19 @@ function SetupPanel({
         </div>
       </fieldset>
 
+      {pick && voices && (
+        <VoicePicker
+          key={elderId}
+          elderId={elderId}
+          options={voices.voices}
+          initial={voices.current[elderId] ?? "default"}
+          disabled={live || pending}
+        />
+      )}
+
       <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
         <legend className="mb-2 flex items-center gap-2 p-0 text-[15px] font-bold text-ink">
-          <SetupNo n={2} /> คุยแบบไหน
+          <SetupNo n={pick ? 3 : 2} /> คุยแบบไหน
         </legend>
         <div
           role="radiogroup"
@@ -314,7 +409,7 @@ function SetupPanel({
       {!voice && (
         <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
           <legend className="mb-2 flex items-center gap-2 p-0 text-[15px] font-bold text-ink">
-            <SetupNo n={3} /> {auto ? "ผู้สูงอายุจำลองจะเล่าเรื่อง" : "เลือกสถานการณ์"}
+            <SetupNo n={pick ? 4 : 3} /> {auto ? "ผู้สูงอายุจำลองจะเล่าเรื่อง" : "เลือกสถานการณ์"}
           </legend>
           <div role="radiogroup" aria-label="บทสนทนา" className="flex flex-wrap gap-2">
             {scenarios.map((s) => {
@@ -568,9 +663,11 @@ function PhoneMock({
 export function DemoRunner({
   elders,
   scenarios,
+  voices = null,
 }: {
   elders: { id: string; name: string; status: ElderStatus }[];
   scenarios: DemoScenario[];
+  voices?: DemoVoices;
 }) {
   const [state, action, pending] = useActionState<DemoState, FormData>(runDemoAction, {
     kind: "idle",
@@ -1003,6 +1100,7 @@ export function DemoRunner({
         <SetupPanel
           elders={elders}
           elderId={elderId}
+          voices={voices}
           mode={mode}
           scenarios={scenarios}
           scenarioId={scenarioId}

@@ -35,7 +35,7 @@ from app.ai.live_call import (
 )
 from app.ai.transcribe import presign_transcribe_url
 from app.deps import Deps
-from app.domain.assistant_settings import voice_presets
+from app.domain.assistant_settings import AssistantSettings, voice_presets
 from app.domain.models import Elder, TranscriptTurn
 from app.domain.red_flags import check_transcript
 from app.repo.dynamo import DynamoRepo
@@ -552,6 +552,49 @@ def _tts_response(body: TtsIn, deps: Deps, cue: str | None = None) -> Response:
             "X-TTS-Reason": speech.reason,
         },
     )
+
+
+def _demo_elder_ids(deps: Deps) -> set[str]:
+    return {e.id for e in deps.repo.list_elders_by_osm(DEMO_OSM_ID)}
+
+
+@router.get("/voices")
+def demo_voices(deps: DepsDep) -> dict[str, Any]:
+    """The ready-made voices (never a cloned one) and the one each demo elder uses now.
+    Only the demo อสม.'s elders: a real family's choice is changed in /family/settings only."""
+    s = deps.settings
+    presets = voice_presets(s.tts_voice_presets, s.elevenlabs_voice_id)
+    current = {}
+    for eid in sorted(_demo_elder_ids(deps)):
+        chosen = deps.repo.get_assistant_settings(eid)
+        key = chosen.voice if chosen else "default"
+        current[eid] = key if key in presets else "default"
+    return {
+        "voices": [
+            {"key": k, "label": v["label"], "gender": v["gender"]} for k, v in presets.items()
+        ],
+        "current": current,
+    }
+
+
+class DemoVoiceIn(BaseModel):
+    elder_id: str = Field(min_length=1, max_length=64)
+    voice: str = Field(min_length=1, max_length=40)
+
+
+@router.post("/voice")
+def set_demo_voice(body: DemoVoiceIn, deps: DepsDep) -> dict[str, Any]:
+    """The presenter switches น้องหลาน's voice (male / female words follow it) for a demo elder."""
+    if body.elder_id not in _demo_elder_ids(deps):
+        raise HTTPException(404, "elder_not_found")
+    s = deps.settings
+    if body.voice not in voice_presets(s.tts_voice_presets, s.elevenlabs_voice_id):
+        raise HTTPException(422, "unknown_voice")
+    current = deps.repo.get_assistant_settings(body.elder_id) or AssistantSettings()
+    deps.repo.put_assistant_settings(
+        body.elder_id, current.model_copy(update={"voice": body.voice})
+    )
+    return {"ok": True, "voice": body.voice}
 
 
 @router.post("/reset")

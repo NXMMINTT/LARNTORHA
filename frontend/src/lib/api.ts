@@ -313,6 +313,15 @@ export const warmCall = (body: { call_id: string; elder_id?: string }, who: "osm
 
 export const resetDemo = () => call<{ ok: boolean }>("POST", "/v1/demo/reset", { body: {} });
 
+export type DemoVoiceOption = { key: string; label: string; gender: "male" | "female" };
+/** Ready-made voices and the one each demo elder uses (demo อสม.'s elders only). */
+export const getDemoVoices = () =>
+  call<{ voices: DemoVoiceOption[]; current: Record<string, string> }>("GET", "/v1/demo/voices");
+export const setDemoVoice = (elderId: string, voice: string) =>
+  call<{ ok: boolean; voice: string }>("POST", "/v1/demo/voice", {
+    body: { elder_id: elderId, voice },
+  });
+
 /**
  * น้องหลาน's voice: one sentence → audio (ElevenLabs behind the backend, cached there).
  * null = say it as text (the backend answered 204: TTS down, too long or over the call's cap).

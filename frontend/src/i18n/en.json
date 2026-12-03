@@ -1269,5 +1269,11 @@
 "พิมพ์รหัสเชื่อมของคุณในแชต": "Type your link code in the chat",
 "สร้างรหัสเชื่อมเฉพาะของคุณ แล้วพิมพ์ในแชต": "Create your own link code, then type it in the chat",
 "แตะวันเพื่อดูหลักฐานและบทสนทนา": "Tap a day to see the evidence and the conversation",
-"AI ไม่แนะนำยา ขนาดยา หรือการรักษา และไม่ถามเรื่องเงินหรือรหัส OTP ถ้าผู้สูงอายุเล่าว่ามีคนโทรมาถาม ให้ระวังมิจฉาชีพ · ผู้สูงอายุสั่งหยุดสายได้ทุกเมื่อ ระบบจะแจ้งลูกหลานให้โทรเอง": "The AI never advises on medicine, doses or treatment, and never asks about money or OTP codes. If an elder says someone called asking, warn them about scammers · Elders can stop the calls at any time; the family is then told to call themselves"
+"AI ไม่แนะนำยา ขนาดยา หรือการรักษา และไม่ถามเรื่องเงินหรือรหัส OTP ถ้าผู้สูงอายุเล่าว่ามีคนโทรมาถาม ให้ระวังมิจฉาชีพ · ผู้สูงอายุสั่งหยุดสายได้ทุกเมื่อ ระบบจะแจ้งลูกหลานให้โทรเอง": "The AI never advises on medicine, doses or treatment, and never asks about money or OTP codes. If an elder says someone called asking, warn them about scammers · Elders can stop the calls at any time; the family is then told to call themselves",
+"เสียงน้องหลาน": "Nong Larn's voice",
+"เสียงผู้ชาย": "Male voice",
+"แทนตัวว่า ผม · ลงท้าย ครับ": "Says \"phom\" · ends with \"khrap\"",
+"แทนตัวว่า หนู · ลงท้าย ค่ะ": "Says \"nu\" · ends with \"kha\"",
+"เสียงสำเร็จรูป ไม่ได้โคลนเสียงคนจริง · ใช้กับสายถัดไป": "Ready-made voices, never a cloned real voice · used from the next call",
+"เปลี่ยนเสียงไม่สำเร็จ": "Could not change the voice"
 }
