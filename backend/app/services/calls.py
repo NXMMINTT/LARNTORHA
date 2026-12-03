@@ -23,7 +23,7 @@ from app.domain.models import (
     PendingFollowUp,
     TranscriptTurn,
 )
-from app.domain.status import CARD_FOR_STATUS, compute_status
+from app.domain.status import CARD_FOR_STATUS, compute_status, enough_history
 
 log = logging.getLogger("larntorha.calls")
 
@@ -271,7 +271,12 @@ def process_call(deps: Deps, req: CallIn, now: datetime | None = None) -> dict[s
     ):
         try:
             current = repo.get_elder(elder.id)
-            if current and current.consents.osm_share and current.consents.record_conversation:
+            if (
+                current
+                and current.consents.osm_share
+                and current.consents.record_conversation
+                and enough_history(repo.list_calls(elder.id, 14))
+            ):
                 repo.write_pending_followup(
                     PendingFollowUp(elder_id=elder.id, call_id=call.id, observed_at=now),
                     expected=None,

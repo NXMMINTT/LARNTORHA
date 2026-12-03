@@ -167,6 +167,51 @@ RED_TERMS[FALL_HURT_LABEL] = []  # a label of its own (cards, R7 kinds); only af
 
 # "ล้ม" told as something from the past is not a fall to check now (eval tricky-fall-last-year).
 _PAST_FALL = re.compile(r"เคย|ปีก่อน|ปีที่แล้ว|ปีกลาย|เดือนก่อน|เดือนที่แล้ว|นานแล้ว|ตอนเด็ก|สมัยก่อน")
+_RECENT_FALL = re.compile(r"วันนี้|เมื่อเช้า|เมื่อกี้|เมื่อวาน|ตอนนี้|เพิ่ง|ล่าสุด")
+_FALL_WORD = re.compile(r"หกล้ม|ล้ม")
+_RECOVERED_FALL = re.compile(r"หายดี(?:นาน)?แล้ว|เดินได้(?:ตาม)?ปกติ")
+
+
+def _falls_are_historical(text: str) -> bool:
+    """All fall mentions must have old-event evidence; ambiguous/new falls return False."""
+    # "หายดีนานแล้ว" describes recovery, not the time of a subsequent fall.
+    text = _RECOVERED_FALL.sub("", text)
+    found = False
+    for clause in re.split(r"แต่|ส่วน|[.,!?;\n]", text):
+        previous_end = 0
+        for fall in _FALL_WORD.finditer(clause):
+            prefix = clause[: fall.start()]
+            historical = list(_PAST_FALL.finditer(prefix))
+            recent = list(_RECENT_FALL.finditer(prefix))
+            suffix = clause[fall.end() :]
+            # "เคยล้มเมื่อเช้า" is recent, despite the preceding "เคย".
+            if re.match(
+                r"\s*(?:ไป|อีก|แล้ว)?\s*(?:วันนี้|เมื่อเช้า|เมื่อกี้|เมื่อวาน|ตอนนี้|เพิ่ง|ล่าสุด)",
+                suffix,
+            ) or re.match(r"\s*อีก", suffix):
+                return False
+            if recent and (not historical or recent[-1].start() > historical[-1].start()):
+                return False
+            if previous_end:
+                return False  # multiple falls in one unseparated clause are ambiguous
+            if not historical and not re.match(
+                r"\s*(?:เมื่อ)?(?:ปีก่อน|ปีที่แล้ว|ปีกลาย|เดือนก่อน|เดือนที่แล้ว)", suffix
+            ):
+                return False
+            found = True
+            previous_end = fall.end()
+    return found
+
+
+def _resolved_past_fall(text: str) -> bool:
+    """Old AND explicitly recovered; old wording alone remains yellow (existing policy).
+
+    This only filters yellow fall hits, never red hits. It is not a medical assessment.
+    """
+    return any(not _negated(text, m.start()) for m in _RECOVERED_FALL.finditer(text)) and (
+        _falls_are_historical(text)
+    )
+
 
 YELLOW_TERMS: dict[str, list[str]] = {
     "ล้ม": ["หกล้ม", "ล้ม"],
@@ -343,6 +388,8 @@ def check_transcript(turns: Sequence[TranscriptTurn]) -> RuleResult:
                 result.flags.append(flag)
             if h.negated:
                 continue
+            if h.level == "yellow" and h.label == "ล้ม" and _resolved_past_fall(turn.text):
+                continue
             if h.level == "red":
                 result.risk = "red"
                 if result.urgent_term is None:
@@ -370,9 +417,7 @@ def urgent_since_ai(turns: Sequence[TranscriptTurn]) -> tuple[str, bool] | None:
             tail.append(t.text)
     if not tail:
         return None
-    r = check_transcript(
-        [*asked, TranscriptTurn(speaker="elder", text=" ".join(reversed(tail)))]
-    )
+    r = check_transcript([*asked, TranscriptTurn(speaker="elder", text=" ".join(reversed(tail)))])
     if r.risk != "red" or not r.urgent_term:
         return None
     return r.urgent_term, r.self_harm
@@ -396,4 +441,4 @@ def fall_since_ai(turns: Sequence[TranscriptTurn]) -> bool:
     if any(h.level == "red" and not h.negated for h in hits):
         return False
     falls = [h for h in hits if h.label == "ล้ม" and not h.negated]
-    return bool(falls) and not _PAST_FALL.search(_SPACE.sub("", text))
+    return bool(falls) and not _falls_are_historical(text)

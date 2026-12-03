@@ -4,6 +4,16 @@
 > 28 พ.ย. 2026 กลางวัน Kiro ทำงานแทน · ตั้งแต่ 28 พ.ย. ค่ำ Claude Code กลับมาทำคนเดียว (กฎเดิมใน `.kiro/steering/working-rules.md`)
 > ระบบจริง: ECS service `larntorha` (stack `larntorha-app`) · deploy: git archive → S3 `source/larntorha.zip` → CodeBuild `larntorha-images` (TAG) → update stack เปลี่ยน `ImageTag`
 
+## 3 ธ.ค. — Scenario contract / backend (branch แยก; ยังไม่ deploy)
+
+- ฐาน `main=8931e478d9c3c6457329242532ca86acad201fa5`; ยืนยัน live `b26-e9b0c58` อยู่ใน main แล้ว และเก็บงานหน้า อสม. ใหม่ของ main ไว้ครบ ไม่มี diff frontend
+- เพิ่ม `docs/CARD-SCENARIOS.md` และ fixture สมมติ 32 กรณี แยก `risk_level`, history-aware `status`, `card_kind`, ผู้รับ และคิวติดตาม; pytest วิ่ง pipeline จริงกับ MemoryRepo/DynamoRepo ผ่าน Moto โดย stub LLM/LINE และปิด network
+- SC-020: เหตุล้มเก่าที่ระบุว่าฟื้นตัวแล้วไม่เพิ่ม yellow จาก keyword ล้มอย่างเดียว; เหตุเก่าไม่ยืนยันว่าหายยัง yellow ตามเทสต์เดิม; ทดสอบเหตุใหม่/คำปฏิเสธ/แดงและไม่ล้างเหตุแดงก่อนหน้า ทั้ง in-call/finalization
+- SC-032: คิว `needs_review` ใช้ `enough_history` เดียวกับ status; ประวัติไม่พอไม่สร้างคิวความเปลี่ยนแปลง มนุษย์ยังต้องยืนยันเปิดงาน
+- เทสต์ใหม่ focused 88 ผ่าน (32 × 2 repos + data invariants + temporal safeguards 23); Ruff ผ่าน, mypy 58 source files ผ่าน; ทั้ง backend 504 cases รันครบครั้งละหนึ่งครั้งแบบแยก process ได้ 503 passed / 1 failed (baseline ภาษาถิ่นด้านล่าง), ไม่มี skip; ไม่ใช่ผลทดสอบ Bedrock/เสียง/LINE จริง
+- พบ baseline failure เดิม `tests/test_dialects.py::test_every_example_is_caught_and_negations_are_not_red`: ไม่มี JSON ภาษาถิ่นใน clean checkout (`backend/.gitignore` ignore `data/`); ทดลองบน main `8931e47` เดิมได้ 1 failed/1 passed เช่นกัน ไม่ใช่ regression จากแพตช์นี้ ไม่ข้าม/เปลี่ยน expectation เพื่อกลบผล
+- เก็บงานใน `feature/card-scenario-contract` เพื่อ review; ยังไม่ merge main/deploy และไม่เปลี่ยน AWS resources, AgentCore Runtime หรือ keep-warm ต้องจัดการ fixture และทบทวน policy ก่อน release
+
 ## Deploy ล่าสุด
 | วันที่ | ImageTag | task def | ทำอะไร |
 |---|---|---|---|
