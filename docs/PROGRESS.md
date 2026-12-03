@@ -4,15 +4,20 @@
 > 28 พ.ย. 2026 กลางวัน Kiro ทำงานแทน · ตั้งแต่ 28 พ.ย. ค่ำ Claude Code กลับมาทำคนเดียว (กฎเดิมใน `.kiro/steering/working-rules.md`)
 > ระบบจริง: ECS service `larntorha` (stack `larntorha-app`) · deploy: git archive → S3 `source/larntorha.zip` → CodeBuild `larntorha-images` (TAG) → update stack เปลี่ยน `ImageTag`
 
-## 3 ธ.ค. — Runtime examples → การ์ด (ตรวจครบ; อนุมัติ deploy เว็บแล้ว)
+## 3 ธ.ค. — Runtime examples → การ์ด (deploy b27 แล้ว; ตรวจซ้ำ 20:14 น.)
 
 - ต่อ catalog สมมติ 32 กรณีเข้า `BedrockAnalyzer` จริง ไม่ใช่มีแค่ tests/docs; เลือกไม่เกิน 4 ตัวอย่าง/6,500 characters ต่อ request จาก 28 answered-success cases ส่วน no-answer/pending/failure 4 กรณียังคุมด้วย backend
 - compiler แยก deliberately-wrong fixture responses ออกจาก positive teaching answers; schema/consent/กฎรวมประวัติ/คิวมนุษย์ยืนยันไม่เปลี่ยน และไม่ให้ AI กำหนด card/status/การส่งเอง
 - Bedrock จริง → backend → captured cards ผ่าน 44/44 (32 เดิม + 12 held-out ถ้อยคำใหม่): เรียกโมเดลสำเร็จ 40 / backend-only 4; raw model risk ตรง target 40/40, evidence เป็น quote ผู้สูงอายุและข้อความครอบครัวผ่าน validator เดิมทั้งหมด; ข้อมูลสมมติ ไม่ส่ง LINE จริง/เขียนฐานข้อมูล AWS
 - backend full regression รันครบ 587 cases ครั้งละหนึ่งครั้ง: 586 passed / 1 failed / 0 skipped; fail เดียวคือ JSON ภาษาถิ่นที่ไม่มีใน clean checkout ตาม baseline เดิม ผู้ใช้ยืนยันไม่ให้ขวางรอบการ์ด ไม่ลบ/skip/เปลี่ยนเทสต์
-- Ruff/mypy 60 source files ผ่าน; frontend build/typecheck/lint และ unit 101/101 ผ่าน; build wheel และติดตั้งนอก checkout ยืนยัน catalog 32 อยู่ใน artifact และ analyzer import ได้
+- Ruff/mypy 60 source files ผ่าน; frontend build/typecheck/lint และ unit 101/101 ผ่าน; Chrome local 7 ผ่าน/1 skip เดิมที่ต้องมี isolated follow-up fixture; build wheel และติดตั้งนอก checkout ยืนยัน catalog 32 อยู่ใน artifact และ analyzer import ได้
 - ผู้ใช้อนุมัติชัดเจนผ่านฟอร์ม: รวมเข้า main และ deploy เว็บผ่าน pipeline เดิมหลังตรวจครบ รวมหน้า อสม. ใหม่ใน main ด้วย; รอบนี้ไม่เปลี่ยน AgentCore Runtime/Memory/เสียง/keep-warm หรือ resource อื่น ดูรายละเอียด/ข้อจำกัด `docs/CARD-SCENARIOS.md`
-- ตรวจ preflight 3 ธ.ค. 16:44 น. (UTC+07): live ยัง `b26-e9b0c58` / `larntorha:29`, healthy และ source เป็น ancestor ของ main; มี build วันนี้ก่อนรอบนี้ 1 รอบ; สถานะ deploy จะบันทึกหลังตรวจ ECS/endpoints จริง ไม่อ้างจาก build อย่างเดียว
+- ตรวจ preflight 3 ธ.ค. 16:44 น. (UTC+07): ขณะนั้น live `b26-e9b0c58` / `larntorha:29`, healthy และ source เป็น ancestor ของ main; มี build วันนี้ก่อนรอบนี้ 1 รอบ (เป็นข้อมูลก่อน rollout ไม่ใช่สถานะระบบปัจจุบัน)
+- รวม/push CodeCommit main เป็น `a3c52972796f1cefb91e90053f7e5d52edf98ac8`; build `b27-a3c5297` สำเร็จ ตรวจ S3 checksum/archive comment และอ่าน source/catalog/policy 8 ไฟล์จาก ECR image ตรงกับ commit จริง
+- รอบ rollout แรกผ่าน AWS/healthy แต่ตัวตรวจของ Hermes เทียบรายการ container ตามลำดับ ทำให้สั่งคืน `b26` โดยผิดพลาด: ECS สลับลำดับ `Main`/`backend` ทั้งที่ config เมื่อจับคู่ตามชื่อไม่ต่างนอกจาก image; แก้เฉพาะตัวตรวจนอก repo และพิสูจน์ว่าไม่ยอมผ่านเมื่อ CPU/environment/secret reference/command เปลี่ยน
+- ตรวจ rollback เสร็จที่ `b26` / `larntorha:31` healthy แล้วก่อนลอง artifact `b27` เดิมอีกครั้ง ไม่ build ใหม่/ไม่แก้โค้ดแอปเพิ่ม; ก่อน retry มี app stack updates วันนี้ 3 รอบรวม rollback (retry เป็นรอบที่ 4 ไม่เกินเพดาน 5)
+- ผลสุดท้าย 3 ธ.ค. 17:39 น. (UTC+07): `b27-a3c5297` / `larntorha:32`, stack UPDATE_COMPLETE, ECS rollout COMPLETED, task RUNNING/HEALTHY, backend/frontend digests ตรง ECR ที่ตรวจ source แล้ว; task config เมื่อจับคู่ตามชื่อเปลี่ยนเฉพาะ image ไม่มี environment/secret reference/role เปลี่ยน
+- `/login`, `/`, `/register` 200; `/demo`, `/call` 307 → `/login`; log ของ task ใหม่ตั้งแต่เริ่มจนถึงตรวจรอบแรกไม่พบ matching error; AgentCore DEFAULT v19/READY คงเดิม อ่านซ้ำ 20:14 น. ยังเป็น task/release/digests/HTTP results และ endpoint เดิม โดยไม่ deploy ซ้ำ รายละเอียด `docs/RELEASE-b27.md`
 
 ## 3 ธ.ค. — Scenario contract / backend (รอบแรกก่อนต่อ runtime; สถานะขณะนั้น)
 
@@ -27,6 +32,7 @@
 ## Deploy ล่าสุด
 | วันที่ | ImageTag | task def | ทำอะไร |
 |---|---|---|---|
+| 3 ธ.ค. 17:39 | `b27-a3c5297` | `larntorha:32` | ต่อ 32 contract เข้า analysis prompt (สูงสุด 4 examples ต่อ request; 28 positive + 4 backend-only) + scoped fall/history safeguards และเก็บ UI อสม. ของ main; model/card evaluation 44/44, backend 586 ผ่าน/1 baseline dialect-data fail ที่ผู้ใช้ยอมรับ, frontend 101 ผ่าน, Chrome 7 ผ่าน/1 optional skip; ใช้ template เดิม เปลี่ยนแค่ ImageTag; ECS/digests/HTTP ผ่าน, logs ช่วงตรวจ 0 matching error, AgentCore v19 คงเดิม; ตรวจซ้ำ 20:14 ผ่าน; rollback `ImageTag=b26-e9b0c58` (template เดิม) ดู `docs/RELEASE-b27.md` |
 | 3 ธ.ค. | `b26-e9b0c58` | `larntorha:29` | หน้า /login กับ /register เป็นการ์ดคู่ แผงชมพูสไลด์ข้ามการ์ด (ViewTransition) · /register ทีละขั้น สไลด์ข้าง มี nav · รหัส อสม. ไม่บังคับ (ไม่มี อสม. = ส่งลูกหลานอย่างเดียว) · หน้าแรก/footer/ปุ่ม TH-EN ใน header · ตาราง test-report ภาษาอังกฤษไม่ล้นจอ · เทส: backend ruff · mypy · pytest 416 · frontend lint · tsc · vitest 101 · build · Playwright ผ่าน · เช็กก่อน deploy: `b25-c43d9d7` อยู่ใน main · ตรวจแล้ว `/` `/login` `/register` `/family` `/family/call` 200, `/demo` `/call` 307, ECS rollout COMPLETED, log 15 นาที 0 error · agent ไม่ได้ deploy (มี `recall_gate.py` จาก 8fb7ae3 รอ) · rollback = `ImageTag=b25-c43d9d7` (template เดิม) |
 | 2 ธ.ค. คืน | `b25-c43d9d7` | `larntorha:28` | E7 เสียงพูดแทรกถูกถอดความ → red_flags · R7 การ์ดแดง 1 ใบต่อหมวด + การ์ดหลังวางสายรวมทุกหมวด · E12 ล้ม = เหลือง + ถามต่อทันที · S2 รหัสบัญชีเดโมใหม่ (secret `DemoOsmPassword`, template เปลี่ยน) · T10 · UI 44 px · S3 S4 R12 · เทส: backend 403 · vitest 99 · build · Playwright 21 (+1 skip) · eval red 12/12 acc 96.6% (29 ชุด) · dialects ผ่าน · เช็กก่อน deploy: `b24-c627646` อยู่ใน main · ตรวจแล้ว `/` `/login` `/family` `/family/call` 200, `/demo` `/call` 307, ECS rollout COMPLETED, log 0 error · ล็อกอินบัญชีเดโม: รหัสเดิมถูกปฏิเสธ รหัสใหม่เข้าได้ · warm cache: หญิง ใหม่ 1 (คำถามเรื่องล้ม) · ชาย ใหม่ 30 · ล้ม 0 · agent ไม่เปลี่ยน · rollback = `ImageTag=b24-c627646` + template ของ b24 (ต้องคืน template ด้วย เพราะ image เดิมไม่รู้จัก `DEMO_OSM_PASSWORD` แต่ไม่พัง; รหัสเดโมจะกลับเป็นค่าเดิมหลังรีเซ็ตเดโม) |
 | 2 ธ.ค. | `b24-c627646` | `larntorha:27` | merge b23 (CodeCommit) เข้า main + แก้ `DemoRunner.tsx` ที่ชน · รีวิว b23 (CODE-REVIEW B1–B5): ลบ rolling notes ใน `delete_tester.py` และตอนรีเซ็ตเดโม · เสียงผู้หญิง Erin (`TtsVoicePresets`, template เปลี่ยน) · คง `RollingMemoryEnabled=true` · agent: CDK diff ไม่มีความต่าง (ไม่ deploy) · เทส: backend 374 · frontend vitest 92 + build · Playwright 21 (+1 skip) · eval Bedrock red 10/10 acc 96.2% · dialects ผ่าน · เช็กก่อน deploy: `b23-141c4cd` อยู่ใน main · ตรวจแล้ว `/` `/login` `/family` `/family/call` 200, `/demo` `/call` 307 → `/login`, log ไม่มี error · `warm_voice_cache.py --gender female`: ใหม่ 33 · ล้ม 0 · rollback = `ImageTag=b23-141c4cd` + template ก่อนหน้า (ไม่มี `TtsVoicePresets`) |
@@ -98,8 +104,12 @@ aws secretsmanager get-secret-value --secret-id "$ARN" --region ap-southeast-1 -
 พ.ย. **$56.44** + ธ.ค. 1–2 **$12.29** = **$68.73** (ก่อนหักเครดิต · ธ.ค. ส่วนใหญ่ AgentCore $7.89, Bedrock $1.48 · ElevenLabs คิดนอก AWS)
 
 ## ยอดใช้จ่ายสะสม (ก่อนหักเครดิต, Cost Explorer) — รายงานทุกครั้งที่สรุปงาน
+
+ตรวจซ้ำรอบการ์ด 3 ธ.ค.: รวมช่วง 1 พ.ย.–2 ธ.ค. ตามวันที่ UTC ของ Cost Explorer **$85.90 ก่อนเครดิต/คืนเงิน** (คำนวณจากยอดไม่ปัดเศษ; ช่วง ธ.ค. ยัง estimated และไม่รวม requests/build รอบการ์ดบ่ายนี้) ไม่ปรับ scheduler/keep-warm/runtime จากผลบิลรอบนี้
+
 | วันที่ดู | พ.ย. สะสม | หมายเหตุ |
 |---|---|---|
+| 3 ธ.ค. รอบการ์ด | $56.85 | ธ.ค. 1–2 UTC = $29.04 (estimated); รวมจากยอดไม่ปัดเศษ $85.90; ไม่รวม requests/build รอบการ์ดนี้ |
 | 3 ธ.ค. เช้า | $56.44 | ธ.ค. 1–2 = $12.29 · รวม $68.73 |
 | 2 ธ.ค. 00:30 | $56.44 | Cost Explorer ยังไม่มีตัวเลขของ ธ.ค. (ล่าช้า) |
 | 29 พ.ย. ค่ำ | $48.26 | ก่อนเปิด keep-warm ช่วงแข่ง · คาดถึง 9 ธ.ค. เพิ่ม ~$115–195 (`docs/COST.md`) |

@@ -1,6 +1,6 @@
 # LarnTorHa — Scenario Contract v1
 
-สถานะ: ต่อ 32 scenario เข้าสู่ runtime prompt แล้ว; ผ่านการทดสอบด้านล่างและผู้ใช้อนุมัติ merge main/deploy เว็บหลังตรวจครบ (3 ธ.ค. 2026); ไม่ใช่ผลรับรองทางคลินิก
+สถานะ: ต่อ 32 scenario เข้าสู่ runtime prompt และ deploy `b27-a3c5297` จาก main แล้ว (3 ธ.ค. 2026, ตรวจเสร็จ 17:39 น. UTC+07); อ่านซ้ำ 20:14 น. ยัง healthy และ digests/HTTP ตรงเดิม ดู `docs/RELEASE-b27.md`; ไม่ใช่ผลรับรองทางคลินิก
 ข้อมูลทุกสายเป็นข้อมูลสมมติ ตั้งต้นจาก source ของ b26-e9b0c58 แล้วรวมบน CodeCommit main 8931e478d9c3c6457329242532ca86acad201fa5 โดยเก็บงานหน้า อสม. ใหม่ไว้ครบ
 ไม่เปลี่ยน AgentCore Runtime/Memory/เสียง/keep-warm; ชุด pytest เป็น offline ส่วน evaluator แยกเรียก Bedrock จริงด้วยข้อมูลสมมติ ไม่ส่ง LINE จริงหรือเขียนฐานข้อมูล AWS
 
@@ -294,7 +294,7 @@ pytest จำลองคำตอบ LLM แล้วเรียก merge/fall
 - ใช้โมเดลเดียวกับเว็บจริง `anthropic.claude-sonnet-5`, region `ap-southeast-1`, Guardrail version 2; รวม successful model requests 40, input tokens 353,656 / output tokens 30,258
 - raw model risk ตรง target ทั้ง 40; audit raw/final evidence ไม่พบข้อความที่ไม่ใช่ quote ผู้สูงอายุ และข้อความครอบครัวผ่าน validator เดิมทุกกรณี
 - pytest ทั้ง backend เก็บครบ 587 cases ครั้งละหนึ่งครั้ง: 586 ผ่าน / 1 ตก / 0 skip; ข้อเดียวที่ตกคือ baseline `tests/test_dialects.py::test_every_example_is_caught_and_negations_are_not_red` เพราะไฟล์ input JSON ไม่อยู่ใน clean checkout ไม่ใช่เทสต์ถูกลบ ผู้ใช้ยอมรับยกเว้นข้อนี้เฉพาะรอบการ์ด โดยไม่แก้ expectation/skip
-- Ruff, mypy (60 source files), frontend build/typecheck/lint และ unit 101/101 ผ่าน
+- Ruff, mypy (60 source files), frontend build/typecheck/lint และ unit 101/101 ผ่าน; Chrome กับ backend จำลองในเครื่องผ่าน 7 ข้อ/skip เดิม 1 ข้อที่ต้องมี isolated follow-up fixture (ไม่ได้อ้างว่าข้อนั้นผ่าน)
 - ใช้ MemoryRepo และ LINE capture เฉพาะใน evaluator: ไม่พิสูจน์ LINE delivery, STT/TTS, สายเสียงจริง หรือความถูกต้องเชิงคลินิก
 - 32 teaching cases เป็นการตรวจ wiring ไม่ใช่ independent accuracy; 12 held-out เป็นเพียง paraphrase checks ขนาดเล็กจาก contract เดียวกัน ไม่ใช่ชุดผู้ป่วยอิสระหรือหลักประกันว่าจะเข้าใจทุกประโยค
 - เรียกซ้ำได้จาก `backend`: `python scripts/eval_card_scenarios.py --model anthropic.claude-sonnet-5 --region ap-southeast-1 --guardrail-id <existing-id> --guardrail-version 2 --extra-cases tests/fixtures/card_scenarios_holdout_v1.json --workers 2 --report <outside-repo-report.json>` (เรียก Bedrock มีค่าใช้จ่าย)
