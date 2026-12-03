@@ -53,7 +53,7 @@ const LIMITS = [
 
 export default function GuidePage() {
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-6 lg:px-10">
+    <div className="flex w-full flex-col gap-6 px-4 py-6 sm:px-6 lg:px-10 lg:py-8 2xl:px-14">
       <div>
         <h1 className="m-0 text-[26px] font-extrabold text-ink">คู่มือ อสม.</h1>
         <p className="m-0 mt-1 text-ink-muted">หลานโทรหาเป็นผู้ช่วยของ อสม. ไม่ได้มาแทน อสม. หรือลูกหลาน</p>

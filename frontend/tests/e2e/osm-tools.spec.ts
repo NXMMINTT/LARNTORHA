@@ -34,7 +34,8 @@ test("osm tools: feedback, follow-up, weekly count, transcript page", async ({ p
   await expect(panel.getByText("ไปดูที่บ้านแล้ว")).toBeVisible();
   await page.goto("/dashboard");
   const week = page.getByRole("region", { name: "การติดตามสัปดาห์นี้" });
-  await expect(week.getByText("การติดตามสัปดาห์นี้ (1)")).toBeVisible();
+  // heading: title + the week total in a pill (redesign 2026-12-03)
+  await expect(week.getByRole("heading", { level: 2 })).toHaveText(/การติดตามสัปดาห์นี้\s*1$/);
 
   // reading a call back: transcripts are not kept by default
   await page.goto("/dashboard/elders/eld_somsri");

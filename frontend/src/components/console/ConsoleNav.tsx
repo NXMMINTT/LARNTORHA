@@ -23,6 +23,7 @@ import { useEffect, useState } from "react";
 
 import { logoutAction } from "@/app/login/actions";
 import { Logo } from "@/components/Brand";
+import { LangToggle } from "@/components/i18n/LangToggle";
 
 export interface ConsoleUser {
   name: string;
@@ -77,10 +78,12 @@ export function ConsoleNav({
   user,
   counts,
   demo,
+  lang,
 }: {
   user: ConsoleUser;
   counts: { visitFirst: number; tasks: number; elders: number };
   demo: boolean;
+  lang: "th" | "en";
 }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -150,12 +153,13 @@ export function ConsoleNav({
         <Link href="/dashboard" aria-label="หลานโทรหา ภาพรวมวันนี้" className="flex items-center">
           <Logo priority className="h-9 w-auto" />
         </Link>
-        <span aria-hidden className="size-11" />
+        <LangToggle lang={lang} inline />
       </header>
 
       {/* ---------------------------------------------------------- desktop top bar */}
       <div className="sticky top-0 z-30 hidden min-h-16 items-center justify-between gap-4 border-b border-slate-200 bg-white/95 px-10 backdrop-blur lg:ml-64 lg:flex">
-        <span className="text-[15px] font-semibold text-ink-muted">{pageTitle(pathname)}</span>
+        <span className="text-[15px] font-semibold text-ink">{pageTitle(pathname)}</span>
+        <LangToggle lang={lang} inline />
       </div>
 
       {/* ---------------------------------------------------------- overlay (mobile) */}

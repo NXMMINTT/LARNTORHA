@@ -38,7 +38,7 @@ export default async function TestReportPage({
   ];
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 lg:px-10">
+    <div className="flex w-full flex-col gap-6 px-4 py-6 sm:px-6 lg:px-10 lg:py-8 2xl:px-14">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="m-0 text-[26px] font-extrabold text-ink">ผลการทดสอบ</h1>

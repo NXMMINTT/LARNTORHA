@@ -5,8 +5,12 @@ import {
   CalendarClock,
   ChartColumn,
   Clock,
+  Frown,
   MessageCircleWarning,
   Phone,
+  PhoneOff,
+  Pill,
+  UserRound,
   Siren,
   type LucideIcon,
 } from "lucide-react";
@@ -16,7 +20,9 @@ import type { ReactNode } from "react";
 import { formatThaiDate, formatThaiTime } from "@/lib/format";
 import type { AreaTrend, FamilyUnlinked, ScheduleItem, StreakItem } from "@/lib/types";
 
-const card = "rounded-2xl border border-slate-200 bg-white";
+export const softCard =
+  "rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)]";
+const card = softCard;
 
 /** Same frame for the three side panels: title + count, a divided list, an optional note. */
 function Panel({
@@ -36,17 +42,21 @@ function Panel({
 }) {
   return (
     <section className={`${card} flex h-full flex-col`}>
-      <div className="border-b border-slate-100 px-5 py-4">
-        <h2 className="m-0 flex items-center gap-2 text-[17px] font-bold text-ink">
-          <I aria-hidden className="size-5 text-ink-muted" />
+      <div className="px-5 pt-5 pb-3">
+        <h2 className="m-0 flex items-center gap-2.5 text-[17px] font-bold text-ink">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
+            <I aria-hidden className="size-5" />
+          </span>
           <span className="flex-1">{title}</span>
           {count !== undefined && (
-            <span className="text-[15px] font-semibold tabular-nums text-ink-muted">{count}</span>
+            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[14px] font-semibold tabular-nums text-ink">
+              {count}
+            </span>
           )}
         </h2>
-        {sub && <p className="m-0 mt-1 text-[14px] text-ink-muted">{sub}</p>}
+        {sub && <div className="m-0 mt-2 text-[14px] text-ink-muted">{sub}</div>}
       </div>
-      <div className="flex-1 px-5 py-2">{children}</div>
+      <div className="flex-1 px-5 pb-3">{children}</div>
       {note && (
         <p className="m-0 border-t border-slate-100 px-5 py-3 text-[14px] text-ink-muted">{note}</p>
       )}
@@ -58,15 +68,13 @@ function Empty({ children }: { children: ReactNode }) {
   return <p className="m-0 py-3 text-[15px] text-ink-muted">{children}</p>;
 }
 
-const row = "flex min-h-12 items-center justify-between gap-3 py-2.5";
-
 // ------------------------------------------------------------------ today's calls
 
 const STATE: Record<ScheduleItem["state"], { label: string; cls: string }> = {
-  done: { label: "คุยแล้ว", cls: "text-ink-muted" },
-  no_answer: { label: "ไม่รับสาย 2 ครั้ง", cls: "font-semibold text-danger" },
-  unclear: { label: "ฟังไม่ชัด", cls: "font-semibold text-yellow-800" },
-  pending: { label: "รอโทร", cls: "text-ink-muted" },
+  done: { label: "คุยแล้ว", cls: "bg-ok-bg text-green-800" },
+  no_answer: { label: "ไม่รับสาย 2 ครั้ง", cls: "bg-danger-bg text-red-800" },
+  unclear: { label: "ฟังไม่ชัด", cls: "bg-warn-bg text-yellow-800" },
+  pending: { label: "รอโทร", cls: "bg-slate-100 text-ink-muted" },
 };
 
 export function SchedulePanel({ items }: { items: ScheduleItem[] }) {
@@ -76,7 +84,25 @@ export function SchedulePanel({ items }: { items: ScheduleItem[] }) {
       icon={CalendarClock}
       title="สายวันนี้"
       count={items.length}
-      sub={`คุยแล้ว ${n(["done"])} · ไม่รับ/ไม่ชัด ${n(["no_answer", "unclear"])} · รอโทร ${n(["pending"])}`}
+      sub={
+        <>
+          <span className="block">
+            คุยแล้ว {n(["done"])} · ไม่รับ/ไม่ชัด {n(["no_answer", "unclear"])} · รอโทร {n(["pending"])}
+          </span>
+          {items.length > 0 && (
+            <span
+              aria-hidden
+              className="mt-2.5 flex h-2 w-full overflow-hidden rounded-full bg-slate-100"
+            >
+              <span className="bg-ok" style={{ width: `${(n(["done"]) / items.length) * 100}%` }} />
+              <span
+                className="bg-warn"
+                style={{ width: `${(n(["no_answer", "unclear"]) / items.length) * 100}%` }}
+              />
+            </span>
+          )}
+        </>
+      }
     >
       {items.length === 0 ? (
         <Empty>วันนี้ไม่มีสายตามตาราง</Empty>
@@ -85,19 +111,24 @@ export function SchedulePanel({ items }: { items: ScheduleItem[] }) {
           {items.map((i) => {
             const s = STATE[i.state];
             return (
-              <li key={i.elder_id} className={row}>
+              <li
+                key={i.elder_id}
+                className="flex min-h-11 items-center justify-between gap-3 py-1.5"
+              >
                 <span className="flex min-w-0 items-center gap-3">
-                  <span className="w-12 shrink-0 text-[15px] tabular-nums text-ink-muted">
+                  <span className="w-14 shrink-0 rounded-md bg-slate-50 py-0.5 text-center text-[14px] font-medium tabular-nums text-ink-muted">
                     {i.call_time}
                   </span>
                   <Link
                     href={`/dashboard/elders/${i.elder_id}`}
-                    className="truncate py-3 text-[15px] font-semibold text-ink hover:underline"
+                    className="block truncate py-1.5 text-[15px] font-semibold text-ink hover:underline"
                   >
                     {i.name}
                   </Link>
                 </span>
-                <span className={`shrink-0 text-right text-[14px] ${s.cls}`}>
+                <span
+                  className={`shrink-0 rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${s.cls}`}
+                >
                   {s.label}
                   {i.state === "done" && i.duration_sec
                     ? ` ${Math.max(1, Math.round(i.duration_sec / 60))} นาที`
@@ -115,10 +146,10 @@ export function SchedulePanel({ items }: { items: ScheduleItem[] }) {
 
 // ------------------------------------------------------------------ multi-day signals
 
-const STREAK: Record<StreakItem["kind"], { label: string; unit: string }> = {
-  unreachable: { label: "ติดต่อไม่ได้", unit: "วันติด" },
-  meds: { label: "ลืมยา", unit: "สายติด" },
-  mood: { label: "ซึม/เหงา", unit: "สายติด" },
+const STREAK: Record<StreakItem["kind"], { label: string; unit: string; icon: LucideIcon }> = {
+  unreachable: { label: "ติดต่อไม่ได้", unit: "วันติด", icon: PhoneOff },
+  meds: { label: "ลืมยา", unit: "สายติด", icon: Pill },
+  mood: { label: "ซึม/เหงา", unit: "สายติด", icon: Frown },
 };
 
 export function StreaksPanel({ items }: { items: StreakItem[] }) {
@@ -132,23 +163,36 @@ export function StreaksPanel({ items }: { items: StreakItem[] }) {
       {items.length === 0 ? (
         <Empty>ไม่มีเรื่องที่เกิดซ้ำหลายวันติด</Empty>
       ) : (
-        <ul className="m-0 list-none divide-y divide-slate-100 p-0">
+        <ul className="m-0 flex list-none flex-col gap-2 p-0">
           {items.map((s) => {
             const m = STREAK[s.kind];
+            const I = m.icon;
             return (
-              <li key={`${s.elder_id}-${s.kind}`} className={row}>
-                <span className="min-w-0">
-                  <Link
-                    href={`/dashboard/elders/${s.elder_id}`}
-                    className="inline-flex min-h-11 items-center text-[15px] font-semibold text-ink hover:underline"
-                  >
-                    {s.name}
-                  </Link>
-                  <span className="block text-[14px] text-ink-muted">{m.label}</span>
-                </span>
-                <span className="shrink-0 text-[15px] font-semibold tabular-nums text-yellow-800">
-                  {s.count} {m.unit}
-                </span>
+              <li key={`${s.elder_id}-${s.kind}`}>
+                <Link
+                  href={`/dashboard/elders/${s.elder_id}`}
+                  className="group flex items-center gap-3 rounded-xl border border-slate-100 px-3 py-2.5 hover:bg-slate-50"
+                >
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-warn-bg text-yellow-700">
+                    <I aria-hidden className="size-5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] font-semibold text-ink group-hover:underline">
+                      {s.name}
+                    </span>
+                    <span className="flex items-center gap-2 text-[14px] text-ink-muted">
+                      {m.label}
+                      <span aria-hidden className="flex gap-0.5">
+                        {Array.from({ length: Math.min(s.count, 7) }, (_, k) => (
+                          <span key={k} className="size-1.5 rounded-full bg-warn" />
+                        ))}
+                      </span>
+                    </span>
+                  </span>
+                  <span className="shrink-0 rounded-full bg-warn-bg px-2.5 py-0.5 text-[13px] font-semibold tabular-nums text-yellow-800">
+                    {s.count} {m.unit}
+                  </span>
+                </Link>
               </li>
             );
           })}
@@ -172,24 +216,38 @@ export function FamilyPanel({ items }: { items: FamilyUnlinked[] }) {
       {items.length === 0 ? (
         <Empty>ลูกหลานทุกคนเชื่อม LINE แล้ว</Empty>
       ) : (
-        <ul className="m-0 list-none divide-y divide-slate-100 p-0">
-          {items.slice(0, 5).map((f) => (
-            <li key={`${f.elder_id}-${f.guardian_name}`} className={row}>
-              <span className="min-w-0">
-                <span className="block text-[15px] font-semibold text-ink">{f.elder_name}</span>
-                <span className="block text-[14px] text-ink-muted">
-                  คุณ{f.guardian_name} ({f.relation}) ·{" "}
-                  {f.code_expires_at ? (
-                    `รหัสใช้ได้ถึง ${formatThaiDate(f.code_expires_at)}`
-                  ) : (
-                    <span className="font-semibold text-danger">รหัสหมดอายุแล้ว</span>
-                  )}
+        <ul className="m-0 grid list-none gap-2 p-0 sm:grid-cols-2 xl:grid-cols-3">
+          {items.slice(0, 6).map((f) => (
+            <li
+              key={`${f.elder_id}-${f.guardian_name}`}
+              className="flex items-center gap-3 rounded-xl border border-slate-100 px-3 py-2.5"
+            >
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-ink-muted">
+                <UserRound aria-hidden className="size-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px] font-semibold text-ink">
+                  {f.elder_name}
                 </span>
+                <span className="block truncate text-[13px] text-ink-muted">
+                  คุณ{f.guardian_name} ({f.relation})
+                </span>
+                {f.code_expires_at ? (
+                  <span className="mt-1 inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[12px] text-ink-muted">
+                    รหัสใช้ได้ถึง {formatThaiDate(f.code_expires_at)}
+                  </span>
+                ) : (
+                  <span className="mt-1 inline-block rounded-full bg-danger-bg px-2 py-0.5 text-[12px] font-semibold text-red-800">
+                    รหัสหมดอายุแล้ว
+                  </span>
+                )}
               </span>
             </li>
           ))}
-          {items.length > 5 && (
-            <li className="py-2.5 text-[14px] text-ink-muted">และอีก {items.length - 5} ครอบครัว</li>
+          {items.length > 6 && (
+            <li className="flex items-center px-3 py-2.5 text-[14px] text-ink-muted">
+              และอีก {items.length - 6} ครอบครัว
+            </li>
           )}
         </ul>
       )}
@@ -219,14 +277,31 @@ export function AreaTrendPanel({ trend }: { trend: AreaTrend }) {
   const before = days.slice(0, -7).reduce((a, d) => a + care(d), 0);
 
   return (
-    <section className={`${card} flex flex-col gap-5 p-4 lg:p-6`}>
+    <section className={`${card} flex flex-col gap-5 p-5`}>
       <div>
-        <h2 className="m-0 flex items-center gap-2 text-[17px] font-bold text-ink">
-          <ChartColumn aria-hidden className="size-5 text-ink-muted" /> คนที่ต้องดูแล 14 วันที่ผ่านมา
+        <h2 className="m-0 flex items-center gap-2.5 text-[17px] font-bold text-ink">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
+            <ChartColumn aria-hidden className="size-5" />
+          </span>
+          คนที่ต้องดูแล 14 วันที่ผ่านมา
         </h2>
-        <p className="m-0 mt-1 text-[15px] text-ink-muted">
+        <p className="m-0 mt-2 text-[14px] text-ink-muted">
           นับคนที่เร่งด่วน ควรติดตาม หรือไม่รับสาย · 7 วันล่าสุดรวม {recent} ครั้ง (7 วันก่อนหน้า {before} ครั้ง)
         </p>
+        <ul className="m-0 mt-2 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[13px] text-ink-muted">
+          {(
+            [
+              ["bg-danger", "เร่งด่วน"],
+              ["bg-warn", "ต้องติดตาม"],
+              ["bg-yellow-700", "ไม่รับสาย"],
+            ] as const
+          ).map(([c, l]) => (
+            <li key={l} className="inline-flex items-center gap-1.5">
+              <span aria-hidden className={`size-2.5 rounded-sm ${c}`} />
+              {l}
+            </li>
+          ))}
+        </ul>
       </div>
 
       <div className="flex gap-2">
@@ -272,9 +347,17 @@ export function AreaTrendPanel({ trend }: { trend: AreaTrend }) {
                     {n > 0 && (
                       <span
                         aria-hidden
-                        className={`mx-auto block w-full max-w-8 rounded-t ${i === last ? "bg-brand-600" : "bg-brand-600/55"}`}
+                        className={`mx-auto flex w-full max-w-8 flex-col overflow-hidden rounded-t ${i === last ? "" : "opacity-80"}`}
                         style={{ height: `${(n / top) * 100}%` }}
-                      />
+                      >
+                        {d.red > 0 && <span className="bg-danger" style={{ flexGrow: d.red }} />}
+                        {d.yellow > 0 && (
+                          <span className="bg-warn" style={{ flexGrow: d.yellow }} />
+                        )}
+                        {d.unreachable > 0 && (
+                          <span className="bg-yellow-700" style={{ flexGrow: d.unreachable }} />
+                        )}
+                      </span>
                     )}
                   </li>
                 );
@@ -311,25 +394,29 @@ export function AreaTrendPanel({ trend }: { trend: AreaTrend }) {
         {[
           [
             "รับสาย",
-            trend.answered_pct === null ? "ยังไม่มีข้อมูล" : `${trend.answered_pct}%`,
-            "ของสายทั้งหมดใน 14 วัน",
+            trend.answered_pct === null ? null : `${trend.answered_pct}%`,
+            trend.answered_pct === null ? "ยังไม่มีสายใน 14 วัน" : "ของสายทั้งหมดใน 14 วัน",
           ],
           [
             "กินยาตามตาราง",
-            trend.med_pct === null ? "ยังไม่มีข้อมูล" : `${trend.med_pct}%`,
-            "ของสายที่ถามเรื่องยา",
+            trend.med_pct === null ? null : `${trend.med_pct}%`,
+            trend.med_pct === null ? "ยังไม่มีสายที่ถามเรื่องยา" : "ของสายที่ถามเรื่องยา",
           ],
           [
             "ติดตามเคสเร่งด่วน",
             trend.avg_red_followup_min === null
-              ? "ยังไม่มีข้อมูล"
+              ? null
               : `ใน ${formatMinutes(trend.avg_red_followup_min)}`,
             trend.avg_red_followup_min === null ? "ยังไม่มีเคสเร่งด่วนที่กด “ติดตามแล้ว”" : "เฉลี่ยหลังวางสาย",
           ],
         ].map(([label, value, note]) => (
-          <div key={label} className="rounded-xl bg-slate-50 px-4 py-3">
+          <div key={label} className="rounded-xl border border-slate-100 px-4 py-3">
             <dt className="text-[14px] text-ink-muted">{label}</dt>
-            <dd className="m-0 text-[22px] font-bold tabular-nums text-ink">{value}</dd>
+            <dd
+              className={`m-0 text-[26px] font-bold leading-tight tabular-nums ${value === null ? "text-slate-300" : "text-ink"}`}
+            >
+              {value ?? "—"}
+            </dd>
             <dd className="m-0 text-[13px] text-ink-muted">{note}</dd>
           </div>
         ))}

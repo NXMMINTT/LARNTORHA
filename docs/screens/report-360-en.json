@@ -157,8 +157,15 @@
     "page": "dashboard",
     "size": "360",
     "lang": "en",
+    "kind": "sticks-out",
+    "detail": "span \"\" right=440"
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "en",
     "kind": "text-cut",
-    "detail": "span \"ตาทองดี (บทสนทนาสั้น ไม่พบอาการผิดปกติ),\""
+    "detail": "a \"Grandma Somsri\""
   },
   {
     "page": "dashboard",
@@ -179,6 +186,27 @@
     "size": "360",
     "lang": "en",
     "kind": "text-cut",
+    "detail": "a \"Grandma Malee\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "en",
+    "kind": "text-cut",
+    "detail": "a \"Grandma Samlee\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "en",
+    "kind": "text-cut",
+    "detail": "a \"Grandma Bualoy\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "en",
+    "kind": "text-cut",
     "detail": "a \"Grandpa Thongdee\""
   },
   {
@@ -193,21 +221,14 @@
     "size": "360",
     "lang": "en",
     "kind": "small-tap-target",
-    "detail": "a \"Grandpa Thongdee\""
+    "detail": "a \"Grandma Malee\""
   },
   {
     "page": "dashboard",
     "size": "360",
     "lang": "en",
     "kind": "small-tap-target",
-    "detail": "a \"Grandma Somsri\""
-  },
-  {
-    "page": "dashboard",
-    "size": "360",
-    "lang": "en",
-    "kind": "small-tap-target",
-    "detail": "a \"1669\""
+    "detail": "a \"Privacy Policy (Draft)\""
   },
   {
     "page": "dashboard",
@@ -215,20 +236,6 @@
     "lang": "en",
     "kind": "not-translated",
     "detail": "เจ็บหน้าอก"
-  },
-  {
-    "page": "dashboard",
-    "size": "360",
-    "lang": "en",
-    "kind": "not-translated",
-    "detail": "ตาทองดี (บทสนทนาสั้น ไม่พบอาการผิดปกติ), ตาสมชาย (ตอบคำถามไม่ตรงประเด็น อาจสื่อถ"
-  },
-  {
-    "page": "dashboard",
-    "size": "360",
-    "lang": "en",
-    "kind": "fonts",
-    "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
   },
   {
     "page": "elder-detail",
@@ -242,7 +249,7 @@
     "size": "360",
     "lang": "en",
     "kind": "small-tap-target",
-    "detail": "a \"1669\""
+    "detail": "a \"Privacy Policy (Draft)\""
   },
   {
     "page": "elder-detail",
@@ -357,39 +364,18 @@
     "detail": "ข้อ (1) ของความยินยอม เมื่อถอนแล้วน้องหลานจะหยุดโทรหา"
   },
   {
-    "page": "elder-detail",
-    "size": "360",
-    "lang": "en",
-    "kind": "fonts",
-    "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
-  },
-  {
     "page": "test-report",
     "size": "360",
     "lang": "en",
     "kind": "small-tap-target",
-    "detail": "a \"1669\""
-  },
-  {
-    "page": "test-report",
-    "size": "360",
-    "lang": "en",
-    "kind": "fonts",
-    "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
+    "detail": "a \"Privacy Policy (Draft)\""
   },
   {
     "page": "demo",
     "size": "360",
     "lang": "en",
     "kind": "small-tap-target",
-    "detail": "a \"1669\""
-  },
-  {
-    "page": "demo",
-    "size": "360",
-    "lang": "en",
-    "kind": "fonts",
-    "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
+    "detail": "a \"Privacy Policy (Draft)\""
   },
   {
     "page": "family",

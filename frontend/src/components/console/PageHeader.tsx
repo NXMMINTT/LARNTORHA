@@ -21,15 +21,4 @@ export function PageHeader({
   );
 }
 
-/** CLAUDE.md §7.3 footer line for pages that show statuses. */
-export function StatusDisclaimer() {
-  return (
-    <p className="m-0 border-t border-slate-200 pt-5 text-[14px] text-ink-muted">
-      ข้อมูลจากระบบหลานโทรหาเท่านั้น ไม่ใช่การวินิจฉัย · “ปกติ” หมายถึงไม่พบสัญญาณผิดปกติในสาย ไม่ได้ยืนยันว่าปลอดภัย ·
-      สรุปและระดับความเสี่ยงสร้างโดย AI (Amazon Bedrock) · ระบบไม่ได้เรียกรถพยาบาลเอง · “ติดต่อไม่ได้”
-      แปลว่าไม่รับสาย 2 ครั้ง ไม่ได้แปลว่าเกิดเหตุ
-    </p>
-  );
-}
-
-export const pageWrap = "mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-6 lg:px-10 lg:py-8";
+export const pageWrap = "flex w-full flex-col gap-6 px-4 py-6 sm:px-6 lg:px-10 lg:py-8 2xl:px-14";

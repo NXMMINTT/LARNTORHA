@@ -13,7 +13,7 @@ export default async function DemoPage() {
   const elders = data.rows.map((r) => ({ id: r.elder_id, name: r.name }));
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 lg:px-10">
+    <div className="flex w-full flex-col gap-6 px-4 py-6 sm:px-6 lg:px-10 lg:py-8 2xl:px-14">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-warn bg-warn-bg px-3 py-1 text-[13px] font-bold text-yellow-800">

@@ -115,6 +115,13 @@
     "page": "dashboard",
     "size": "laptop",
     "lang": "en",
+    "kind": "sticks-out",
+    "detail": "span \"\" right=1446"
+  },
+  {
+    "page": "dashboard",
+    "size": "laptop",
+    "lang": "en",
     "kind": "text-cut",
     "detail": "a \"Grandma Kham\""
   },
@@ -123,7 +130,7 @@
     "size": "laptop",
     "lang": "en",
     "kind": "text-cut",
-    "detail": "a \"Grandpa Thongdee\""
+    "detail": "a \"Grandma Malee\""
   },
   {
     "page": "dashboard",
@@ -138,20 +145,6 @@
     "lang": "en",
     "kind": "not-translated",
     "detail": "เจ็บหน้าอก"
-  },
-  {
-    "page": "dashboard",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "not-translated",
-    "detail": "ตาทองดี (บทสนทนาสั้น ไม่พบอาการผิดปกติ), ตาสมชาย (ตอบคำถามไม่ตรงประเด็น อาจสื่อถ"
-  },
-  {
-    "page": "dashboard",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "fonts",
-    "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
   },
   {
     "page": "elder-detail",
@@ -287,13 +280,6 @@
     "detail": "ข้อ (1) ของความยินยอม เมื่อถอนแล้วน้องหลานจะหยุดโทรหา"
   },
   {
-    "page": "elder-detail",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "fonts",
-    "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
-  },
-  {
     "page": "test-report",
     "size": "laptop",
     "lang": "en",
@@ -308,13 +294,6 @@
     "detail": "แ"
   },
   {
-    "page": "test-report",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "fonts",
-    "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
-  },
-  {
     "page": "demo",
     "size": "laptop",
     "lang": "en",
@@ -327,13 +306,6 @@
     "lang": "en",
     "kind": "not-translated",
     "detail": "แ"
-  },
-  {
-    "page": "demo",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "fonts",
-    "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
   },
   {
     "page": "family",

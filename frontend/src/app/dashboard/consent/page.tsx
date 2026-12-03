@@ -19,7 +19,7 @@ const POINTS = [
 export default async function TesterConsentPage() {
   const c = await getTesterConsent();
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-6 lg:px-10">
+    <div className="flex w-full flex-col gap-5 px-4 py-6 sm:px-6 lg:px-10 lg:py-8 2xl:px-14">
       <h1 className="m-0 flex items-center gap-2 text-[26px] font-extrabold text-ink">
         <ShieldCheck aria-hidden className="size-7 text-brand-600" /> ความยินยอมของผู้ทดสอบ (PDPA)
       </h1>

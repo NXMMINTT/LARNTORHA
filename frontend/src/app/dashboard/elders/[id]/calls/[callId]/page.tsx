@@ -26,7 +26,7 @@ export default async function CallTranscriptPage({
     throw e;
   }
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-6 lg:px-10">
+    <div className="flex w-full flex-col gap-5 px-4 py-6 sm:px-6 lg:px-10 lg:py-8 2xl:px-14">
       <Link
         href={`/dashboard/elders/${encodeURIComponent(id)}`}
         className="inline-flex min-h-11 items-center gap-1.5 self-start text-brand-900 underline underline-offset-4"

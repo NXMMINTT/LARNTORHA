@@ -109,7 +109,7 @@ export default async function ElderDailyPage({ params }: { params: Promise<{ id:
   const riskCount = (s: ElderStatus) => days.filter((d) => dayStatus(d).status === s).length;
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 lg:px-10">
+    <div className="flex w-full flex-col gap-6 px-4 py-6 sm:px-6 lg:px-10 lg:py-8 2xl:px-14">
       <Link
         href="/dashboard/elders"
         className="inline-flex min-h-11 items-center gap-1.5 self-start text-brand-900 underline underline-offset-4"

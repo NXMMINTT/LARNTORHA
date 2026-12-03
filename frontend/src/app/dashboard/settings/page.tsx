@@ -14,7 +14,7 @@ export default async function SettingsPage() {
   const me = await getMe();
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6 lg:px-10">
+    <div className="flex w-full flex-col gap-6 px-4 py-6 sm:px-6 lg:px-10 lg:py-8 2xl:px-14">
       <h1 className="m-0 text-[26px] font-extrabold text-ink">ตั้งค่า</h1>
 
       <section aria-labelledby="line-title" className={panel}>

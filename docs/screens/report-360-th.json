@@ -52,8 +52,8 @@
     "page": "dashboard",
     "size": "360",
     "lang": "th",
-    "kind": "text-cut",
-    "detail": "span \"ตาทองดี (บทสนทนาสั้น ไม่พบอาการผิดปกติ),\""
+    "kind": "sticks-out",
+    "detail": "span \"\" right=440"
   },
   {
     "page": "dashboard",
@@ -67,28 +67,14 @@
     "size": "360",
     "lang": "th",
     "kind": "small-tap-target",
-    "detail": "a \"ตาทองดี\""
+    "detail": "a \"ดูรายชื่อ\""
   },
   {
     "page": "dashboard",
     "size": "360",
     "lang": "th",
     "kind": "small-tap-target",
-    "detail": "a \"ยายสมศรี\""
-  },
-  {
-    "page": "dashboard",
-    "size": "360",
-    "lang": "th",
-    "kind": "small-tap-target",
-    "detail": "a \"1669\""
-  },
-  {
-    "page": "dashboard",
-    "size": "360",
-    "lang": "th",
-    "kind": "fonts",
-    "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
+    "detail": "a \"นโยบายความเป็นส่วนตัว (ร่าง)\""
   },
   {
     "page": "elder-detail",
@@ -102,42 +88,21 @@
     "size": "360",
     "lang": "th",
     "kind": "small-tap-target",
-    "detail": "a \"1669\""
-  },
-  {
-    "page": "elder-detail",
-    "size": "360",
-    "lang": "th",
-    "kind": "fonts",
-    "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
+    "detail": "a \"นโยบายความเป็นส่วนตัว (ร่าง)\""
   },
   {
     "page": "test-report",
     "size": "360",
     "lang": "th",
     "kind": "small-tap-target",
-    "detail": "a \"1669\""
-  },
-  {
-    "page": "test-report",
-    "size": "360",
-    "lang": "th",
-    "kind": "fonts",
-    "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
+    "detail": "a \"นโยบายความเป็นส่วนตัว (ร่าง)\""
   },
   {
     "page": "demo",
     "size": "360",
     "lang": "th",
     "kind": "small-tap-target",
-    "detail": "a \"1669\""
-  },
-  {
-    "page": "demo",
-    "size": "360",
-    "lang": "th",
-    "kind": "fonts",
-    "detail": "\"Plus Jakarta Sans\" | \"Noto Sans Thai\""
+    "detail": "a \"นโยบายความเป็นส่วนตัว (ร่าง)\""
   },
   {
     "page": "family",
