@@ -39,12 +39,12 @@ export default async function SettingsPage() {
       {/* Account */}
       <section
         aria-labelledby="acct-title"
-        className="flex flex-col gap-4 rounded-2xl border border-[#f5dccd] bg-gradient-to-r from-[#FFF1EA] to-white p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"
+        className="flex flex-col gap-4 rounded-2xl border border-line bg-white p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"
       >
         <div className="flex items-center gap-4">
           <span
             aria-hidden
-            className="flex size-14 shrink-0 items-center justify-center rounded-full bg-brand-900 text-[24px] font-bold text-white"
+            className="flex size-14 shrink-0 items-center justify-center rounded-full bg-brand-50 text-[24px] font-bold text-brand-900 ring-1 ring-brand-100"
           >
             {initial}
           </span>
@@ -59,7 +59,7 @@ export default async function SettingsPage() {
         <form action={logoutAction}>
           <button
             type="submit"
-            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-console-line bg-white px-5 text-[15px] font-semibold text-ink hover:bg-[#FFF1EA]"
+            className="inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-[15px] font-semibold text-ink-muted hover:bg-slate-100 hover:text-ink"
           >
             <LogOut aria-hidden className="size-4" /> ออกจากระบบ
           </button>
