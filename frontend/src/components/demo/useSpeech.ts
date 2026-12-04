@@ -122,8 +122,11 @@ export function prerollPcm(p: { rate: number; samples: Float32Array }): Int16Arr
   return new Resampler(p.rate).push(p.samples);
 }
 
+/** Which speech-to-text produced a line (5 Dec: the test report shows it per call). */
+export type SttEngine = "transcribe" | "webspeech";
+
 export function useSpeech(
-  onFinal: (text: string, confidence?: number) => void,
+  onFinal: (text: string, confidence: number | undefined, engine: SttEngine) => void,
   onFail?: (code: SpeechFail) => void,
   getSession: SttSession = sttSessionAction,
 ) {
@@ -208,8 +211,7 @@ export function useSpeech(
         // NIKHAHIT + SARA AA, which the danger-word and topic checks would not match.
         const said = text.trim().replace(/\u0E4D\u0E32/g, "\u0E33");
         if (useText && said) {
-          if (confidence === undefined) onFinal(said);
-          else onFinal(said, confidence);
+          onFinal(said, confidence, rec ? "webspeech" : "transcribe");
         } else if (useText) onFail?.("no-speech");
       }
 

@@ -24,11 +24,18 @@ const row: TestReportRow = {
   status: "green",
   color_reasons: ["ไม่พบสัญญาณผิดปกติในสายนี้", "2Q ผลบวก — รอ อสม. ประเมิน 9Q"],
   unclear_pct: 40,
+  stt_transcribe: 6,
+  stt_webspeech: null,
   ai_status: "ok",
   cost_thb: 7.44,
 };
 
 describe("toCsv", () => {
+  it("says which speech-to-text heard the call", () => {
+    const csv = toCsv([row]);
+    expect(csv).toContain(",stt_transcribe,stt_webspeech,");
+    expect(csv).toContain(",40,6,,");
+  });
   it("has a BOM, a header and one line per row", () => {
     const csv = toCsv([row]);
     expect(csv.startsWith("﻿started_at,")).toBe(true);

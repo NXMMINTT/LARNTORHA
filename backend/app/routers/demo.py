@@ -110,9 +110,12 @@ class ClientMetrics(BaseModel):
     answer_ms: int | None = Field(default=None, ge=0, le=120_000)
     # How น้องหลาน filled silences: filler, ack_topic (about what was said), nudge, check.
     voice: dict[str, int] = Field(default_factory=dict, max_length=8)
+    # 5 Dec: lines heard per speech-to-text engine (transcribe, webspeech = browser fallback).
+    stt: dict[str, int] = Field(default_factory=dict, max_length=4)
 
 
 VOICE_KINDS = ("filler", "ack_topic", "nudge", "check")
+STT_ENGINES = ("transcribe", "webspeech")
 
 
 def summarize(c: ClientMetrics) -> dict[str, int]:
@@ -131,6 +134,9 @@ def summarize(c: ClientMetrics) -> dict[str, int]:
     for kind, n in c.voice.items():
         if kind in VOICE_KINDS:
             out[f"v_{kind}"] = max(0, min(int(n), 999))
+    for engine, n in c.stt.items():
+        if engine in STT_ENGINES:
+            out[f"stt_{engine}"] = max(0, min(int(n), 999))
     return out
 
 
@@ -218,6 +224,16 @@ def attach_metrics(
     found = {f"u_{k}": int(v) for k, v in deps.repo.get_usage(raw_id).items()}
     if client:
         found.update(summarize(client))
+        # 5 Dec: which speech-to-text each call used, in the log too (ids and counts only).
+        engines = {e: found.get(f"stt_{e}", 0) for e in STT_ENGINES}
+        logging.getLogger("larntorha.demo").info(
+            "call_stt call=%s transcribe=%d webspeech=%d",
+            call_id,
+            engines["transcribe"],
+            engines["webspeech"],
+        )
+        if engines["webspeech"]:
+            metrics.count("stt_webspeech_call")
     if found:
         call.metrics = found
         deps.repo.put_call(call)

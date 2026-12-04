@@ -17,6 +17,7 @@ import {
   setDemoVoice,
 } from "@/lib/api";
 import type { ClientMetrics } from "@/lib/api";
+import { sttCounts } from "@/lib/stt";
 import type { DemoCallResult, LiveTurn } from "@/lib/types";
 
 const RATE_LIMITED = "ใช้งานถี่เกินไป กรุณารอประมาณ 1 นาทีแล้วลองใหม่";
@@ -63,6 +64,7 @@ function parseClientMetrics(raw: FormDataEntryValue | null): ClientMetrics | nul
     full_ms: list(o.full_ms),
     errors,
     voice,
+    stt: sttCounts(o.stt),
     ...(typeof o.answer_ms === "number" ? { answer_ms: int(o.answer_ms, 120_000) } : {}),
   };
 }
@@ -201,7 +203,12 @@ export async function liveTurnAction(
       (t): t is { speaker: "ai" | "elder"; text: string } =>
         !!t && (t.speaker === "ai" || t.speaker === "elder") && typeof t.text === "string",
     )
-    .map((t) => ({ speaker: t.speaker, text: t.text.slice(0, MAX_TEXT) }))
+    .map((t) => {
+      // Keep Transcribe's confidence: the backend asks again / confirms a misheard danger word.
+      const c = (t as { asr_confidence?: unknown }).asr_confidence;
+      const ok = typeof c === "number" && c >= 0 && c <= 1;
+      return { speaker: t.speaker, text: t.text.slice(0, MAX_TEXT), ...(ok ? { asr_confidence: c } : {}) };
+    })
     .slice(-60); // backend LiveTurnIn limit
   try {
     const turn = await runLiveTurn({

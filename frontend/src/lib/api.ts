@@ -10,6 +10,7 @@ import { connection } from "next/server";
 import { cache } from "react";
 
 import { pickClientIp } from "./clientIp";
+import type { SttCounts } from "./stt";
 import { ELDER_COOKIE, FAMILY_COOKIE, SESSION_COOKIE } from "./constants";
 import type {
   DailyDigest,
@@ -254,11 +255,13 @@ export interface ClientMetrics {
   errors: Record<string, number>;
   answer_ms?: number; // tap on "รับสาย" → first sound of น้องหลาน
   voice?: Record<string, number>; // filler, ack_topic, nudge, check
+  stt?: SttCounts; // lines heard per speech-to-text engine
 }
 
 export const runDemoCall = (
   body: { elder_id: string; call_id?: string; client?: ClientMetrics } & (
-    { scenario_id: string } | { transcript: { speaker: "ai" | "elder"; text: string }[] }
+    | { scenario_id: string }
+    | { transcript: { speaker: "ai" | "elder"; text: string; asr_confidence?: number }[] }
   ),
 ) => call<DemoCallResult>("POST", "/v1/demo/calls", { body });
 
@@ -268,7 +271,7 @@ export const runLiveTurn = (body: {
   elder_id: string;
   role: "ai" | "elder";
   scenario_id: string | null;
-  history: { speaker: "ai" | "elder"; text: string }[];
+  history: { speaker: "ai" | "elder"; text: string; asr_confidence?: number }[];
 }) => call<LiveTurn>("POST", "/v1/demo/live/turn", { body });
 
 /**

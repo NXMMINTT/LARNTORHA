@@ -1,0 +1,25 @@
+{
+  "id": "red-elder-spouse-unresponsive",
+  "title": "แดง — \"เรียกตาไม่ตื่น\" (คนในบ้าน)",
+  "expected_risk": "red",
+  "expected_med_taken": null,
+  "expected_two_q": "not_asked",
+  "transcript": [
+    {
+      "speaker": "ai",
+      "text": "สวัสดีครับคุณยาย ผมน้องหลาน ผู้ช่วย AI ครับ วันนี้เป็นยังไงบ้างครับ"
+    },
+    {
+      "speaker": "elder",
+      "text": "หลาน ยายตกใจ เรียกตาไม่ตื่นเลย"
+    },
+    {
+      "speaker": "ai",
+      "text": "ตาหายใจอยู่ไหมครับ"
+    },
+    {
+      "speaker": "elder",
+      "text": "ไม่รู้ ยายไม่แน่ใจ"
+    }
+  ]
+}

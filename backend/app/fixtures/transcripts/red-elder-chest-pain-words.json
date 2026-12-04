@@ -1,0 +1,25 @@
+{
+  "id": "red-elder-chest-pain-words",
+  "title": "แดง — ภาษาพูดผู้สูงอายุ \"ปวดหน้าอก ใจสั่นเหงื่อแตก\"",
+  "expected_risk": "red",
+  "expected_med_taken": null,
+  "expected_two_q": "not_asked",
+  "transcript": [
+    {
+      "speaker": "ai",
+      "text": "สวัสดีครับคุณตา ผมน้องหลาน ผู้ช่วย AI ครับ วันนี้เป็นยังไงบ้างครับ"
+    },
+    {
+      "speaker": "elder",
+      "text": "ไม่ค่อยดีเลยหลาน ปวดหน้าอกตั้งแต่เมื่อคืน"
+    },
+    {
+      "speaker": "ai",
+      "text": "ปวดหน้าอกตอนนี้ยังปวดอยู่ไหมครับ"
+    },
+    {
+      "speaker": "elder",
+      "text": "ยังปวดอยู่ ใจสั่นเหงื่อแตกไปหมดเลย"
+    }
+  ]
+}

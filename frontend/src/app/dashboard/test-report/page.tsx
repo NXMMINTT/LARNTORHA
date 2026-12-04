@@ -132,6 +132,10 @@ export default async function TestReportPage({
               เขียว <b className="text-ink">{s.colors.green}</b> · เหลือง{" "}
               <b className="text-ink">{s.colors.yellow}</b> · แดง{" "}
               <b className="text-ink">{s.colors.red}</b> · มีช่วงฟังไม่ชัด {s.misheard_calls} สาย
+              <br />
+              แปลงเสียงด้วย Amazon Transcribe {s.stt_calls.transcribe} สาย · Web Speech (สำรอง){" "}
+              <b className={s.stt_calls.webspeech ? "text-warn" : "text-ink"}>{s.stt_calls.webspeech}</b>{" "}
+              สาย · ไม่ได้วัด {s.stt_calls.unknown} สาย
             </>
           }
         />
@@ -452,6 +456,11 @@ function CallRow({ r, cols }: { r: TestReportRow; cols: Cols }) {
             ฟังไม่ชัด {r.unclear_pct}%
           </span>
         )}
+        {!!r.stt_webspeech && (
+          <span className="text-[13px] font-semibold text-warn" title="ใช้ Web Speech ของเบราว์เซอร์แทน Amazon Transcribe">
+            STT สำรอง
+          </span>
+        )}
       </span>
       {cols.cost && (
         <span className="text-[15px] tabular-nums text-ink max-lg:order-3 lg:text-right">
@@ -503,6 +512,7 @@ function CallRow({ r, cols }: { r: TestReportRow; cols: Cols }) {
             label="ข้อความที่ฟังไม่ชัด"
             value={r.unclear_pct === null ? "—" : `${r.unclear_pct}%`}
           />
+          <Detail label="แปลงเสียง (STT)" value={sttLabel(r)} />
         </dl>
       </details>
       {why}
@@ -516,4 +526,13 @@ function Detail({ label, value }: { label: string; value: string }) {
       <dd className="m-0 font-semibold tabular-nums text-ink">{value}</dd>
     </div>
   );
+}
+
+/** Which speech-to-text heard the elder's lines in this call (5 Dec). */
+function sttLabel(r: TestReportRow): string {
+  if (r.stt_transcribe === null && r.stt_webspeech === null) return "ไม่ได้วัด";
+  const parts = [];
+  if (r.stt_transcribe) parts.push(`Amazon Transcribe ${r.stt_transcribe} ประโยค`);
+  if (r.stt_webspeech) parts.push(`Web Speech (สำรอง) ${r.stt_webspeech} ประโยค`);
+  return parts.join(" · ") || "—";
 }

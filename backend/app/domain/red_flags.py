@@ -29,6 +29,9 @@ RED_TERMS: dict[str, list[str]] = {
         "แน่นที่หน้าอก",  # code review 1 Dec
         "เจ็บตรงหน้าอก",  # code review 1 Dec
         "เจ็บที่อก",  # code review 1 Dec
+        "ปวดหน้าอก",  # elder wording (5 Dec)
+        "ปวดที่หน้าอก",  # elder wording (5 Dec)
+        "ปวดเอิก",  # elder wording (5 Dec)
     ],
     "หายใจไม่ออก": [
         "หายใจไม่ออก",
@@ -51,6 +54,9 @@ RED_TERMS: dict[str, list[str]] = {
         "ไม่หายใจ",  # NIEMS 10 (4 Dec)
         "หยุดหายใจ",  # NIEMS 10 (4 Dec)
         "บ่หายใจ",  # NIEMS 10 (4 Dec)
+        "หายใจไม่เข้า",  # elder wording (5 Dec)
+        "หายใจบ่เข้า",  # elder wording (5 Dec)
+        "เหนื่อยหอบมาก",  # elder wording (5 Dec)
     ],
     "ล้มศีรษะกระแทก/ลุกไม่ได้": [
         "หัวฟาด",
@@ -83,6 +89,13 @@ RED_TERMS: dict[str, list[str]] = {
         "เรียกบ่ตื่น",  # NIEMS 10 (4 Dec)
         "เรียกไม่รู้สึกตัว",  # NIEMS 10 (4 Dec)
         "เรียกไม่ตอบสนอง",  # NIEMS 10 (4 Dec)
+        "หน้ามืดล้ม",  # elder wording (5 Dec)
+        "หน้ามืดวูบ",  # elder wording (5 Dec)
+        "เรียกตาไม่ตื่น",  # elder wording (5 Dec)
+        "เรียกยายไม่ตื่น",  # elder wording (5 Dec)
+        "ปลุกตาไม่ตื่น",  # elder wording (5 Dec)
+        "ปลุกยายไม่ตื่น",  # elder wording (5 Dec)
+        "เรียกแล้วไม่ตื่น",  # elder wording (5 Dec)
     ],
     "แขนขาอ่อนแรง": [
         "แขนขาอ่อนแรง",
@@ -102,6 +115,11 @@ RED_TERMS: dict[str, list[str]] = {
         "อ่อนแรงไปข้างเดียว",  # BEFAST (4 Dec)
         "ชาซีกเดียว",  # BEFAST (4 Dec)
         "ชาข้างเดียว",  # BEFAST (4 Dec)
+        "ซีกซ้ายไม่มีแรง",  # elder wording (5 Dec)
+        "ซีกขวาไม่มีแรง",  # elder wording (5 Dec)
+        "ซีกซ้ายอ่อนแรง",  # elder wording (5 Dec)
+        "ซีกขวาอ่อนแรง",  # elder wording (5 Dec)
+        "ชาครึ่งตัว",  # elder wording (5 Dec)
     ],
     "เลือดออกมาก": [
         "เลือดออกมาก",
@@ -113,6 +131,11 @@ RED_TERMS: dict[str, list[str]] = {
         "ตกเลือด",  # NIEMS 10 (4 Dec)
         "เลือดพุ่ง",  # NIEMS 10 (4 Dec)
         "ไอเป็นเลือด",  # NIEMS 10 (4 Dec)
+        "อ้วกเป็นเลือด",  # elder wording (5 Dec)
+        "อาเจียนออกมาเป็นเลือด",  # elder wording (5 Dec)
+        "ไอออกมาเป็นเลือด",  # elder wording (5 Dec)
+        "ขี้เป็นเลือด",  # elder wording (5 Dec)
+        "ถ่ายออกมาเป็นเลือด",  # elder wording (5 Dec)
     ],
     "ปวดหัวรุนแรง/เวียนหัวมาก": [
         "ปวดหัวรุนแรง",
@@ -140,12 +163,16 @@ RED_TERMS: dict[str, list[str]] = {
         "ลมชัก",
         "ชักตาค้าง",
         "ชักตาตั้ง",
+        "ชักตาเหลือก",  # elder wording (5 Dec)
+        "น้ำลายฟูมปาก",  # elder wording (5 Dec)
     ],
     "เหงื่อแตก ตัวเย็น": [
         "เหงื่อแตกตัวเย็น",
         "ตัวเย็นเหงื่อแตก",
         "เหงื่อออกตัวเย็น",
         "ตัวเย็นเหงื่อออก",
+        "ใจสั่นเหงื่อแตก",  # elder wording (5 Dec)
+        "ใจสั่นเหงื่อออก",  # elder wording (5 Dec)
     ],
     "ตามองไม่เห็นทันที/สารเข้าตา": [
         "มองไม่เห็นทันที",
@@ -167,6 +194,9 @@ RED_TERMS: dict[str, list[str]] = {
         "โดนไฟช็อต",
         "ถูกไฟช็อต",
         "ไฟไหม้ตัว",
+        "ไฟไหม้ทั้งตัว",  # elder wording (5 Dec)
+        "ไฟลวกทั้งตัว",  # elder wording (5 Dec)
+        "น้ำร้อนลวกทั้งตัว",  # elder wording (5 Dec)
         "ถูกยิง",
         "โดนยิง",
         "ถูกแทง",

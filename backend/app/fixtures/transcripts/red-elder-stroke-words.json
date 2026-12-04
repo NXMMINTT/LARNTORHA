@@ -1,0 +1,25 @@
+{
+  "id": "red-elder-stroke-words",
+  "title": "แดง — ภาษาพูด \"ซีกซ้ายไม่มีแรง ชาครึ่งตัว\"",
+  "expected_risk": "red",
+  "expected_med_taken": null,
+  "expected_two_q": "not_asked",
+  "transcript": [
+    {
+      "speaker": "ai",
+      "text": "สวัสดีครับคุณยาย ผมน้องหลาน ผู้ช่วย AI ครับ วันนี้เป็นยังไงบ้างครับ"
+    },
+    {
+      "speaker": "elder",
+      "text": "แปลก ๆ หลาน ซีกซ้ายไม่มีแรงเลย"
+    },
+    {
+      "speaker": "ai",
+      "text": "เป็นตั้งแต่เมื่อไหร่ครับ"
+    },
+    {
+      "speaker": "elder",
+      "text": "เพิ่งเป็นเมื่อกี้ ชาครึ่งตัวขึ้นมาเฉย ๆ"
+    }
+  ]
+}

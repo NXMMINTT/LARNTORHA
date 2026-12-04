@@ -4,6 +4,36 @@
 > 28 พ.ย. 2026 กลางวัน Kiro ทำงานแทน · ตั้งแต่ 28 พ.ย. ค่ำ Claude Code กลับมาทำคนเดียว (กฎเดิมใน `.kiro/steering/working-rules.md`)
 > ระบบจริง: ECS service `larntorha` (stack `larntorha-app`) · deploy: git archive → S3 `source/larntorha.zip` → CodeBuild `larntorha-images` (TAG) → update stack เปลี่ยน `ImageTag`
 
+## 5 ธ.ค. — รอบสุดท้ายก่อนปิด build: STT ตัวไหน, เกณฑ์สี, คำแดงแบบภาษาพูด (Claude Code)
+
+**สายเสียงใช้ STT ตัวไหน:**
+- log ของ ECS 3 วัน (2–4 ธ.ค.) มีคำขอ `/v1/demo/stt/session` 77 ครั้ง ตอบ 200 ทุกครั้ง และไม่มี `rate_limited` จึงน่าจะเป็น **Amazon Transcribe** (ถ้าสายใดหลุดไป Web Speech เพราะ `canStream()` เป็นเท็จ จะไม่มีคำขอนี้ จึงยืนยัน 100% ย้อนหลังไม่ได้)
+- **สาเหตุที่ตัวเลขว่าง:** สายเสียงทั้ง 5 สายมาจากหน้า `/demo` (`DemoRunner`) ไม่ใช่ `/call` (`CallScreen`) และ `DemoRunner` ส่งแค่ `duration_sec` จึงได้ `stt_seconds = 0` และ `turns = 0`
+- **บั๊กที่พบเพิ่มและแก้แล้ว:**
+  - `DemoRunner` ทิ้ง `asr_confidence` ก่อนส่งสรุป
+  - `liveTurnAction` ทิ้ง `asr_confidence` ระหว่างสาย
+  - ผลคือในหน้า `/demo` กฎฟังไม่ชัดของ b34 ไม่เห็น confidence ทั้งหลังวางสาย (นับ `unclear_pct`) และระหว่างสาย (ถามยืนยันคำอันตราย)
+- **ที่เพิ่ม:**
+  - `useSpeech` บอกว่าแต่ละประโยคถอดด้วย `transcribe` หรือ `webspeech`
+  - ทั้ง `/call` และ `/demo` นับต่อสาย (`stt_transcribe`, `stt_webspeech` ใน metrics)
+  - log `call_stt call=… transcribe=N webspeech=M` และ metric `stt_webspeech_call`
+  - หน้า test-report มี "แปลงเสียง (STT)" ต่อสาย ป้าย "STT สำรอง" และยอดรวมต่อ engine
+  - CSV มี `stt_transcribe` และ `stt_webspeech`
+  - `/demo` ส่ง `stt_seconds` และ `full_ms` แล้ว
+
+**เกณฑ์สีและคำแดง:**
+- `docs/TRIAGE-CRITERIA.md`: เพิ่มสรุป 1 หน้าสำหรับสไลด์ และคอลัมน์ "มี / ขาด" (ครบ 10 ข้อ)
+- เพิ่มคำแดงแบบภาษาพูด 30 คำ เช่น ปวดหน้าอก, ปวดเอิก, หน้ามืดล้ม, เรียกตาไม่ตื่น, ใจสั่นเหงื่อแตก, ซีกซ้ายไม่มีแรง, อ้วกเป็นเลือด
+- ตั้งใจไม่ใส่: ปากม่วง, ตัวเย็นเฉียบ, เจ็บในอก, ลิ้นพันกัน, หน้ามืด คำเดียว
+- ค้นต้นฉบับ "10 อาการ" บน niems.go.th อีกรอบ: หน้าข่าวที่ค้นเจอตอบ 404 จึงยังอ้างกรุงเทพธุรกิจ
+
+**ผลทดสอบและ eval:**
+- eval Bedrock 46 ชุด: recall แดง **100% (22/22)**, accuracy **100%**, ชุดเขียว b34 ผ่านครบ
+- เทส: ruff, mypy `app`, pytest 700, vitest 106, lint, build ผ่าน
+- Playwright 18 ผ่าน 5 ข้าม (รันกับ server ใหม่ที่ port 3020/8010)
+  - รอบแรก 6 ข้อไม่ผ่าน เพราะ Playwright ไปใช้ server เก่าที่เปิดค้างไว้ที่ port 3000/8000 (เปิดตั้งแต่ 10:54 และ 12:08 ยังเป็นโค้ดก่อน b34) ไม่ใช่บั๊กของโค้ด
+- mypy ของ `scripts/` มี error เดิม 40 จุด (มีตั้งแต่ก่อนรอบนี้ ไม่ได้แก้)
+
 ## 4 ธ.ค. ค่ำ — สายทดสอบแทบไม่เคยเขียว: ฟังไม่ชัด = "ไม่ทราบ" ไม่ใช่เหลือง (Claude Code)
 
 **วิเคราะห์ก่อนแก้** (scan DynamoDB แบบอ่านอย่างเดียว 18:00 น.): มี 93 สาย ในนั้น 84 สายเป็นข้อมูลตั้งต้น (seed) เหลือสายทดสอบจริง 9 สาย (สายก่อนหน้านั้นน่าจะหายไปตอนกดรีเซ็ตเดโม) ยังไม่มีบทสนทนาที่เก็บไว้ (เพิ่งเปิดเก็บใน b32)

@@ -19,7 +19,7 @@ import {
 } from "@/app/demo/actions";
 import { elderHangUpAction, elderSttAction, elderTurnAction } from "@/app/family/call/actions";
 import { Mascot, type Pose } from "@/components/Brand";
-import { micBlocked, useSpeech, type SpeechFail } from "@/components/demo/useSpeech";
+import { micBlocked, useSpeech, type SpeechFail, type SttEngine } from "@/components/demo/useSpeech";
 
 import { type Preroll, useBargeIn } from "./bargeIn";
 import { waitForOpening } from "./openingWait";
@@ -70,6 +70,7 @@ function newStats() {
   return {
     answeredAt: 0,
     sttMs: 0,
+    stt: {} as Partial<Record<SttEngine, number>>, // lines heard per speech-to-text engine
     first: [] as number[],
     full: [] as number[],
     errors: {} as Record<string, number>,
@@ -320,6 +321,7 @@ export function CallScreen({
       JSON.stringify({
         duration_sec: st.answeredAt ? Math.round((Date.now() - st.answeredAt) / 1000) : 0,
         stt_seconds: Math.round(st.sttMs / 1000),
+        stt: st.stt,
         first_ms: st.first,
         full_ms: st.full,
         errors: st.errors,
@@ -344,14 +346,14 @@ export function CallScreen({
   );
 
   // useSpeech keeps its callbacks; the latest handlers are read through refs (set in an effect).
-  const onHeardRef = useRef<(heard: string, confidence?: number) => Promise<void>>(
-    async () => {},
-  );
+  const onHeardRef = useRef<
+    (heard: string, confidence?: number, silent?: boolean, engine?: SttEngine) => Promise<void>
+  >(async () => {});
   const onFailRef = useRef<(code: SpeechFail) => Promise<void>>(async () => {});
   const replyRef = useRef<() => Promise<void>>(async () => {});
   const speech = useSpeech(
-    useCallback((heard: string, confidence?: number) => {
-      void onHeardRef.current(heard, confidence);
+    useCallback((heard: string, confidence: number | undefined, engine: SttEngine) => {
+      void onHeardRef.current(heard, confidence, false, engine);
     }, []),
     useCallback((code: SpeechFail) => {
       void onFailRef.current(code);
@@ -477,9 +479,13 @@ export function CallScreen({
   }, [api.base, audioFor, countError, countVoice, elderId, hangUp, listen, mode, nextAck, say, showProblem]);
 
   const onHeard = useCallback(
-    async (heard: string, confidence?: number, silent = false) => {
+    async (heard: string, confidence?: number, silent = false, engine?: SttEngine) => {
       if (!liveRef.current) return;
       stopListenClock();
+      if (engine) {
+        const stt = statsRef.current.stt;
+        stt[engine] = (stt[engine] ?? 0) + 1;
+      }
       const text = heard.trim();
       if (!text) {
         countError(silent ? "silence" : "no_speech");

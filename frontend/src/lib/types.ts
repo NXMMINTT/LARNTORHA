@@ -341,6 +341,8 @@ export interface TestReportRow {
   status: "red" | "yellow" | "green"; // the colour this call got (compute_status)
   color_reasons: string[]; // why (4 Dec)
   unclear_pct: number | null; // percent of the elder's lines that were misheard
+  stt_transcribe: number | null; // lines heard by Amazon Transcribe (null = not measured)
+  stt_webspeech: number | null; // lines heard by the browser's Web Speech fallback
   ai_status: AiStatus | null;
   cost_thb: number | null;
 }
@@ -365,6 +367,7 @@ export interface TestReport {
     ai_fallback: number;
     colors: { red: number; yellow: number; green: number };
     misheard_calls: number;
+    stt_calls: { transcribe: number; webspeech: number; unknown: number };
     cost_thb_total: number | null;
     cost_thb_avg: number | null;
   };

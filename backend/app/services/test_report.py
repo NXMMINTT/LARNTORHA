@@ -11,9 +11,9 @@ from statistics import mean
 from typing import Any
 
 from app.domain.models import Osm
+from app.domain.status import compute_status
 from app.repo.base import Repo
 from app.services.cost import call_cost_thb
-from app.domain.status import compute_status
 from app.services.dashboard import visible_elders
 
 MAX_DAYS = 30
@@ -59,6 +59,9 @@ def build(repo: Repo, osm: Osm, days: int, now: datetime) -> dict[str, Any]:
                     "status": colour.status,
                     "color_reasons": colour.reasons,
                     "unclear_pct": call.analysis.unclear_pct if call.analysis else None,
+                    # 5 Dec: lines heard per speech-to-text engine (None = not measured)
+                    "stt_transcribe": m.get("stt_transcribe"),
+                    "stt_webspeech": m.get("stt_webspeech"),
                     "ai_status": call.analysis.ai_status if call.analysis else None,
                     "cost_thb": round(call_cost_thb(usage), 2) if usage else None,
                 }
@@ -95,6 +98,14 @@ def build(repo: Repo, osm: Osm, days: int, now: datetime) -> dict[str, Any]:
         "ai_fallback": sum(1 for r in rows if r["ai_status"] == "fallback"),
         "colors": {k: sum(1 for r in rows if r["status"] == k) for k in ("red", "yellow", "green")},
         "misheard_calls": sum(1 for r in rows if (r["unclear_pct"] or 0) > 0),
+        # Calls that heard at least one line through each engine; unknown = not measured
+        "stt_calls": {
+            "transcribe": sum(1 for r in rows if r["stt_transcribe"]),
+            "webspeech": sum(1 for r in rows if r["stt_webspeech"]),
+            "unknown": sum(
+                1 for r in rows if r["stt_transcribe"] is None and r["stt_webspeech"] is None
+            ),
+        },
         "cost_thb_total": round(sum(costs), 2) if costs else None,
         "cost_thb_avg": round(mean(costs), 2) if costs else None,
     }

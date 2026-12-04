@@ -4,6 +4,7 @@
 import { cookies } from "next/headers";
 
 import type { DemoState, LiveTurnResult } from "@/app/demo/actions";
+import { sttCounts } from "@/lib/stt";
 import {
   ApiError,
   elderLogin,
@@ -131,6 +132,7 @@ function metrics(raw: FormDataEntryValue | null): ClientMetrics | undefined {
     full_ms: nums(v.full_ms),
     errors,
     voice,
+    stt: sttCounts((v as { stt?: unknown }).stt),
     ...(typeof v.answer_ms === "number" ? { answer_ms: clamp(v.answer_ms, 120000) } : {}),
   };
 }

@@ -194,7 +194,7 @@ describe("Transcribe speech lifecycle", () => {
     expect(onFinal).not.toHaveBeenCalled();
     socket.transcript("b", "ค่ะ สบายดี", false);
     socket.onclose?.();
-    expect(onFinal).toHaveBeenCalledExactlyOnceWith("สวัสดี ค่ะ สบายดี");
+    expect(onFinal).toHaveBeenCalledExactlyOnceWith("สวัสดี ค่ะ สบายดี", undefined, "transcribe");
     expect(socket.close).toHaveBeenCalledOnce();
     expect(harness.states.slice(0, 2)).toEqual([false, ""]);
   });
@@ -228,7 +228,7 @@ describe("Transcribe speech lifecycle", () => {
     hook.stop();
     expect(track.stop).toHaveBeenCalledOnce();
     await vi.advanceTimersByTimeAsync(3000);
-    expect(onFinal).toHaveBeenCalledExactlyOnceWith("ได้ยินแล้ว");
+    expect(onFinal).toHaveBeenCalledExactlyOnceWith("ได้ยินแล้ว", undefined, "transcribe");
     expect(socket.close).toHaveBeenCalledOnce();
   });
 
@@ -332,7 +332,7 @@ describe("barge-in preroll (code review E7)", () => {
     const worklet = FakeWorklet.instances[0];
     worklet.audio(0, 2200);
     socket.onclose?.();
-    expect(onFinal).toHaveBeenCalledExactlyOnceWith("เจ็บหน้าอก");
+    expect(onFinal).toHaveBeenCalledExactlyOnceWith("เจ็บหน้าอก", undefined, "transcribe");
   });
 
   it("a listen without a barge-in is unchanged", async () => {
@@ -365,7 +365,7 @@ describe("Web Speech fallback", () => {
     rec.onresult?.({ results: [{ 0: { transcript: "สวัสดี" }, isFinal: false }], resultIndex: 0 });
     hook.stop();
     rec.onend?.();
-    expect(onFinal).toHaveBeenCalledExactlyOnceWith("สวัสดี");
+    expect(onFinal).toHaveBeenCalledExactlyOnceWith("สวัสดี", undefined, "webspeech");
   });
 
   it("supports browsers with only Web Speech, and cancellation never submits a final", () => {

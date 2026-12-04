@@ -880,6 +880,7 @@ def test_call_usage_adds_up_across_requests_and_lands_on_the_call(env: dict[str,
             "first_ms": [1200, 1800, 900],
             "full_ms": [2000, 2600, 1500],
             "errors": {"mic": 1, "bad key!": 3},
+            "stt": {"transcribe": 3, "webspeech": 1, "other": 9},
         },
     }
     r = c.post("/v1/demo/calls", json=body, headers=H)
@@ -891,6 +892,8 @@ def test_call_usage_adds_up_across_requests_and_lands_on_the_call(env: dict[str,
     assert m["duration_sec"] == 185 and call.duration_sec == 185
     assert m["first_ms_avg"] == 1300 and m["full_ms_max"] == 2600 and m["turns"] == 3
     assert m["err_mic"] == 1 and not any("bad" in k for k in m)
+    # 5 Dec: which speech-to-text heard each line; unknown engines are dropped
+    assert m["stt_transcribe"] == 3 and m["stt_webspeech"] == 1 and "stt_other" not in m
 
 
 def test_demo_reset_keeps_other_accounts(env: dict[str, Any]) -> None:
@@ -939,6 +942,7 @@ def test_test_report_lists_measured_calls_for_this_osm_only(env: dict[str, Any])
             "full_ms": [2500, 3500],
             "errors": {"mic": 2},
             "answer_ms": 640,
+            "stt": {"transcribe": 4},
         },
     }
     assert c.post("/v1/demo/calls", json=body, headers=H).status_code == 200
@@ -957,6 +961,10 @@ def test_test_report_lists_measured_calls_for_this_osm_only(env: dict[str, Any])
     assert test_rows[0]["status"] == "green" and test_rows[0]["color_reasons"]
     assert test_rows[0]["unclear_pct"] == 0 and s["misheard_calls"] >= 0
     assert sum(s["colors"].values()) == s["calls"]
+    # 5 Dec: the speech-to-text engine per call; seed calls were never measured
+    assert test_rows[0]["stt_transcribe"] == 4 and test_rows[0]["stt_webspeech"] is None
+    assert s["stt_calls"]["transcribe"] == 1 and s["stt_calls"]["webspeech"] == 0
+    assert s["stt_calls"]["unknown"] == s["calls"] - 1
     assert c.get("/v1/osm/test-report", headers=H).status_code == 401  # needs a session
 
 

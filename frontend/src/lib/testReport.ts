@@ -46,6 +46,8 @@ export function toCsv(rows: TestReportRow[]): string {
     "risk_level",
     "status",
     "unclear_pct",
+    "stt_transcribe",
+    "stt_webspeech",
     "ai_status",
     "cost_thb",
   ];
@@ -78,6 +80,8 @@ export function toCsv(rows: TestReportRow[]): string {
       r.risk_level,
       r.status,
       r.unclear_pct,
+      r.stt_transcribe,
+      r.stt_webspeech,
       r.ai_status,
       r.cost_thb,
     ]

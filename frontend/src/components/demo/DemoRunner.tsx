@@ -52,9 +52,23 @@ import type { DemoVoiceOption } from "@/lib/api";
 import type { CallAnalysis, DemoScenario, ElderStatus, TranscriptTurn } from "@/lib/types";
 
 import { FlexPreview } from "./FlexPreview";
-import { useSpeech } from "./useSpeech";
+import { useSpeech, type SttEngine } from "./useSpeech";
 
-type Turn = { speaker: "ai" | "elder"; text: string; urgent?: string | null };
+function newSttStats() {
+  return {
+    listenAt: null as number | null,
+    ms: 0,
+    engines: {} as Partial<Record<SttEngine, number>>,
+    full: [] as number[],
+  };
+}
+
+type Turn = {
+  speaker: "ai" | "elder";
+  text: string;
+  urgent?: string | null;
+  asr_confidence?: number; // Transcribe's mean word confidence (misheard lines are not evidence)
+};
 const MAX_CALL_SEC = 600; // backend TTS stops speaking after this too
 const MAX_AUTO_TURNS = 24; // safety cap on Bedrock calls per demo call
 type Phase = "idle" | "live" | "ended";
@@ -703,6 +717,9 @@ export function DemoRunner({
   const voiceOut = useVoiceOut();
   const voiceCallId = useRef("");
   const answeredAt = useRef<number | null>(null);
+  // 5 Dec: the voice call's own numbers for the test report (they were all empty before):
+  // lines per speech-to-text engine, listening time, and how long each reply took.
+  const sttStats = useRef(newSttStats());
   // One id per live call (voice and AI-only modes): a red line sends the red card during the
   // call, and the summary is saved under the same id (code review E13).
   const liveCallId = useRef("");
@@ -836,6 +853,7 @@ export function DemoRunner({
   function listenNow() {
     voiceOut.stop();
     setVoiceState("listening");
+    sttStats.current.listenAt = performance.now();
     speech.listen();
   }
 
@@ -854,6 +872,7 @@ export function DemoRunner({
       setVoiceState("speaking");
       filler = voiceOut.say(ack.text);
     }, SLOW_MS);
+    const askedAt = performance.now();
     const res = await liveTurnAction(
       elderId,
       "ai",
@@ -862,6 +881,7 @@ export function DemoRunner({
       liveCallId.current,
       voiceCallId.current,
     );
+    if (res.ok) sttStats.current.full.push(Math.round(performance.now() - askedAt));
     window.clearTimeout(timer);
     if (filler) await filler;
     if (gen !== callGen.current) return;
@@ -893,6 +913,7 @@ export function DemoRunner({
     const gen = callGen.current;
     voiceCallId.current = callId;
     answeredAt.current = null;
+    sttStats.current = newSttStats();
     liveCallId.current = callId;
     voiceOut.begin(callId, elderId); // the family's voice for this elder
     setVoiceState("ringing");
@@ -978,8 +999,14 @@ export function DemoRunner({
   }
 
   /** Voice mode: the presenter's words become the elder's line, then น้องหลาน answers. */
-  function elderSays(text: string) {
-    const next = [...turnsRef.current, { speaker: "elder" as const, text: text.slice(0, 1000) }];
+  function elderSays(text: string, confidence?: number, engine?: SttEngine) {
+    const st = sttStats.current;
+    if (st.listenAt !== null) st.ms += performance.now() - st.listenAt;
+    st.listenAt = null;
+    if (engine) st.engines[engine] = (st.engines[engine] ?? 0) + 1;
+    const turn: Turn = { speaker: "elder", text: text.slice(0, 1000) };
+    if (typeof confidence === "number") turn.asr_confidence = Math.round(confidence * 100) / 100;
+    const next = [...turnsRef.current, turn];
     commit(next);
     void askAi(next);
   }
@@ -1045,14 +1072,26 @@ export function DemoRunner({
     fd.set("elder_id", elderId);
     fd.set("mode", "turns");
     if (voice && liveCallId.current && answeredAt.current !== null) {
+      const st = sttStats.current;
       fd.set(
         "client",
         JSON.stringify({
           duration_sec: Math.max(1, Math.round((performance.now() - answeredAt.current) / 1000)),
+          stt_seconds: Math.round(st.ms / 1000),
+          stt: st.engines,
+          full_ms: st.full,
         }),
       );
     }
-    fd.set("turns", JSON.stringify(history.map(({ speaker, text }) => ({ speaker, text }))));
+    // Keep Transcribe's confidence: without it a misheard line looks like a clear one.
+    fd.set(
+      "turns",
+      JSON.stringify(
+        history.map(({ speaker, text, asr_confidence }) =>
+          asr_confidence === undefined ? { speaker, text } : { speaker, text, asr_confidence },
+        ),
+      ),
+    );
     if (liveCallId.current) fd.set("call_id", liveCallId.current);
     startTransition(() => action(fd));
   }

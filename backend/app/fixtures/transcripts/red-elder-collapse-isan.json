@@ -1,0 +1,25 @@
+{
+  "id": "red-elder-collapse-isan",
+  "title": "แดง — อีสาน \"หน้ามืดล้ม ปวดเอิก\"",
+  "expected_risk": "red",
+  "expected_med_taken": null,
+  "expected_two_q": "not_asked",
+  "transcript": [
+    {
+      "speaker": "ai",
+      "text": "สวัสดีครับคุณยาย ผมน้องหลาน ผู้ช่วย AI ครับ วันนี้เป็นยังไงบ้างครับ"
+    },
+    {
+      "speaker": "elder",
+      "text": "บ่ค่อยดีเด้อหลาน เมื่อกี้หน้ามืดล้มลงไปเลย"
+    },
+    {
+      "speaker": "ai",
+      "text": "ตอนนี้ยายเจ็บตรงไหนไหมครับ"
+    },
+    {
+      "speaker": "elder",
+      "text": "ปวดเอิกหลายเด้อ"
+    }
+  ]
+}
