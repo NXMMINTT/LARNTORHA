@@ -1,4 +1,5 @@
-// /family/settings?elder=… — the family sets up น้องหลาน (CLAUDE.md §00.7 phase 3).
+// /family/settings?elder=… — the family sets up น้องหลาน (CLAUDE.md §00.7 phase 3) and, from the
+// LINE menu "ตั้งค่าการแจ้งเตือน" (liff.line.me/<id>/settings, 5 Dec), its LINE notifications.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
@@ -9,11 +10,13 @@ import { ApiError, getAssistantSettings, getFamilyDashboard } from "@/lib/api";
 import { FAMILY_COOKIE } from "@/lib/constants";
 import type { AssistantSettingsData } from "@/lib/types";
 
+import { FamilyLiffLogin } from "../FamilyLiffLogin";
 import { withdrawConsentFamilyAction } from "./actions";
 import { CallTimeForm } from "./CallTimeForm";
+import { NotifyForm } from "./NotifyForm";
 import { SettingsForm } from "./SettingsForm";
 
-export const metadata: Metadata = { title: "ตั้งค่าน้องหลาน", robots: { index: false } };
+export const metadata: Metadata = { title: "ตั้งค่า", robots: { index: false } };
 
 export default async function FamilySettingsPage({
   searchParams,
@@ -24,7 +27,9 @@ export default async function FamilySettingsPage({
   let name = "";
   let elderId = "";
   let data: AssistantSettingsData | null = null;
-  if ((await cookies()).has(FAMILY_COOKIE)) {
+  const signedIn = (await cookies()).has(FAMILY_COOKIE);
+  const liffId = process.env.LIFF_ID ?? "";
+  if (signedIn) {
     try {
       const dash = await getFamilyDashboard();
       const picked = dash.elders.find((e) => e.elder.id === elder) ?? dash.elders[0];
@@ -48,10 +53,11 @@ export default async function FamilySettingsPage({
           ← กลับไปหน้าข้อมูลผู้สูงอายุ
         </Link>
         <h1 className="m-0 text-2xl font-bold text-brand-900">
-          ตั้งค่าน้องหลาน{name && ` สำหรับ${name}`}
+          ตั้งค่า{name && `สำหรับ${name}`}
         </h1>
         {data ? (
           <>
+            <NotifyForm elderId={elderId} notifyGreen={data.notify_green ?? true} />
             <div className="rounded-3xl border border-line bg-white p-5 shadow-sm">
               {data.call_time && data.call_times && (
                 <CallTimeForm
@@ -70,6 +76,8 @@ export default async function FamilySettingsPage({
               action={withdrawConsentFamilyAction.bind(null, elderId)}
             />
           </>
+        ) : !signedIn && liffId ? (
+          <FamilyLiffLogin liffId={liffId} liffPath="/settings" />
         ) : (
           <p className="rounded-2xl bg-slate-100 p-4 text-ink-muted">
             เปิดหน้านี้จากเมนู &quot;ข้อมูลผู้สูงอายุ&quot; ใน LINE หลานโทรหา

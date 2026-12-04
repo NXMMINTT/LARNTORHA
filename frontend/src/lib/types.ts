@@ -418,6 +418,7 @@ export interface AssistantSettingsData {
   call_time?: string | null;
   auto_call?: boolean;
   call_times?: string[];
+  notify_green?: boolean; // this LINE account gets the green "ปกติ" card (5 Dec)
 }
 
 // ---------------------------------------------------------------- อสม. tools (§00.7 phase 3)

@@ -405,6 +405,13 @@ export const putCallTime = (elderId: string, callTime: string, autoCall: boolean
     body: { call_time: callTime, auto_call: autoCall },
   });
 
+// LINE menu "ตั้งค่าการแจ้งเตือน" (5 Dec): this LINE account's green card on/off
+export const putFamilyNotify = (elderId: string, notifyGreen: boolean) =>
+  call<{ ok: boolean }>("PUT", `/v1/family/notify/${seg(elderId)}`, {
+    auth: "family",
+    body: { notify_green: notifyGreen },
+  });
+
 // What น้องหลาน remembers (AgentCore Memory), §00.2: families see, and delete, it.
 export const getFamilyMemories = () =>
   call<FamilyMemories>("GET", "/v1/family/memories", { auth: "family" });

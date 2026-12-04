@@ -16,13 +16,12 @@ from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from app.ai import listening
-from app.ai.agentcore import AgentRuntime, unclear_line
+from app.ai import call_state, listening
+from app.ai.agentcore import AgentRuntime
 from app.ai.analyzer import AnalysisContext
 from app.ai.bedrock_client import ConverseClient
 from app.ai.recall_gate import gate
 from app.domain.asr_quality import is_gibberish, is_unclear
-from app.domain.call_guide import guide_note
 from app.domain.models import TranscriptTurn
 from app.domain.red_flags import FALL_ASK_MARK, fall_since_ai, urgent_since_ai
 from app.domain.voice_words import Gender, as_gender, fix_endings, words
@@ -120,11 +119,8 @@ def _grandchild_prompt(
             f"\nลูกหลานฝากถามเรื่องนี้: {ctx.family_question} — ถามแบบเป็นธรรมชาติ 1 ครั้ง "
             "ระหว่างคุย (บอกได้ว่าลูกหลานฝากถาม) ถ้าเป็นเรื่องยา เงิน หรือ OTP ห้ามถาม"
         )
-    note = None if urgent else guide_note(history)
-    if note:
-        p += f"\nตอนนี้: {note}"
-    if not urgent and unclear_line(list(history)):
-        p += f"\n{unclear_note(ctx.gender)}"
+    if not urgent:  # the call state (5 Dec); after a danger word safety comes first
+        p += f"\nตอนนี้: {call_state.note(call_state.state(history), w.me, w.end)}"
     p += (
         "\nตอบ 1–2 ประโยค: รับสิ่งที่ผู้สูงอายุเพิ่งพูด 1 อย่าง แล้วถาม 1 คำถามเรื่องเดียว "
         "ถ้าเล่าหลายเรื่องให้เลือกเรื่องเดียว"
@@ -306,17 +302,6 @@ def with_urgent(text: str, urgent: str | None, self_harm: bool, gender: object =
     return " ".join([text[:MAX_TEXT].strip(), *missing]).strip()
 
 
-# Same words as the agent's note (call_api.py): the last line was probably misheard.
-UNCLEAR_NOTE = (
-    "[ระบบ] ระบบถอดเสียงประโยคล่าสุดไม่มั่นใจ อาจได้ยินผิด ห้ามตอบเหมือนเข้าใจแล้ว ห้ามลา "
-    "ให้ถามทวนสั้น ๆ จากคำที่พอจับได้ เช่น 'ยายหมายถึง…ใช่ไหมครับ' หรือขอให้พูดอีกครั้ง"
-)
-
-
-def unclear_note(gender: object = "male") -> str:
-    return UNCLEAR_NOTE.replace(LINES["male"]["unclear_example"], line("unclear_example", gender))
-
-
 # The page plays the fixed intro (cached audio, no wait) and asks for the rest of the opening
 # while it plays: the second piece must not greet or introduce itself again.
 INTRO_DONE = (
@@ -488,7 +473,9 @@ def agent_turn(
         return None
     text = fix_endings(text, g)  # the words always match the voice
     if any(t.speaker == "ai" for t in history):
-        text = listening.apply(one_question(text, urgent), history, g, urgent)
+        text = listening.apply(
+            guarded(one_question(text, urgent), history, urgent), history, g, urgent
+        )
     text = with_urgent(text, urgent, self_harm, g)
     return LiveTurn(
         "ai", ensure_ai_intro(text, history, g), end or reply.end, "bedrock", urgent, reply.urgent
@@ -548,6 +535,17 @@ def sentences(text: str) -> list[str]:
     """A whole line split the same way (for non-streamed replies)."""
     ready, rest = split_ready(text + " ")
     return [*ready, rest.strip()] if rest.strip() else ready
+
+
+def guarded(text: str, history: Sequence[TranscriptTurn], urgent: str | None) -> str:
+    """The call-state rules on a whole reply (5 Dec): no health question in the greeting, the
+    chat or the goodbye, none about what is known or brushed off, at most one per reply. Empty
+    when nothing may be said (listening.apply then gives a short reflection). Never after an
+    urgent word."""
+    if urgent:
+        return text
+    kept, _ = call_state.filter_reply(text, call_state.state(history))
+    return kept
 
 
 def one_question(text: str, urgent: str | None) -> str:
@@ -611,19 +609,32 @@ def agent_turn_stream(
     asked = False  # one question per reply: what comes after it is not spoken
     # Listen first (4 Dec): no question while the elder keeps telling, no happy word after a sad
     # line, no acknowledgement twice. Never after an urgent word.
-    no_q = not urgent and listening.listen_only(history)
+    # The call state (5 Dec): phase, checklist, refused topics, recent acknowledgements.
+    st = call_state.state(history)
+    no_q = not urgent and (
+        listening.listen_only(history) or st.long_telling or st.phase == "closing"
+    )
     sad = not urgent and listening.negative(listening.elder_since_ai(history))
     used = listening.said_before(history)
     dropped = False
     finished = False  # the runtime ended the turn normally ("done")
+    health = 0  # health questions said in this reply (at most 1)
 
     def allowed(text: str) -> bool:
-        nonlocal dropped, asked
-        if urgent or listening.keep_sentence(text, no_q, sad, used):
+        nonlocal dropped, asked, health
+        if urgent:
+            return True
+        ok = listening.keep_sentence(text, no_q, sad, used) and call_state.keep(
+            text, st, first=not said
+        )
+        if ok and call_state.asked_items(text) and not call_state.DANGER_ASK.search(text):
+            health += 1
+            ok = health <= 1
+        if ok:
             used.add(re.sub(r"\s+", "", text))
             return True
         dropped = True
-        if no_q and is_question(text):
+        if is_question(text) or call_state.is_question(text):
             asked = True  # a question here is not said, and nothing after it either
         return False
 
@@ -730,7 +741,9 @@ def next_turn(
     if role == "ai":
         text = fix_endings(text, g)
     if role == "ai" and any(t.speaker == "ai" for t in history):
-        text = listening.apply(one_question(text, urgent), history, g, urgent)
+        text = listening.apply(
+            guarded(one_question(text, urgent), history, urgent), history, g, urgent
+        )
     if role == "ai":
         text = with_urgent(text, urgent, self_harm, g)
     if role == "ai":

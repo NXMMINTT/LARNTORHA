@@ -341,7 +341,7 @@ def _notify(deps: Deps, elder: Elder, call: CallResult) -> dict[str, Any]:
         cards.append({"to": "guardian", "kind": card_kind, "message": msg})
         # Only the LINE accounts linked as this elder's guardians (no presenter fallback:
         # 1 Dec, one phone got every demo elder's cards).
-        for user_id in guardian_lines(repo, elder):
+        for user_id in guardian_lines(repo, elder, card_kind):
             targets += 1
             notified += _send(deps, elder, call.id, "guardian", card_kind, user_id, msg)
 
@@ -363,13 +363,16 @@ def _notify(deps: Deps, elder: Elder, call: CallResult) -> dict[str, Any]:
     return {"st": st, "card": card_kind, "notified": notified, "cards": cards}
 
 
-def guardian_lines(repo: Any, elder: Elder) -> list[str]:
+def guardian_lines(repo: Any, elder: Elder, kind: str | None = None) -> list[str]:
     """LINE accounts that may get this elder's family cards: only guardians linked to THIS elder,
-    once each, and only while the family-summary consent (2) is given (callers check it too)."""
+    once each, and only while the family-summary consent (2) is given (callers check it too).
+    A green card skips guardians who turned it off; every other kind always goes to all."""
     if not elder.consents.family_summary:
         return []
     out: list[str] = []
     for g in repo.list_guardians(elder.id):
+        if kind == "green" and not g.notify_green:
+            continue
         if g.elder_id == elder.id and g.line_user_id and g.line_user_id not in out:
             out.append(g.line_user_id)
     return out

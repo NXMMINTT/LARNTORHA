@@ -1,0 +1,211 @@
+"""CareCall-style call flow (มายมิ้น, 5 Dec): the code decides the phase and the health checklist;
+the model only words the line. Pure functions over the transcript (app/ai/call_state.py), and
+the guards live_call puts on what the model wrote."""
+
+from typing import Any
+
+from app.ai import call_state as cs
+from app.ai.live_call import guarded, repeat_please
+from app.domain.models import TranscriptTurn
+
+INTRO = ("ai", "สวัสดีครับยาย ผมน้องหลาน ผู้ช่วย AI ครับ ผักบุ้งงามหรือยังครับ")
+
+
+def h(*lines: tuple[str, str] | tuple[str, str, float]) -> list[TranscriptTurn]:
+    out = []
+    for ln in lines:
+        conf = ln[2] if len(ln) == 3 else None  # type: ignore[misc]
+        out.append(TranscriptTurn(speaker=ln[0], text=ln[1], asr_confidence=conf))  # type: ignore[arg-type]
+    return out
+
+
+def test_phases_greeting_chat_health_closing() -> None:
+    assert cs.state(h(INTRO)).phase == "greeting"
+    one = h(INTRO, ("elder", "งามแล้วจ้ะ"))
+    assert cs.state(one).phase == "chat"
+    two = [*one, *h(("ai", "งามแล้วเหรอครับ"), ("elder", "เมื่อเช้าไปวัดมา"))]
+    assert cs.state(two).phase == "chat"  # the reply to the elder's 2nd turn is still chat
+    three = [*two, *h(("ai", "ไปวัดมาเหรอครับ"), ("elder", "ไปทำบุญ"))]
+    assert cs.state(three).phase == "health_weave"
+    bye = [*three, *h(("ai", "ทำบุญตอนเช้าชื่นใจเลยครับ"), ("elder", "แค่นี้ก่อนนะหลาน"))]
+    assert cs.state(bye).phase == "closing"
+    long = list(three)
+    for _ in range(cs.CLOSE_AI_TURNS):
+        long += h(("ai", "อือครับ"), ("elder", "ไปตลาดมา"))
+    assert cs.state(long).phase == "closing"
+
+
+def test_no_health_question_in_the_first_two_replies() -> None:
+    hist = h(INTRO, ("elder", "สบายดีจ้ะ"))
+    reply = "สบายดีก็ชื่นใจครับ วันนี้ยายกินยาแล้วหรือยังครับ"
+    assert guarded(reply, hist, None) == "สบายดีก็ชื่นใจครับ"
+    st = cs.state(hist)
+    assert "ห้ามถามเรื่องสุขภาพ" in cs.note(st)
+
+
+def test_told_items_are_known_and_not_asked_again() -> None:
+    hist = h(
+        INTRO,
+        ("elder", "งามแล้ว"),
+        ("ai", "งามแล้วเหรอครับ"),
+        ("elder", "เช้านี้ทำข้าวต้มปลากิน"),
+        ("ai", "ข้าวต้มปลาร้อน ๆ ชื่นใจเลยครับ"),
+        ("elder", "แล้วก็ไปรดน้ำผัก"),
+    )
+    st = cs.state(hist)
+    assert st.phase == "health_weave" and st.known["food"]
+    assert not st.known["sleep"]
+    assert "รู้แล้ว ห้ามถามซ้ำ: กินข้าว" in cs.note(st)
+    kept, dropped = cs.filter_reply("รดน้ำผักเหนื่อยไหมครับ วันนี้กินข้าวแล้วหรือยังครับ", st)
+    # "เหนื่อย" is not a checklist word; the food question is dropped
+    assert dropped and "กินข้าว" not in kept
+    assert cs.filter_reply("รดน้ำแต่เช้าเลยนะครับ เมื่อคืนหลับสบายไหมครับ", st)[0].endswith("ไหมครับ")
+
+
+def test_an_answer_to_a_direct_question_makes_it_known() -> None:
+    hist = h(INTRO, ("ai", "เมื่อคืนหลับสบายไหมครับ"), ("elder", "ก็ดี"))
+    assert cs.state(hist).known["sleep"]
+
+
+def test_at_most_one_health_question_per_reply_and_two_per_call() -> None:
+    base = h(
+        INTRO,
+        ("elder", "งามแล้ว"),
+        ("ai", "อ๋อครับ"),
+        ("elder", "ไปตลาด"),
+        ("ai", "ไปตลาดเหรอครับ"),
+        ("elder", "ซื้อปลามา"),
+    )
+    st = cs.state(base)
+    kept, _ = cs.filter_reply("ซื้อปลามาทำอะไรครับ เมื่อคืนหลับสบายไหมครับ กินยาแล้วหรือยังครับ", st)
+    assert kept == "ซื้อปลามาทำอะไรครับ เมื่อคืนหลับสบายไหมครับ"
+    asked_twice = [
+        *base,
+        *h(("ai", "เมื่อคืนหลับสบายไหมครับ"), ("elder", "หลับดี"), ("ai", "ปวดขาไหมครับ")),
+        *h(("elder", "ไม่ปวด")),
+    ]
+    st2 = cs.state(asked_twice)
+    assert st2.health_asks == 2 and not st2.may_ask_health()
+    assert cs.filter_reply("ดีแล้วครับ วันนี้กินยาแล้วหรือยังครับ", st2)[0] == "ดีแล้วครับ"
+
+
+def test_refused_topic_is_never_asked_again() -> None:
+    hist = h(
+        INTRO,
+        ("elder", "ก็ดี"),
+        ("ai", "อ๋อครับ"),
+        ("elder", "สานตะกร้า"),
+        ("ai", "สานตะกร้าเก่งจังครับ"),
+        ("elder", "ขายได้ใบละร้อย"),
+        ("ai", "ได้ค่าขนมเลยครับ วันนี้กินยาแล้วหรือยังครับ"),
+        ("elder", "ถามเรื่องยาอีกแล้ว ไม่อยากตอบ"),
+    )
+    st = cs.state(hist)
+    assert "medicine" in st.refused and st.just_refused and not st.may_ask_health()
+    assert "ไม่อยากคุยเรื่อง ยา" in cs.note(st)
+    # the apology stays; no health question right after the brush-off
+    assert cs.filter_reply("ขอโทษครับ แล้วกลางคืนหลับง่ายไหมครับ", st)[0] == "ขอโทษครับ"
+    later = [*hist, *h(("ai", "ขอโทษครับ ดูทีวีอยู่เหรอครับ"), ("elder", "ก็ดูทีวีไปเรื่อย"))]
+    st2 = cs.state(later)
+    assert not st2.just_refused and "medicine" in st2.refused
+    assert cs.filter_reply("ดูทีวีเพลินเลยครับ ยาหลังอาหารเรียบร้อยไหมครับ", st2)[0] == ("ดูทีวีเพลินเลยครับ")
+
+
+def test_sad_line_no_happy_words_and_no_health_question() -> None:
+    hist = h(
+        INTRO,
+        ("elder", "ก็ดี"),
+        ("ai", "อ๋อครับ"),
+        ("elder", "อยู่บ้าน"),
+        ("ai", "อยู่บ้านเหรอครับ"),
+        ("elder", "ลูกไม่ค่อยโทรมาเลย คิดถึงเขา"),
+    )
+    st = cs.state(hist)
+    assert st.sad
+    assert cs.filter_reply("ดีจังเลยครับ", st)[0] == ""
+    assert cs.filter_reply("คิดถึงลูกนะครับ เมื่อคืนหลับสบายไหมครับ", st)[0] == "คิดถึงลูกนะครับ"
+    assert "ห้ามตอบร่าเริง" in cs.note(st)
+
+
+def test_long_story_gets_a_short_backchannel() -> None:
+    hist = h(
+        INTRO,
+        ("elder", "ก็ดี"),
+        ("ai", "อ๋อครับ"),
+        ("elder", "ไปตลาด"),
+        ("ai", "ไปตลาดเหรอครับ"),
+        ("elder", "ไปตลาดเช้านี้เจอป้าศรีเพื่อนเก่า คุยกันเรื่องลูกหลานตั้งนานจนลืมซื้อของเลย"),
+    )
+    st = cs.state(hist)
+    assert st.long_telling and not st.may_ask_health()
+    assert "แล้วยังไงต่อ" in cs.note(st)
+
+
+def test_bare_acknowledgement_not_reused_within_three_replies() -> None:
+    hist = h(
+        INTRO,
+        ("elder", "ไปวัด"),
+        ("ai", "ดีเลยครับ"),
+        ("elder", "ไปตลาดด้วย"),
+    )
+    st = cs.state(hist)
+    assert "ดีเลย" in st.recent_acks
+    assert cs.filter_reply("ดีเลยครับ", st)[0] == ""
+    # a specific acknowledgement that happens to contain the word is fine
+    assert cs.filter_reply("ไปตลาดแต่เช้านี่ขยันดีเลยครับ", st)[0]
+
+
+def test_closing_note_asks_for_a_good_thing_and_tomorrow() -> None:
+    hist = h(INTRO, ("elder", "ไปวัดมา"), ("ai", "ไปวัดเหรอครับ"), ("elder", "แค่นี้ก่อนนะ"))
+    st = cs.state(hist)
+    assert st.phase == "closing"
+    n = cs.note(st, "หนู", "ค่ะ")
+    assert "พรุ่งนี้หนูโทรมาใหม่นะคะ" in n
+    assert cs.filter_reply("ไว้คุยกันใหม่นะครับ เมื่อคืนหลับสบายไหมครับ", st)[0] == "ไว้คุยกันใหม่นะครับ"
+
+
+def test_danger_questions_are_never_dropped() -> None:
+    hist = h(INTRO, ("elder", "ปวดหัวนิดหน่อย"))
+    st = cs.state(hist)
+    assert st.phase == "chat"
+    assert cs.filter_reply("ปวดหัวเหรอครับ ปวดหัวมากไหมครับ", st)[0].endswith("ปวดหัวมากไหมครับ")
+
+
+def test_meaningful_low_confidence_line_goes_on() -> None:
+    """5 Dec bug: "สบายดีจ้ะ" at confidence 0.41 was answered "ผมได้ยินไม่ชัด"."""
+    from app.ai.agentcore import unclear_line
+
+    hist = h(INTRO, ("elder", "สบายดีจ้ะ", 0.41))
+    assert repeat_please(hist) is None
+    assert not unclear_line(hist)
+    gib = h(INTRO, ("elder", "ดกดกดกดก", 0.3))
+    assert repeat_please(gib) is not None
+    assert unclear_line(gib)
+
+
+def test_history_shapes() -> None:
+    pairs: list[Any] = [("ai", "สวัสดีครับ"), ("elder", "กินข้าวแล้ว")]
+    dicts = [{"speaker": "ai", "text": "สวัสดีครับ"}, {"speaker": "elder", "text": "กินข้าวแล้ว"}]
+    assert cs.state(pairs).known == cs.state(dicts).known
+    assert cs.state(pairs).known["food"]
+
+
+def test_a_bridge_question_counts_by_its_question_clause() -> None:
+    """The bridge "กินข้าวแล้ว ยาหลังอาหารเรียบร้อยไหมครับ" (มายมิ้น's own example) asks about
+    medicine, even when food is already known."""
+    assert cs.asked_items("กินข้าวแล้ว ยาหลังอาหารเรียบร้อยไหมครับ") == ["medicine"]
+    assert cs.asked_items("กินข้าวต้มตอนเช้าแล้ว ยาตอนเช้ากินเรียบร้อยไหมครับ") == ["medicine"]
+    assert cs.asked_items("เดินไกลแบบนั้น ขาไม่ปวดใช่ไหมครับ") == ["symptom"]
+    assert cs.asked_items("ดูละครดึกเลย เมื่อคืนหลับสบายไหมครับ") == ["sleep"]
+    hist = h(
+        INTRO,
+        ("elder", "งามแล้ว"),
+        ("ai", "งามแล้วเหรอครับ"),
+        ("elder", "เช้านี้ทำข้าวต้มปลากิน"),
+        ("ai", "ข้าวต้มปลาร้อน ๆ ชื่นใจเลยครับ"),
+        ("elder", "แล้วก็ไปรดน้ำผัก"),
+    )
+    st = cs.state(hist)
+    assert st.known["food"]
+    reply = "รดน้ำผักแต่เช้าขยันจังครับ กินข้าวแล้ว ยาหลังอาหารเรียบร้อยไหมครับ"
+    assert cs.filter_reply(reply, st)[0] == reply

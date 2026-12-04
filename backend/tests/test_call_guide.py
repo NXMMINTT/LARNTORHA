@@ -64,7 +64,8 @@ def ctx() -> AnalysisContext:
 def test_converse_prompt_is_a_companion_and_carries_the_note() -> None:
     history = [HELLO, MED_Q, t("elder", "เดี๋ยวค่อยว่ากัน"), MED_Q]
     p = _grandchild_prompt(ctx(), history, None, False)
-    assert "เพื่อนคุย ไม่ใช่พยาบาล" in p and "ห้ามถามเรื่องยาอีก" in p
+    # 5 Dec: the call state's note (the elder's 1st turn: chat, no health or medicine question)
+    assert "เพื่อนคุย ไม่ใช่พยาบาล" in p and "ช่วงคุยเล่น" in p and "หรือยาในรอบนี้" in p
 
 
 def test_urgent_turn_drops_the_note() -> None:

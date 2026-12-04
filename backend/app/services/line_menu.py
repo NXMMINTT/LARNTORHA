@@ -33,10 +33,14 @@ HELP = (
     "หลานโทรหาไม่ใช่สายด่วน ไม่ใช่ระบบเฝ้าระวัง 24 ชั่วโมง และไม่ใช่การวินิจฉัยโรค "
     "หากฉุกเฉินโทร 1669"
 )
-SETTINGS = (
-    "การตั้งค่าการแจ้งเตือนผ่าน LINE ยังไม่เปิดให้ใช้ (เร็ว ๆ นี้)\n"
-    "ตอนนี้ระบบจะส่งสรุปมาหลังทุกสาย หากต้องการเปลี่ยนเวลาโทร ตารางยา "
-    "หรือหยุดบริการ กรุณาติดต่อ อสม. ในพื้นที่"
+# Buttons template text: at most 160 characters (LINE limit without an image)
+SETTINGS_TEXT = (
+    'เลือกได้ว่าจะรับการ์ด "ปกติ" ทุกสาย หรือเฉพาะเมื่อมีเรื่อง '
+    "และตั้งเวลาโทร ชื่อ และเสียงของน้องหลาน · การ์ดเร่งด่วนส่งเสมอ"
+)
+SETTINGS_NO_LIFF = (
+    'การตั้งค่าเปิดได้จากหน้า "ข้อมูลผู้สูงอายุ" ในเมนูนี้\n'
+    "การ์ดเร่งด่วน ควรติดตาม และติดต่อไม่ได้ จะส่งเสมอ"
 )
 PLAN_LABEL = {
     "light": "Light (3 ครั้งต่อสัปดาห์)",
@@ -49,11 +53,11 @@ def handle_menu(deps: Deps, user_id: str, key: str) -> list[dict[str, Any]]:
     """Messages to reply for a rich menu tap."""
     if key == "help":
         return [text(HELP)]
-    if key == "settings":
-        return [text(SETTINGS)]
     elders = _linked_elders(deps, user_id)
     if not elders:
         return [text(NOT_LINKED)]
+    if key == "settings":
+        return [_settings(deps.settings.liff_id)]
     if key == "report":
         return [_report(deps, e) for e in elders][:MAX_MESSAGES]
     if key == "history":
@@ -63,6 +67,28 @@ def handle_menu(deps: Deps, user_id: str, key: str) -> list[dict[str, Any]]:
     if key == "contact":
         return [text(_contact(deps, elders))]
     return [text("ไม่พบเมนูนี้")]
+
+
+def _settings(liff_id: str) -> dict[str, Any]:
+    """Opens /family/settings in LINE (LIFF endpoint /family + /settings)."""
+    if not liff_id:
+        return text(SETTINGS_NO_LIFF)
+    return {
+        "type": "template",
+        "altText": "ตั้งค่าการแจ้งเตือน",
+        "template": {
+            "type": "buttons",
+            "title": "ตั้งค่าการแจ้งเตือน",
+            "text": SETTINGS_TEXT,
+            "actions": [
+                {
+                    "type": "uri",
+                    "label": "เปิดหน้าตั้งค่า",
+                    "uri": f"https://liff.line.me/{liff_id}/settings",
+                }
+            ],
+        },
+    }
 
 
 def _linked_elders(deps: Deps, user_id: str) -> list[Elder]:

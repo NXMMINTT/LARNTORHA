@@ -4,7 +4,13 @@
 import { revalidatePath } from "next/cache";
 
 import type { WithdrawState } from "@/components/WithdrawConsent";
-import { ApiError, putAssistantSettings, putCallTime, withdrawConsentFamily } from "@/lib/api";
+import {
+  ApiError,
+  putAssistantSettings,
+  putCallTime,
+  putFamilyNotify,
+  withdrawConsentFamily,
+} from "@/lib/api";
 import type { AssistantSettings } from "@/lib/types";
 
 export type SettingsState = { ok: boolean; message: string; values?: AssistantSettings } | null;
@@ -105,4 +111,31 @@ export async function withdrawConsentFamilyAction(elderId: string): Promise<With
     }
     return { ok: false, message: "ขออภัย ทำรายการไม่สำเร็จ กรุณาลองใหม่อีกครั้ง" };
   }
+}
+
+export type NotifyState = { ok: boolean; message: string; notifyGreen?: boolean } | null;
+
+/** LINE menu "ตั้งค่าการแจ้งเตือน": only the green card can be turned off (red etc. always go). */
+export async function saveNotifyAction(_prev: NotifyState, fd: FormData): Promise<NotifyState> {
+  const elderId = String(fd.get("elder_id") ?? "");
+  const notifyGreen = fd.get("green") !== "important";
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(elderId)) {
+    return { ok: false, message: "ข้อมูลไม่ถูกต้อง", notifyGreen };
+  }
+  try {
+    await putFamilyNotify(elderId, notifyGreen);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) {
+      return { ok: false, message: "หมดเวลาเข้าใช้ กรุณาเปิดจากเมนูใน LINE อีกครั้ง", notifyGreen };
+    }
+    return { ok: false, message: "ขออภัย บันทึกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง", notifyGreen };
+  }
+  revalidatePath("/family/settings");
+  return {
+    ok: true,
+    message: notifyGreen
+      ? "บันทึกแล้ว จะส่งสรุปหลังทุกสาย"
+      : "บันทึกแล้ว จะส่งเฉพาะเมื่อมีเรื่องควรติดตามหรือเร่งด่วน",
+    notifyGreen,
+  };
 }

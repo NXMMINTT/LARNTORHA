@@ -19,9 +19,12 @@ export function AskQuestion({
   const [state, action, pending] = useActionState<AskState, FormData>(askQuestionAction, null);
   const asked = state?.ok ? "sent" : today;
   return (
-    <div className="flex flex-col gap-2 rounded-3xl border border-line bg-white p-5 shadow-sm">
-      <h3 className="m-0 flex items-center gap-2 text-lg font-bold text-ink">
-        <MessageCircleQuestion aria-hidden className="size-5 text-brand-600" /> ฝากเรื่องให้น้องหลานถาม
+    <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.05)]">
+      <h3 className="m-0 flex items-center gap-2.5 text-[17px] font-bold text-ink">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
+          <MessageCircleQuestion aria-hidden className="size-5" />
+        </span>
+        ฝากเรื่องให้น้องหลานถาม
       </h3>
       {asked ? (
         <p className="m-0 text-[16px] text-ink">
@@ -46,7 +49,7 @@ export function AskQuestion({
               aria-invalid={state ? !state.ok : undefined}
               aria-describedby={state ? `q-msg-${elderId}` : undefined}
               placeholder={`อยากให้ถาม${elderName}ว่า…`}
-              className="min-h-12 min-w-0 flex-1 basis-48 rounded-xl border border-line bg-white px-3 text-[17px]"
+              className="min-h-12 min-w-0 flex-1 basis-48 rounded-xl border border-slate-200 bg-white px-3 text-[17px]"
             />
             <button
               type="submit"

@@ -472,13 +472,11 @@ def last_reply(env: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def test_menu_requires_linked_guardian(env: dict[str, Any]) -> None:
-    for key in ("report", "history", "elder", "contact"):
+    for key in ("report", "history", "elder", "contact", "settings"):
         hook(env["client"], menu_tap("Ustranger", key))
         assert "LTH-" in last_reply(env)[0]["text"]
     hook(env["client"], menu_tap("Ustranger", "help"))
     assert "1669" in last_reply(env)[0]["text"]
-    hook(env["client"], menu_tap("Ustranger", "settings"))
-    assert "เร็ว ๆ นี้" in last_reply(env)[0]["text"]
 
 
 def test_menu_report_resends_latest_card(env: dict[str, Any]) -> None:

@@ -315,6 +315,146 @@
     "detail": "แ"
   },
   {
+    "page": "test-report",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "เขียว"
+  },
+  {
+    "page": "test-report",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "· เหลือง"
+  },
+  {
+    "page": "test-report",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "· แดง"
+  },
+  {
+    "page": "test-report",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "· มีช่วงฟังไม่ชัด"
+  },
+  {
+    "page": "test-report",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "แปลงเสียงด้วย Amazon Transcribe"
+  },
+  {
+    "page": "test-report",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "สาย · Web Speech (สำรอง)"
+  },
+  {
+    "page": "test-report",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "ข้อความที่ฟังไม่ชัด"
+  },
+  {
+    "page": "test-report",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "แปลงเสียง (STT)"
+  },
+  {
+    "page": "test-report",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "เหตุผลของสี:"
+  },
+  {
+    "page": "test-report",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "(สรุปจำลอง) ผู้สูงอายุพูดว่า: สบายดีจ้า"
+  },
+  {
+    "page": "test-report",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "(สรุปจำลอง) ผู้สูงอายุพูดว่า: สบายดีจ้า วันนี้ไปรดน้ำผักมา กินข้าวแล้วจ้า"
+  },
+  {
+    "page": "test-report",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "พูดคุยปกติ สื่อสารชัดเจน กินยาแล้ว"
+  },
+  {
+    "page": "test-report",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "ไปวัดตอนเช้า รับประทานอาหารได้ กินยาแล้ว ไม่พบอาการผิดปกติ"
+  },
+  {
+    "page": "test-report",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "ผักบุ้งที่ปลูกขึ้นแล้ว พูดคุยปกติ กินยาเช้าแล้ว"
+  },
+  {
+    "page": "test-report",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "เดินออกกำลังกายได้ตามปกติ ไม่มีเวียนหัว กินยาแล้ว"
+  },
+  {
+    "page": "test-report",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "ทำอาหารเองได้ นอนหลับดี กินยาครบ ไม่มีอาการผิดปกติ"
+  },
+  {
+    "page": "test-report",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "พูดคุยปกติ เล่าว่าหลานจะกลับมาช่วงปีใหม่ กินยาตามเวลา"
+  },
+  {
+    "page": "test-report",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "ลืมกินยา · ลืมยาติดกัน 3 วัน"
+  },
+  {
+    "page": "test-report",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "รับสาย พูดคุยปกติ เล่าเรื่องรดน้ำต้นไม้ กินยาเช้าแล้ว ไม่พบอาการผิดปกติ"
+  },
+  {
+    "page": "test-report",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "2Q ผลบวก · เหงามาก"
+  },
+  {
     "page": "demo",
     "size": "laptop",
     "lang": "en",

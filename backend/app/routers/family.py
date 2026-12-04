@@ -15,6 +15,7 @@ from app.ai.memory_notes import Note
 from app.auth import issue_family_session, verify_family_session
 from app.domain.assistant_settings import DIALECT_TH, AssistantSettings, voice_presets
 from app.domain.family_question import check_question
+from app.domain.models import Guardian
 from app.routers.common import DepsDep, client_ip, require_internal
 from app.services import auto_call
 from app.services.calls import bangkok_day
@@ -176,7 +177,35 @@ def get_settings(
         "call_time": elder.call_time if elder else None,
         "auto_call": auto_call.auto_on(deps, elder) if elder else False,
         "call_times": sorted(CALL_TIMES),
+        # This LINE account's own notification setting (5 Dec)
+        "notify_green": all(g.notify_green for g in _my_guardians(deps, user, elder_id)),
     }
+
+
+def _my_guardians(deps: Any, user: str, elder_id: str) -> list[Guardian]:
+    return [g for g in deps.repo.list_guardians_by_line_user(user) if g.elder_id == elder_id]
+
+
+class NotifyIn(BaseModel):
+    notify_green: bool
+
+
+@router.put("/notify/{elder_id}")
+def put_notify(
+    elder_id: str,
+    body: NotifyIn,
+    deps: DepsDep,
+    user: Annotated[str, Depends(current_line_user)],
+) -> dict[str, Any]:
+    """LINE menu "ตั้งค่าการแจ้งเตือน" (5 Dec): this LINE account only, never other guardians.
+    Only the green card can be turned off; red, follow-up and unreachable are always sent."""
+    if elder_id not in {e.id for e in linked_elders(deps.repo, user)}:
+        raise HTTPException(404, "not_found")
+    for g in _my_guardians(deps, user, elder_id):
+        if g.notify_green != body.notify_green:
+            g.notify_green = body.notify_green
+            deps.repo.put_guardian(g)
+    return {"ok": True, "notify_green": body.notify_green}
 
 
 @router.put("/settings/{elder_id}")

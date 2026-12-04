@@ -147,7 +147,7 @@ def _profile(raw: object) -> dict | None:
     }
 
 
-def _replay(history: list, unclear: bool = False) -> tuple[list[dict], str]:
+def _replay(history: list, unclear: bool = False, state_note: str | None = None) -> tuple[list[dict], str]:
     """Website history [{speaker, text}] -> (Converse messages before the new prompt, the new prompt).
     The profile read is replayed as a tool call so the model does not read it again every turn."""
     turns = [(t["speaker"], str(t["text"]).strip()[:MAX_TEXT]) for t in history[-MAX_HISTORY:]
@@ -168,7 +168,9 @@ def _replay(history: list, unclear: bool = False) -> tuple[list[dict], str]:
         prompt = f"{tools.SYSTEM_TAG} {INTRO_DONE}"
     else:
         prompt = f"{tools.SYSTEM_TAG} พูดต่อ"
-    note = None if tools.CALL["urgent"] else guide_note(turns)  # urgent: safety questions come first
+    # urgent: safety questions come first. The website sends the call state (phase, checklist, 5 Dec);
+    # without it (the local test page) the guide counts the health questions here.
+    note = None if tools.CALL["urgent"] else (state_note or guide_note(turns))
     if note:
         prompt += f"\n{tools.SYSTEM_TAG} {note}"
     messages: list[dict] = [
@@ -190,6 +192,17 @@ def _replay(history: list, unclear: bool = False) -> tuple[list[dict], str]:
         else:
             messages.append({"role": role, "content": [{"text": text}]})
     return messages, prompt  # turns ends with an ai line, so the replay ends on the agent
+
+
+MAX_STATE_NOTE = 1500
+
+
+def _state_note(payload: dict) -> str | None:
+    """The call state the website worked out for this reply (its call_state.py): a short Thai note."""
+    raw = payload.get("state_note")
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    return raw.replace(tools.SYSTEM_TAG, "").strip()[:MAX_STATE_NOTE]
 
 
 def _usage(result: object) -> dict:
@@ -215,7 +228,7 @@ def live_turn(payload: dict, agent_factory=build_agent) -> dict:
     # Old stories only in the greeting or when the elder's words touch them (recall_gate, 3 Dec).
     elder["last_story"] = gate_story(elder["last_story"], history)
     tools.start_call_with_profile(elder)
-    messages, prompt = _replay(history, payload.get("unclear") is True)
+    messages, prompt = _replay(history, payload.get("unclear") is True, _state_note(payload))
     agent = agent_factory(elder["voice"], quiet=True, messages=messages)
     result = agent(prompt)
     reply = str(result).strip()
@@ -244,7 +257,7 @@ async def live_turn_stream(payload: dict, agent_factory=build_agent):
     # Old stories only in the greeting or when the elder's words touch them (recall_gate, 3 Dec).
     elder["last_story"] = gate_story(elder["last_story"], history)
     tools.start_call_with_profile(elder)
-    messages, prompt = _replay(history, payload.get("unclear") is True)
+    messages, prompt = _replay(history, payload.get("unclear") is True, _state_note(payload))
     agent = agent_factory(elder["voice"], quiet=True, messages=messages)
     parts: list[str] = []
     first_ms = None

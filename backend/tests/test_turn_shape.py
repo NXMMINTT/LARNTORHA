@@ -54,9 +54,12 @@ def test_stream_stops_after_the_first_question() -> None:
     assert events[-1]["turn"]["text"] == " ".join(said)
 
 
-def test_misheard_lines_are_flagged_for_the_agent() -> None:
-    assert unclear_line([HELLO, t("elder", "มียายดกดกดกดหลังเที่ยงคืนอะสนุกมาก")])
-    assert unclear_line([HELLO, t("elder", "ไปตลาดมา", conf=0.3)])
+def test_only_meaningless_lines_are_flagged_for_the_agent() -> None:
+    # 5 Dec (มายมิ้น): ask again only when the words have no meaning at all; a line with meaning
+    # goes on as heard, even at low confidence (which only decides the card's colour).
+    assert unclear_line([HELLO, t("elder", "ดกดกดกดก")])
+    assert not unclear_line([HELLO, t("elder", "มียายดกดกดกดหลังเที่ยงคืนอะสนุกมาก")])
+    assert not unclear_line([HELLO, t("elder", "ไปตลาดมา", conf=0.3)])
     assert not unclear_line([HELLO, t("elder", "ไปตลาดมาจ้ะ", conf=0.9)])
     assert not unclear_line([HELLO])
 
@@ -72,7 +75,8 @@ def test_misheard_lines_are_flagged_for_the_agent() -> None:
     rt = AgentRuntime(cap, "arn")
     with contextlib.suppress(TimeoutError):
         rt.turn("eld_x", {"nickname": "ยาย"}, [HELLO, t("elder", "คือซื้อเครื่องบอกอีสานละ", conf=0.4)])
-    assert cap.payloads[0]["unclear"] is True
+    assert cap.payloads[0]["unclear"] is False
+    assert "ช่วงคุยเล่น" in cap.payloads[0]["state_note"]  # the call state goes with every turn
 
 
 def test_at_most_two_old_stories_reach_the_agent() -> None:

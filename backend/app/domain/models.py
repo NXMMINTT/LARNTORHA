@@ -73,6 +73,9 @@ class Guardian(BaseModel):
     line_link_code: str | None = None
     line_link_code_expires_at: datetime | None = None
     created_at: datetime
+    # Family notification setting (LINE menu "ตั้งค่าการแจ้งเตือน", 5 Dec): False = no green
+    # "ปกติ" card after every call. Red, follow-up and unreachable cards are always sent.
+    notify_green: bool = True
 
 
 def compose_thai(text: str) -> str:

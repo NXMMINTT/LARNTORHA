@@ -188,11 +188,12 @@ HELLO = [{"speaker": "ai", "text": "สวัสดีครับ"}, {"speaker"
 
 
 def test_stream_sends_whole_sentences_as_they_come(make: Any) -> None:
-    rt = FakeStreamRuntime(["ดีใจที่ได้ยินว่าสบาย", "ดีครับ วันนี้กิน", "ยาตามเวลาแล้วหรือยังครับ"])
+    # 5 Dec: a chat question (a health question this early is dropped by the call state)
+    rt = FakeStreamRuntime(["ดีใจที่ได้ยินว่าสบาย", "ดีครับ วันนี้ไปทำ", "อะไรมาบ้างครับ"])
     client, repo = make(rt)
     events = stream(client, a_seed_elder(repo), HELLO)
     said = [e["text"] for e in events if e["type"] == "sentence"]
-    assert said == ["ดีใจที่ได้ยินว่าสบายดีครับ", "วันนี้กินยาตามเวลาแล้วหรือยังครับ"]
+    assert said == ["ดีใจที่ได้ยินว่าสบายดีครับ", "วันนี้ไปทำอะไรมาบ้างครับ"]
     done = events[-1]
     assert done["type"] == "done" and done["turn"]["text"] == " ".join(said)
     assert json.loads(rt.calls[0]["payload"])["stream"] is True
@@ -256,11 +257,11 @@ def test_urgent_word_before_a_short_reply_still_forces_1669(make: Any) -> None:
 def test_stream_reads_to_done_after_the_question(make: Any) -> None:
     """Code review R16: the stream is read to "done" after the question (urgent flag), and the
     call does not hang up on a goodbye that was never spoken."""
-    rt = FakeStreamRuntime(["วันนี้กินข้าวแล้วหรือยังครับ ", "พรุ่งนี้ผมโทรมาใหม่นะครับ"], end=True)
+    rt = FakeStreamRuntime(["วันนี้ไปไหนมาบ้างครับ ", "พรุ่งนี้ผมโทรมาใหม่นะครับ"], end=True)
     client, repo = make(rt)
     events = stream(client, a_seed_elder(repo), HELLO)
     said = [e["text"] for e in events if e["type"] == "sentence"]
-    assert said == ["วันนี้กินข้าวแล้วหรือยังครับ"]
+    assert said == ["วันนี้ไปไหนมาบ้างครับ"]
     assert events[-1]["turn"]["end"] is False  # the goodbye was not said: no hang-up
 
 
@@ -327,13 +328,13 @@ def test_stream_failure_before_speaking_falls_back(make: Any) -> None:
 
 
 def test_stream_on_an_old_runtime_uses_its_one_piece_reply(make: Any) -> None:
-    rt = FakeRuntime({"text": "ดีใจด้วยครับ วันนี้กินยาตามเวลาแล้วหรือยังครับ", "end": False})
+    rt = FakeRuntime({"text": "ดีใจด้วยครับ วันนี้ไปทำอะไรมาบ้างครับ", "end": False})
     client, repo = make(rt)  # no contentType: the runtime does not stream yet
     events = stream(client, a_seed_elder(repo), HELLO)
     assert events[-1]["turn"]["source"] == "bedrock" and len(rt.calls) == 2
     assert [e["text"] for e in events if e["type"] == "sentence"] == [
         "ดีใจด้วยครับ",
-        "วันนี้กินยาตามเวลาแล้วหรือยังครับ",
+        "วันนี้ไปทำอะไรมาบ้างครับ",
     ]
 
 

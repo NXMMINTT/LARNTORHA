@@ -23,7 +23,8 @@ from typing import Any, Protocol
 import boto3
 from botocore.config import Config
 
-from app.domain.asr_quality import is_unclear
+from app.ai import call_state
+from app.domain.asr_quality import is_gibberish
 from app.domain.assistant_settings import AssistantSettings, profile_note
 from app.domain.models import CallResult, Elder, NineQTask, TranscriptTurn
 from app.services import usage
@@ -116,10 +117,22 @@ def build_profile(
 
 
 def unclear_line(history: list[TranscriptTurn]) -> bool:
-    """The elder's last line looks misheard: low Transcribe confidence or no meaning
-    (domain/asr_quality.py). น้องหลาน then asks back briefly instead of guessing (30 Nov)."""
+    """The elder's last line has no meaning at all (empty, no vowel, "ดกดกดก"): น้องหลาน asks
+    again. 5 Dec (มายมิ้น): a line with meaning goes on as said, even with low Transcribe
+    confidence ("สบายดีจ้ะ" at 0.41 was answered "ได้ยินไม่ชัด"); confidence only decides the
+    card's colour (domain/asr_quality.py). live_call.repeat_please catches these before the
+    agent, so this is a second net."""
     last = history[-1] if history else None
-    return last is not None and is_unclear(last)
+    return last is not None and last.speaker == "elder" and is_gibberish(last.text)
+
+
+def state_note(profile: dict[str, Any], history: list[TranscriptTurn]) -> str:
+    """The call state (phase, checklist, refusals, recent acknowledgements) as the agent's
+    hidden note for this reply (ai/call_state.py, 5 Dec)."""
+    female = profile.get("voice") == "female"
+    return call_state.note(
+        call_state.state(history), "หนู" if female else "ผม", "ค่ะ" if female else "ครับ"
+    )
 
 
 def lines_as_they_come(body: Any) -> Iterator[bytes]:
@@ -178,6 +191,7 @@ class AgentRuntime:
             "profile": profile,
             "history": chat,
             "unclear": unclear_line(history),
+            "state_note": state_note(profile, history),
         }
         started = time.perf_counter()
         res = self.client.invoke_agent_runtime(
@@ -229,6 +243,7 @@ class AgentRuntime:
             "profile": profile,
             "history": chat,
             "unclear": unclear_line(history),
+            "state_note": state_note(profile, history),
         }
         started = time.perf_counter()
         res = self.client.invoke_agent_runtime(
