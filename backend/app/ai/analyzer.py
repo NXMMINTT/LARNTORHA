@@ -19,6 +19,7 @@ from app.ai.bedrock_client import (
 )
 from app.ai.card_examples import load_catalog, render_card_examples
 from app.ai.prompts import PROMPT_VERSION
+from app.domain.asr_quality import MOSTLY_UNCLEAR, clear_elder_text, is_unclear, unclear_ratio
 from app.domain.models import (
     CallAnalysis,
     Mood,
@@ -130,7 +131,8 @@ def _squash(text: str) -> str:
 def render_user_text(turns: Sequence[TranscriptTurn], ctx: AnalysisContext) -> str:
     """Only nickname, age, medicine names, recent topics and 2Q consent (no phone/ids/family)."""
     labels = {"ai": "AI", "elder": "ผู้สูงอายุ", "other": "คนอื่น"}
-    lines = [f"{labels[t.speaker]}: {t.text}" for t in turns]
+    # 4 Dec: misheard lines are marked, so the model never uses them as evidence for yellow.
+    lines = [f"{UNCLEAR_LABEL if is_unclear(t) else labels[t.speaker]}: {t.text}" for t in turns]
     meds = ", ".join(ctx.medications) or "ไม่มี"
     topics = ", ".join(ctx.recent_topics) or "ไม่มี"
     consent = "ยินยอม" if ctx.consent_2q else "ไม่ยินยอม (ต้องตอบ two_q = not_asked)"
@@ -151,11 +153,20 @@ def render_user_text(turns: Sequence[TranscriptTurn], ctx: AnalysisContext) -> s
     )
 
 
+UNCLEAR_LABEL = "ผู้สูงอายุ (ถอดเสียงไม่ชัด)"
+# 4 Dec: what the family and the อสม. read when misheard lines changed nothing (not yellow).
+NOTE_SOME_UNCLEAR = "บางช่วงฟังไม่ชัด"
+
+
+def note_mostly_unclear(name: str) -> str:
+    return f"วันนี้สัญญาณไม่ชัด แนะนำโทรหา{name}สักครั้ง"
+
+
 def transcript_is_poor(turns: Sequence[TranscriptTurn]) -> bool:
-    scores = [
-        t.asr_confidence for t in turns if t.speaker == "elder" and t.asr_confidence is not None
-    ]
-    return bool(scores) and sum(scores) / len(scores) < 0.5
+    """More than half of the elder's lines were misheard (asr_quality). Not a sign of trouble:
+    it only adds a line to the card (4 Dec)."""
+    ratio = unclear_ratio(turns)
+    return ratio is not None and ratio > MOSTLY_UNCLEAR
 
 
 def family_template(ctx: AnalysisContext, risk: RiskLevel) -> str:
@@ -184,6 +195,13 @@ def keep_real_evidence(evidence: Sequence[str], turns: Sequence[TranscriptTurn])
     return [e[:80] for e in evidence if e.strip() and _squash(e) in whole][:3]
 
 
+def clear_evidence(evidence: Sequence[str], turns: Sequence[TranscriptTurn]) -> list[str]:
+    """Evidence the elder said clearly (4 Dec): a quote from an elder line that was not
+    misheard. Only this can make a call yellow."""
+    clear = clear_elder_text(turns)
+    return [e[:80] for e in evidence if len(_squash(e)) >= 2 and _squash(e) in clear][:3]
+
+
 def fallback(
     ctx: AnalysisContext,
     rules: RuleResult,
@@ -194,7 +212,7 @@ def fallback(
 ) -> CallAnalysis:
     log.warning("bedrock_fallback reason=%s", reason)
     count("bedrock_fallback", reason=reason)  # CloudWatch metric + alarm (§5A.5)
-    flags = ", ".join(f for f in rules.flags if not f.startswith("negated:"))
+    flags = ", ".join(f for f in rules.flags if not f.startswith(("negated:", "unclear:")))
     risk = max_risk(rules.risk, "yellow")
     reasons = [rules.urgent_term] if rules.urgent_term else []
     reasons.append("สรุปอัตโนมัติไม่สำเร็จ — ต้องให้คนตรวจสอบ")
@@ -228,16 +246,34 @@ def merge(
     model_id: str | None,
     latency_ms: int,
 ) -> AnalysisOutcome:
-    """Post-validation + rule merge. Rules may raise the level, never lower it."""
+    """Post-validation + rule merge. Rules may raise the level, never lower it. The model's
+    yellow stands only on a clear quote from the elder (4 Dec); red is never lowered."""
     warnings: list[str] = []
+    # 4 Dec (มายมิ้น): green by default. Misheard or missing = "unknown", never yellow by itself.
+    # Yellow from the model needs a quote the elder said clearly; without one the call is green
+    # with "บางช่วงฟังไม่ชัด". Red is never changed (rules or model, clear or not).
     poor = poor or out.transcript_quality == "poor"
-    risk = max_risk(out.risk_level, rules.risk, "yellow" if poor else "green")
-
+    ai_risk = out.risk_level
     reasons = [r for r in out.risk_reasons if r.strip()]
+    unverified = False
+    if ai_risk == "yellow" and not clear_evidence(out.evidence, turns):
+        ai_risk, unverified = "green", True
+        reasons = []
+        warnings.append("yellow_without_clear_evidence")
+    risk = max_risk(ai_risk, rules.risk)
+    if risk == "yellow" and not reasons:  # the rules found it in a clear line: their words
+        reasons = [f for f in rules.flags if not f.startswith(("negated:", "unclear:"))][:3]
+
     if rules.urgent_term and rules.risk == "red" and out.risk_level != "red":
         reasons.insert(0, rules.urgent_term)
-    if poor and "ฟังไม่ชัด" not in reasons:
-        reasons.append("ฟังไม่ชัด")
+    if risk == "green":
+        reasons = []
+    ratio = unclear_ratio(turns)
+    listen_note = None
+    if risk != "red" and poor:
+        listen_note = note_mostly_unclear(ctx.name)
+    elif risk != "red" and unverified:
+        listen_note = NOTE_SOME_UNCLEAR
 
     urgent = out.urgent_reason if risk == "red" else None
     if risk == "red" and not urgent:
@@ -252,6 +288,9 @@ def merge(
     family = fix_endings(out.summary_family, ctx.gender)
     if family != out.summary_family:
         warnings.append("family_endings_fixed")  # the prompt missed the voice (eval counts it)
+    if unverified and risk == "green":
+        # The summary was written for a yellow call that rested on misheard words.
+        family = family_template(ctx, risk)
     if not family_text_is_safe(family, ctx, out.med_taken):
         family = family_template(ctx, risk)
         warnings.append("family_summary_replaced")
@@ -272,16 +311,24 @@ def merge(
 
     analysis = CallAnalysis(
         summary_family=family,
-        summary_osm=out.summary_osm,
+        summary_osm=(f"{out.summary_osm} · {listen_note}" if listen_note else out.summary_osm)[
+            :500
+        ],
         topics=[t[:30] for t in out.topics][:5],
         med_taken=out.med_taken,
         risk_level=risk,
         risk_reasons=reasons[:3],
-        evidence=keep_real_evidence(out.evidence, turns),
+        evidence=(
+            keep_real_evidence(out.evidence, turns)
+            if risk == "red"
+            else clear_evidence(out.evidence, turns)
+        ),
         urgent_reason=urgent,
         two_q=two_q,
         mood=out.mood,
         transcript_quality="poor" if poor else "good",
+        unclear_pct=None if ratio is None else round(ratio * 100),
+        listen_note=listen_note,
         ai_status="ok",
         rule_flags=rules.flags,
         self_harm=out.self_harm or rules.self_harm,

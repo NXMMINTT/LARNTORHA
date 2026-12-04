@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from app.domain.models import CallResult, CardKind, ElderStatus, NineQTask
 
 GREEN_DEFAULT = "ไม่พบสัญญาณผิดปกติในสายนี้"
+UNCLEAR_NOTE = "บางช่วงฟังไม่ชัด"
 NINEQ_REASON = "2Q ผลบวก — รอ อสม. ประเมิน 9Q"  # dashboard only, never to family
 STATUS_ORDER: dict[ElderStatus, int] = {
     "red": 0,
@@ -74,8 +75,8 @@ def compute_status(
     reasons: list[str] = []
     if a is not None and a.risk_level == "yellow":
         reasons.extend(a.risk_reasons or ["ควรติดตาม"])
-    if latest.outcome == "unclear" or (a is not None and a.transcript_quality == "poor"):
-        reasons.append("ฟังไม่ชัดจนสรุปไม่ได้")
+    # 4 Dec (มายมิ้น): a misheard call is "unknown", not a sign of trouble: it is green with a
+    # note (below), never yellow by itself. Yellow needs something the elder said clearly.
     streak = missed_med_streak(calls_newest_first)
     if streak >= 3:
         reasons.append(f"ลืมยาติดกัน {streak} วัน")
@@ -94,7 +95,12 @@ def compute_status(
     unique = list(dict.fromkeys(reasons))
     if unique:
         return StatusResult("yellow", unique, latest, resolved)
-    return StatusResult("green", [latest.summary or GREEN_DEFAULT], latest, resolved)
+    green = [latest.summary or GREEN_DEFAULT]
+    if a is not None and a.listen_note and a.listen_note not in green[0]:
+        green.append(a.listen_note)
+    elif latest.outcome == "unclear" and (a is None or not a.listen_note):
+        green.append(UNCLEAR_NOTE)
+    return StatusResult("green", green, latest, resolved)
 
 
 _LEADING_VOWELS = "เแโใไ"

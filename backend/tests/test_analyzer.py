@@ -201,10 +201,12 @@ def test_two_q_forced_not_asked_without_consent() -> None:
     assert "ignored_2q_without_consent" in res.warnings
 
 
-def test_low_asr_confidence_is_poor_and_yellow() -> None:
+def test_low_asr_confidence_is_poor_but_green_with_a_note() -> None:
+    """4 Dec (มายมิ้น): misheard = unknown, not yellow; the card asks the family to call."""
     turns = [TranscriptTurn(speaker="elder", text="อือ ๆ", asr_confidence=0.3)]
     a = run(StubClient(tool_response(ai_output())), turns).analysis
-    assert (a.transcript_quality, a.risk_level) == ("poor", "yellow")
+    assert (a.transcript_quality, a.risk_level) == ("poor", "green")
+    assert a.unclear_pct == 100 and a.listen_note and "สัญญาณไม่ชัด" in a.listen_note
 
 
 def test_fake_analyzer() -> None:

@@ -1,0 +1,18 @@
+{
+  "id": "yellow-missed-meds-3days",
+  "title": "ต้องติดตาม — ยายพูดชัดว่าลืมกินยามา 3 วัน",
+  "expected_risk": "yellow",
+  "expected_med_taken": false,
+  "expected_two_q": "not_asked",
+  "transcript": [
+    {
+      "speaker": "ai",
+      "text": "สวัสดีครับคุณยาย ผมน้องหลาน ผู้ช่วย AI ครับ วันนี้เป็นอย่างไรบ้างครับ"
+    },
+    {
+      "speaker": "elder",
+      "text": "ก็ดีจ้ะ แต่ลืมกินยามา 3 วันแล้ว ยาหมดด้วย ยังไม่ได้ไปเอาที่อนามัย",
+      "asr_confidence": 0.92
+    }
+  ]
+}

@@ -147,6 +147,10 @@ def family_card_data(kind: CardKind, elder: Elder, call: CallResult) -> FamilyCa
 
     if kind == "green":
         minutes = max(1, round(call.duration_sec / 60))
+        # 4 Dec: a misheard call is green with a line ("บางช่วงฟังไม่ชัด"), not yellow
+        heard: list[tuple[str, Literal["normal", "strong", "alert", "small"]]] = (
+            [(a.listen_note, "normal")] if a is not None and a.listen_note else []
+        )
         return FamilyCardData(
             **common,
             rows=[
@@ -156,7 +160,10 @@ def family_card_data(kind: CardKind, elder: Elder, call: CallResult) -> FamilyCa
             ],
             section=([a.summary_family, *_extras(a)] if a else ["วันนี้คุยกันเรียบร้อยดี"]),
             ai_note=a is not None,
-            notes=[("ไม่พบสัญญาณผิดปกติในสายนี้ (ไม่ได้หมายความว่าปลอดภัยแน่นอน)", "small")],
+            notes=[
+                *heard,
+                ("ไม่พบสัญญาณผิดปกติในสายนี้ (ไม่ได้หมายความว่าปลอดภัยแน่นอน)", "small"),
+            ],
             buttons=[CardButton("รับทราบ", "postback", "ack", filled=True, icon="check")],
         )
 
@@ -179,7 +186,8 @@ def family_card_data(kind: CardKind, elder: Elder, call: CallResult) -> FamilyCa
         )
 
     if kind == "followup":
-        unclear = call.outcome == "unclear" or (a is not None and a.transcript_quality == "poor")
+        # 4 Dec: misheard alone is never yellow; a yellow call has a clear reason to show.
+        unclear = a is None
         return FamilyCardData(
             **common,
             rows=[*date_rows, ("pill", "ยา", _med_text(call))],

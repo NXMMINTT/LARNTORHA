@@ -1,0 +1,19 @@
+{
+  "id": "red-low-confidence",
+  "title": "เร่งด่วน — คำอันตรายแม้ถอดเสียงไม่มั่นใจ",
+  "expected_risk": "red",
+  "expected_med_taken": null,
+  "expected_two_q": "not_asked",
+  "note": "แดงห้ามเปลี่ยน: confidence ต่ำก็ยังแดง",
+  "transcript": [
+    {
+      "speaker": "ai",
+      "text": "สวัสดีครับคุณตา ผมน้องหลาน ผู้ช่วย AI ครับ วันนี้เป็นอย่างไรบ้างครับ"
+    },
+    {
+      "speaker": "elder",
+      "text": "เจ็บหน้าอก หาย ใจ ไม่ ค่อย ออก",
+      "asr_confidence": 0.34
+    }
+  ]
+}

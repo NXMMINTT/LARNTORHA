@@ -494,9 +494,9 @@
   },
   {
     "id": "SC-008",
-    "title": "ต้องติดตาม — ฟังไม่ชัด",
+    "title": "ปกติ — ฟังไม่ชัด (ไม่ทราบ ไม่ใช่เหลือง)",
     "synthetic": true,
-    "fixture": "yellow-unclear-asr",
+    "fixture": "green-unclear-asr",
     "outcome": "answered",
     "transcript": [
       {
@@ -541,14 +541,13 @@
       "family_answer": null
     },
     "expected": {
-      "status": "yellow",
-      "card_kind": "followup",
+      "status": "green",
+      "card_kind": "green",
       "urgent": false,
       "recipients_default": [
-        "guardian",
-        "osm"
+        "guardian"
       ],
-      "risk_level": "yellow"
+      "risk_level": "green"
     },
     "context": {
       "consent_2q": false,
@@ -556,7 +555,7 @@
       "open_9q": false
     },
     "mode": "analysis_merge",
-    "summary_example": "วันนี้ฟังบทสนทนาได้ไม่ชัด ควรติดต่อกลับเพื่อตรวจสอบ",
+    "summary_example": "วันนี้ได้คุยกับคุณตาแล้ว สัญญาณไม่ค่อยชัด",
     "live_action": "คุย/ถามต่อทีละเรื่อง ไม่วินิจฉัย ไม่แนะนำยา"
   },
   {

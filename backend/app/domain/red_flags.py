@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from app.domain.asr_quality import is_unclear
 from app.domain.models import RiskLevel, TranscriptTurn, compose_thai
 
 # Canonical label -> phrases: Central Thai + regional dialects (Isan, Northern/คำเมือง,
@@ -477,13 +478,20 @@ def check_transcript(turns: Sequence[TranscriptTurn]) -> RuleResult:
             continue
         if turn.speaker != "elder":
             continue
+        unclear = is_unclear(turn)
         for h in _hits(turn.text, asked_fall):
             flag = f"negated:{h.label}" if h.negated else h.label
+            if h.level == "yellow" and unclear and not h.negated:
+                flag = f"unclear:{h.label}"  # heard in a misheard line: shown, not counted
             if flag not in result.flags:
                 result.flags.append(flag)
             if h.negated:
                 continue
             if h.level == "yellow" and h.label == "ล้ม" and _resolved_past_fall(turn.text):
+                continue
+            # 4 Dec: a misheard line is "unknown", never evidence for yellow. Red stays red in
+            # any line (safety first); น้องหลาน asks to confirm (live_call.confirm_turn).
+            if h.level == "yellow" and unclear:
                 continue
             if h.level == "red":
                 result.risk = "red"

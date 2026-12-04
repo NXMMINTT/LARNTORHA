@@ -1,7 +1,7 @@
 {
   "version": "card-contract-v1",
   "synthetic": true,
-  "source_sha256": "9791c6dec02d8ec2c0b8a69f2f1be93cbb8b8284c02dcccd74fd2b06149d08ea",
+  "source_sha256": "83b094674dc0768df8ff3285834cda5c07b46c1aaf7b7282f3d0f5237a90eb3e",
   "scenarios": [
     {
       "id": "SC-001",
@@ -484,7 +484,7 @@
     },
     {
       "id": "SC-008",
-      "title": "ต้องติดตาม — ฟังไม่ชัด",
+      "title": "ปกติ — ฟังไม่ชัด (ไม่ทราบ ไม่ใช่เหลือง)",
       "eligible": true,
       "mode": "analysis_merge",
       "context": {
@@ -513,17 +513,13 @@
         }
       ],
       "analysis": {
-        "summary_family": "วันนี้ฟังบทสนทนาได้ไม่ชัด ควรติดต่อกลับเพื่อตรวจสอบ",
+        "summary_family": "วันนี้ได้คุยกับคุณตาแล้ว สัญญาณไม่ค่อยชัด",
         "summary_osm": "คุณภาพเสียงต่ำ ยังยืนยันอาการและเรื่องยาไม่ได้",
         "topics": [],
         "med_taken": null,
-        "risk_level": "yellow",
-        "risk_reasons": [
-          "คุณภาพเสียงต่ำ ยังยืนยันอาการและเรื่องยาไม่ได้"
-        ],
-        "evidence": [
-          "อือ... ที่... ไป... ม่าย..."
-        ],
+        "risk_level": "green",
+        "risk_reasons": [],
+        "evidence": [],
         "urgent_reason": null,
         "two_q": "not_asked",
         "mood": "unclear",
@@ -535,17 +531,18 @@
         "family_answer": null
       },
       "backend_expected": {
-        "status": "yellow",
-        "card_kind": "followup",
+        "status": "green",
+        "card_kind": "green",
         "urgent": false,
         "recipients_default": [
-          "guardian",
-          "osm"
+          "guardian"
         ],
-        "risk_level": "yellow"
+        "risk_level": "green"
       },
-      "teaching_note": "วิเคราะห์เฉพาะคำพูดจริง ไม่วินิจฉัยหรือแต่งหลักฐาน",
-      "corrections": []
+      "teaching_note": "ฟังไม่ชัด = ไม่ทราบ ไม่ใช่เหลือง: risk green, transcript_quality poor, ไม่มี evidence จากบรรทัดที่ถอดเสียงไม่ชัด",
+      "corrections": [
+        "misheard_is_unknown_not_yellow"
+      ]
     },
     {
       "id": "SC-009",

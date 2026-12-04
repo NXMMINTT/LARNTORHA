@@ -1,4 +1,5 @@
-// Shared by the test-report page and its CSV download. Numbers only (CLAUDE.md §00.8 metrics).
+// Shared by the test-report page and its CSV download. The CSV has numbers and levels only
+// (CLAUDE.md §00.8 metrics): the colour reasons stay on the page (they can name 2Q).
 import type { TestReportRow } from "./types";
 
 export const ERROR_LABELS: Record<string, string> = {
@@ -43,6 +44,8 @@ export function toCsv(rows: TestReportRow[]): string {
     "full_ms_max",
     "errors",
     "risk_level",
+    "status",
+    "unclear_pct",
     "ai_status",
     "cost_thb",
   ];
@@ -73,6 +76,8 @@ export function toCsv(rows: TestReportRow[]): string {
         .map(([k, n]) => `${k}:${n}`)
         .join(" "),
       r.risk_level,
+      r.status,
+      r.unclear_pct,
       r.ai_status,
       r.cost_thb,
     ]

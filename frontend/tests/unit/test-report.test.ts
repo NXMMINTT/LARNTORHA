@@ -21,6 +21,9 @@ const row: TestReportRow = {
   full_ms_max: 3900,
   errors: { mic: 1, no_speech: 2 },
   risk_level: "green",
+  status: "green",
+  color_reasons: ["ไม่พบสัญญาณผิดปกติในสายนี้", "2Q ผลบวก — รอ อสม. ประเมิน 9Q"],
+  unclear_pct: 40,
   ai_status: "ok",
   cost_thb: 7.44,
 };
@@ -31,6 +34,12 @@ describe("toCsv", () => {
     expect(csv.startsWith("﻿started_at,")).toBe(true);
     expect(csv.trim().split("\r\n")).toHaveLength(2);
     expect(csv).toContain("mic:1 no_speech:2");
+  });
+  it("has the misheard percent but never the colour reasons (they can name 2Q)", () => {
+    const csv = toCsv([row]);
+    expect(csv).toContain(",unclear_pct,");
+    expect(csv).toContain(",green,40,");
+    expect(csv).not.toContain("2Q");
   });
   it("quotes commas and neutralises formulas", () => {
     expect(toCsv([row])).toContain(`"'=ยายทดสอบ, 1"`);

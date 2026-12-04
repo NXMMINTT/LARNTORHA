@@ -18,6 +18,10 @@ VERSION = "card-contract-v1"
 
 TEACHING_NOTES = {
     "SC-003": "ไม่ได้ตอบเรื่องยา = med_taken null ไม่ใช่ false และไม่ยกระดับด้วยเหตุนี้ลำพัง",
+    "SC-008": (
+        "ฟังไม่ชัด = ไม่ทราบ ไม่ใช่เหลือง: risk green, transcript_quality poor, "
+        "ไม่มี evidence จากบรรทัดที่ถอดเสียงไม่ชัด"
+    ),
     "SC-010": "ผล 2Q อยู่ในข้อมูล อสม. เท่านั้น ห้ามอยู่ในข้อความให้ครอบครัว",
     "SC-012": "ล้มใหม่อย่างเดียว = yellow; ถ้าลุกไม่ได้/หัวกระแทก/เจ็บมาก/เลือดออกให้ red",
     "SC-019": "แยกคำปฏิเสธอาการปัจจุบันออกจากคำอันตรายที่ไม่ได้ถูกปฏิเสธ",
@@ -60,6 +64,16 @@ def compile_catalog(source_bytes: bytes) -> dict[str, Any]:
             elder_lines = [t["text"] for t in row["transcript"] if t["speaker"] == "elder"]
             answer["evidence"] = [elder_lines[0][:80]]
             corrections.append("deliberately_wrong_fixture_risk_replaced_with_contract_target")
+        if answer is not None and identifier == "SC-008":
+            # 4 Dec: misheard words are "unknown". The fixture keeps the model proposing yellow
+            # (the merge must turn it green); the example teaches green with no evidence.
+            answer.update(
+                risk_level="green",
+                risk_reasons=[],
+                evidence=[],
+                summary_family=row["summary_example"],
+            )
+            corrections.append("misheard_is_unknown_not_yellow")
         if answer is not None and identifier == "SC-032":
             answer["change_note"] = None
             answer["change_suggests_yellow"] = False

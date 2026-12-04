@@ -14,7 +14,6 @@ forces 1669.
 import hashlib
 import json
 import logging
-import re
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -24,6 +23,7 @@ from typing import Any, Protocol
 import boto3
 from botocore.config import Config
 
+from app.domain.asr_quality import is_unclear
 from app.domain.assistant_settings import AssistantSettings, profile_note
 from app.domain.models import CallResult, Elder, NineQTask, TranscriptTurn
 from app.services import usage
@@ -115,19 +115,11 @@ def build_profile(
     }
 
 
-# Garbled speech-to-text: the same 1-3 characters three times or more ("ดกดกดก", 30 Nov).
-_GARBLED = re.compile(r"(.{1,3})\1{2,}")
-UNCLEAR_CONFIDENCE = 0.55
-
-
 def unclear_line(history: list[TranscriptTurn]) -> bool:
-    """The elder's last line looks misheard: low Transcribe confidence or a garbled run.
-    น้องหลาน then asks back briefly instead of guessing (feedback 30 Nov)."""
+    """The elder's last line looks misheard: low Transcribe confidence or no meaning
+    (domain/asr_quality.py). น้องหลาน then asks back briefly instead of guessing (30 Nov)."""
     last = history[-1] if history else None
-    if last is None or last.speaker != "elder":
-        return False
-    low = last.asr_confidence is not None and last.asr_confidence < UNCLEAR_CONFIDENCE
-    return low or bool(_GARBLED.search(re.sub(r"\s+", "", last.text)))
+    return last is not None and is_unclear(last)
 
 
 def lines_as_they_come(body: Any) -> Iterator[bytes]:

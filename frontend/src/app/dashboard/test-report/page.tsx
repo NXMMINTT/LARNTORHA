@@ -128,6 +128,10 @@ export default async function TestReportPage({
             <>
               คุยเฉลี่ย <b className="text-ink">{minutes(s.avg_duration_sec)}</b> นาที/สาย · สายทดสอบ{" "}
               {s.test_calls} สาย
+              <br />
+              เขียว <b className="text-ink">{s.colors.green}</b> · เหลือง{" "}
+              <b className="text-ink">{s.colors.yellow}</b> · แดง{" "}
+              <b className="text-ink">{s.colors.red}</b> · มีช่วงฟังไม่ชัด {s.misheard_calls} สาย
             </>
           }
         />
@@ -440,6 +444,14 @@ function CallRow({ r, cols }: { r: TestReportRow; cols: Cols }) {
       <span className="flex flex-wrap items-center gap-1 max-lg:order-1">
         {r.risk_level ? <RiskBadge level={r.risk_level} outcome="answered" /> : "—"}
         {r.ai_status === "fallback" && <span className="text-[13px] text-warn">AI สรุปไม่สำเร็จ</span>}
+        {r.unclear_pct !== null && r.unclear_pct > 0 && (
+          <span
+            className={`text-[13px] ${r.unclear_pct > 50 ? "font-semibold text-warn" : "text-ink-muted"}`}
+            title="สัดส่วนข้อความของผู้สูงอายุที่ระบบถอดเสียงไม่ชัด"
+          >
+            ฟังไม่ชัด {r.unclear_pct}%
+          </span>
+        )}
       </span>
       {cols.cost && (
         <span className="text-[15px] tabular-nums text-ink max-lg:order-3 lg:text-right">
@@ -447,6 +459,12 @@ function CallRow({ r, cols }: { r: TestReportRow; cols: Cols }) {
         </span>
       )}
     </>
+  );
+  // 4 Dec: why this call got its colour (compute_status), on its own line under the row.
+  const why = r.color_reasons.length > 0 && (
+    <p className="m-0 -mt-1 pb-2.5 text-[14px] text-ink-muted">
+      <span className="font-semibold text-ink">เหตุผลของสี:</span> {r.color_reasons.join(" · ")}
+    </p>
   );
   const rowClass =
     "flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 lg:grid lg:gap-x-4 lg:[grid-template-columns:var(--cols)]";
@@ -457,6 +475,7 @@ function CallRow({ r, cols }: { r: TestReportRow; cols: Cols }) {
           {line}
           {cols.speed && <span className="hidden lg:block" />}
         </div>
+        {why}
       </li>
     );
   }
@@ -480,8 +499,13 @@ function CallRow({ r, cols }: { r: TestReportRow; cols: Cols }) {
           <Detail label="คำรับตามเรื่อง" value={`${r.topic_acks}`} />
           <Detail label="ชวนต่อเมื่อเงียบ" value={`${r.nudges}`} />
           {r.turns !== null && <Detail label="รอบคุย" value={`${r.turns}`} />}
+          <Detail
+            label="ข้อความที่ฟังไม่ชัด"
+            value={r.unclear_pct === null ? "—" : `${r.unclear_pct}%`}
+          />
         </dl>
       </details>
+      {why}
     </li>
   );
 }

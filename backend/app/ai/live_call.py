@@ -21,6 +21,7 @@ from app.ai.agentcore import AgentRuntime, unclear_line
 from app.ai.analyzer import AnalysisContext
 from app.ai.bedrock_client import ConverseClient
 from app.ai.recall_gate import gate
+from app.domain.asr_quality import is_gibberish, is_unclear
 from app.domain.call_guide import guide_note
 from app.domain.models import TranscriptTurn
 from app.domain.red_flags import FALL_ASK_MARK, fall_since_ai, urgent_since_ai
@@ -199,6 +200,8 @@ LINES: dict[Gender, dict[str, str]] = {
         "goodbye": "ขอบคุณที่เล่าให้ผมฟังนะครับ พรุ่งนี้เวลาเดิมผมโทรมาใหม่นะครับ",
         "unclear_example": "ยายหมายถึง…ใช่ไหมครับ",
         "fall_check": "ล้มเหรอครับ ตอนนี้เจ็บตรงไหนไหมครับ ลุกเองได้ไหม หัวกระแทกหรือเปล่าครับ",
+        "repeat": "ขอโทษครับ ผมได้ยินไม่ชัด {elder}พูดอีกทีได้ไหมครับ",
+        "confirm": "เมื่อกี้ผมได้ยินไม่ค่อยชัด {elder}บอกว่า{what}ใช่ไหมครับ",
     },
     "female": {
         "1669": "อาการแบบนี้ แนะนำให้โทร 1669 ทันทีนะคะ",
@@ -212,6 +215,8 @@ LINES: dict[Gender, dict[str, str]] = {
         "goodbye": "ขอบคุณที่เล่าให้หนูฟังนะคะ พรุ่งนี้เวลาเดิมหนูโทรมาใหม่นะคะ",
         "unclear_example": "ยายหมายถึง…ใช่ไหมคะ",
         "fall_check": "ล้มเหรอคะ ตอนนี้เจ็บตรงไหนไหมคะ ลุกเองได้ไหม หัวกระแทกหรือเปล่าคะ",
+        "repeat": "ขอโทษค่ะ หนูได้ยินไม่ชัด {elder}พูดอีกทีได้ไหมคะ",
+        "confirm": "เมื่อกี้หนูได้ยินไม่ค่อยชัด {elder}บอกว่า{what}ใช่ไหมคะ",
     },
 }
 
@@ -231,6 +236,57 @@ def fall_check(history: Sequence[TranscriptTurn], gender: object = "male") -> Li
     if not any(t.speaker == "ai" for t in history) or not fall_since_ai(history):
         return None
     return LiveTurn("ai", line("fall_check", gender), False, "script")
+
+
+def _elder_since_ai(history: Sequence[TranscriptTurn]) -> list[TranscriptTurn]:
+    tail: list[TranscriptTurn] = []
+    for t in reversed(history):
+        if t.speaker == "ai":
+            break
+        if t.speaker == "elder":
+            tail.append(t)
+    return tail[::-1]
+
+
+def elder_word(address: str | None) -> str:
+    """How น้องหลาน calls the elder in a fixed line: the kin word ("ยาย") or the address."""
+    addr = (address or "").strip()
+    kin = _KIN.match(addr)
+    return (kin.group(1) if kin else addr)[:20] or "คุณ"
+
+
+def repeat_please(
+    history: Sequence[TranscriptTurn], gender: object = "male", address: str | None = None
+) -> LiveTurn | None:
+    """4 Dec: the elder's words since น้องหลาน spoke have no meaning ("ดกดกดก"). They are not
+    sent to the agent; น้องหลาน asks again with a fixed line (no guessing, no model call)."""
+    tail = _elder_since_ai(history)
+    if not tail or not any(t.speaker == "ai" for t in history):
+        return None
+    if not all(is_gibberish(t.text) for t in tail):
+        return None
+    return LiveTurn("ai", line("repeat", gender).format(elder=elder_word(address)), False, "script")
+
+
+def confirm_turn(
+    history: Sequence[TranscriptTurn],
+    urgent: str | None,
+    self_harm: bool,
+    gender: object = "male",
+    address: str | None = None,
+) -> LiveTurn | None:
+    """4 Dec: a danger word in a misheard line is still red (the card goes, 1669 is said first),
+    then น้องหลาน asks at once whether that is what the elder said. Not for self-harm talk:
+    there น้องหลาน stays with the elder and gives 1323 (agent prompt)."""
+    if not urgent or self_harm:
+        return None
+    if not any(is_unclear(t) for t in _elder_since_ai(history)):
+        return None
+    what = urgent.replace("/", " หรือ ")
+    ask = line("confirm", gender).format(elder=elder_word(address), what=what)
+    return LiveTurn(
+        "ai", " ".join([*urgent_lines(urgent, False, gender), ask]), False, "script", urgent
+    )
 
 
 def urgent_lines(urgent: str | None, self_harm: bool, gender: object = "male") -> list[str]:
@@ -416,8 +472,12 @@ def agent_turn(
     script)."""
     urgent, self_harm = _fresh_urgent(history)
     g = as_gender(profile.get("voice"))
+    if (sure := confirm_turn(history, urgent, self_harm, g, profile.get("nickname"))) is not None:
+        return sure
     if not urgent and (fall := fall_check(history, g)) is not None:
         return fall
+    if not urgent and (again := repeat_please(history, g, profile.get("nickname"))) is not None:
+        return again
     try:
         reply = runtime.turn(elder_id, profile, list(history))
     except Exception as e:  # any runtime failure falls back to the in-process path
@@ -532,8 +592,14 @@ def agent_turn_stream(
     # After an urgent word the fixed 1669 (+1323) lines are spoken FIRST, before the model's
     # words, so they are never late or cut by barge-in (code review E5).
     g = as_gender(profile.get("voice"))
+    if (sure := confirm_turn(history, urgent, self_harm, g, profile.get("nickname"))) is not None:
+        yield from _whole(sure)  # 4 Dec: 1669 first, then "did you say …?"
+        return
     if not urgent and (fall := fall_check(history, g)) is not None:
         yield from _whole(fall)  # E12: the fall question at once, no model call
+        return
+    if not urgent and (again := repeat_please(history, g, profile.get("nickname"))) is not None:
+        yield from _whole(again)  # 4 Dec: gibberish never reaches the agent
         return
     safety = urgent_lines(urgent, self_harm, g)
     for line in safety:
@@ -627,8 +693,12 @@ def next_turn(
 ) -> LiveTurn:
     urgent, self_harm = _fresh_urgent(history)
     g = ctx.gender
+    if role == "ai" and (sure := confirm_turn(history, urgent, self_harm, g, ctx.name)) is not None:
+        return sure
     if role == "ai" and not urgent and (fall := fall_check(history, g)) is not None:
         return fall
+    if role == "ai" and not urgent and (again := repeat_please(history, g, ctx.name)) is not None:
+        return again
 
     if client is None or s is None or not s.model_id:
         return (

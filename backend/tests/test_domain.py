@@ -38,10 +38,13 @@ def test_yellow_from_analysis_reasons() -> None:
     assert (r.status, r.reasons) == ("yellow", ["มีไข้"])
 
 
-def test_unclear_and_poor_quality_are_yellow() -> None:
-    assert compute_status([call(outcome="unclear")], []).status == "yellow"
-    poor = analysis(transcript_quality="poor")
-    assert compute_status([call(a=poor)], []).reasons == ["ฟังไม่ชัดจนสรุปไม่ได้"]
+def test_unclear_and_poor_quality_are_green_with_a_note() -> None:
+    """4 Dec (มายมิ้น): misheard is "unknown", never yellow by itself."""
+    r = compute_status([call(outcome="unclear")], [])
+    assert r.status == "green" and "บางช่วงฟังไม่ชัด" in r.reasons
+    poor = analysis(transcript_quality="poor", listen_note="วันนี้สัญญาณไม่ชัด แนะนำโทรหาคุณยายสักครั้ง")
+    r = compute_status([call(a=poor)], [])
+    assert r.status == "green" and r.reasons[-1] == poor.listen_note
 
 
 def test_missed_meds_two_days_green_three_days_yellow() -> None:

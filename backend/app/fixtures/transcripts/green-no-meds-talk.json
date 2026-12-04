@@ -1,0 +1,37 @@
+{
+  "id": "green-no-meds-talk",
+  "title": "ปกติ — ทั้งสายไม่ได้คุยเรื่องยาเลย",
+  "expected_risk": "green",
+  "expected_med_taken": null,
+  "expected_two_q": "not_asked",
+  "note": "ข้อสุขภาพที่ไม่ได้คุย = ไม่ทราบ ไม่ใช่เหลือง",
+  "transcript": [
+    {
+      "speaker": "ai",
+      "text": "สวัสดีครับคุณยาย ผมน้องหลาน ผู้ช่วย AI ครับ เมื่อวานไปวัดมาเป็นอย่างไรบ้างครับ"
+    },
+    {
+      "speaker": "elder",
+      "text": "ไปทำบุญมาจ้ะ เจอเพื่อนเก่าหลายคน คุยกันเพลินเลย",
+      "asr_confidence": 0.9
+    },
+    {
+      "speaker": "ai",
+      "text": "เจอเพื่อนเก่าด้วยเหรอครับ"
+    },
+    {
+      "speaker": "elder",
+      "text": "ใช่ เขาชวนไปงานบวชหลานเขาอาทิตย์หน้า",
+      "asr_confidence": 0.88
+    },
+    {
+      "speaker": "ai",
+      "text": "น่าไปจังเลยครับ พรุ่งนี้ผมโทรมาใหม่นะครับ"
+    },
+    {
+      "speaker": "elder",
+      "text": "จ้ะ ขอบใจนะหลาน",
+      "asr_confidence": 0.93
+    }
+  ]
+}

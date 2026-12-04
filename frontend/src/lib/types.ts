@@ -317,7 +317,8 @@ export interface LiveTurn {
 }
 
 // ---------------------------------------------------------------- test report (/v1/osm/test-report)
-// Numbers only (no transcript, summaries or 2Q): exported to CSV for the user-test days.
+// No transcript or summaries. color_reasons is shown on the page only (it can name 2Q), never in
+// the CSV export for the user-test days.
 
 export interface TestReportRow {
   started_at: string;
@@ -337,6 +338,9 @@ export interface TestReportRow {
   full_ms_max: number | null;
   errors: Record<string, number>;
   risk_level: RiskLevel | null;
+  status: "red" | "yellow" | "green"; // the colour this call got (compute_status)
+  color_reasons: string[]; // why (4 Dec)
+  unclear_pct: number | null; // percent of the elder's lines that were misheard
   ai_status: AiStatus | null;
   cost_thb: number | null;
 }
@@ -359,6 +363,8 @@ export interface TestReport {
     calls_with_errors: number;
     errors: Record<string, number>;
     ai_fallback: number;
+    colors: { red: number; yellow: number; green: number };
+    misheard_calls: number;
     cost_thb_total: number | null;
     cost_thb_avg: number | null;
   };

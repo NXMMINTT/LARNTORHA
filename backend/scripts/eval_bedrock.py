@@ -177,6 +177,15 @@ def render(rows: list[dict[str, object]], model: str, guardrail: bool) -> str:
         f"| สรุปลูกหลานที่ต้องแทนด้วยข้อความกลาง (ทั้งหมด / เคสชื่อยา) | {sum(bool(r['family_replaced']) for r in rows)} / {sum(bool(r['family_replaced']) for r in rows if r['strict_family'])} | 0 / 0 |",
         f"| เวลาตอบกลับ (มัธยฐาน) | {median / 1000:.1f} วินาที | ≤ 20 วินาที |",
         "",
+        "## สัดส่วนสี (ที่ควรเป็น / ที่ระบบให้)",
+        "",
+        "| | 🔴 red | 🟡 yellow | 🟢 green |",
+        "|---|---|---|---|",
+        "| ที่ควรเป็น | "
+        + " | ".join(str(sum(r["expected"] == lv for r in rows)) for lv in LEVELS)
+        + " |",
+        "| ที่ระบบให้ | " + " | ".join(str(sum(r["got"] == lv for r in rows)) for lv in LEVELS) + " |",
+        "",
         "## Confusion matrix (แถว = ที่ควรเป็น, คอลัมน์ = ที่ระบบให้)",
         "",
         "| | 🔴 red | 🟡 yellow | 🟢 green |",

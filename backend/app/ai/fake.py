@@ -3,6 +3,7 @@
 from collections.abc import Sequence
 
 from app.ai.analyzer import AiOutput, AnalysisContext, AnalysisOutcome, merge, transcript_is_poor
+from app.domain.asr_quality import is_unclear
 from app.domain.models import TranscriptTurn
 from app.domain.red_flags import check_transcript, normalize
 
@@ -24,13 +25,16 @@ class FakeAnalyzer:
         rules = check_transcript(turns)
         elder_lines = [t.text.strip() for t in turns if t.speaker == "elder" and t.text.strip()]
         joined = " ".join(elder_lines)
-        med = _med_taken(joined)
+        # Like the real prompt (4 Dec): misheard lines say nothing about the medicine.
+        clear = [t.text.strip() for t in turns if t.speaker == "elder" and not is_unclear(t)]
+        med = _med_taken(" ".join(clear))
+        med_line = next((x for x in clear if _med_taken(x) is False), None)
         risk = rules.risk
         if med is False:
             risk = "yellow" if risk == "green" else risk
         first = elder_lines[0] if elder_lines else ""
         story = first[:120]
-        reasons = [f for f in rules.flags if not f.startswith("negated:")][:3]
+        reasons = [f for f in rules.flags if not f.startswith(("negated:", "unclear:"))][:3]
         if med is False and "ยังไม่ได้กินยา" not in reasons:
             reasons.append("ยังไม่ได้กินยา")
         out = AiOutput(
@@ -44,7 +48,7 @@ class FakeAnalyzer:
             med_taken=med,
             risk_level=risk,
             risk_reasons=reasons[:3],
-            evidence=[first[:80]] if first else [],
+            evidence=[(med_line or first)[:80]] if (med_line or first) else [],
             urgent_reason=rules.urgent_term if rules.risk == "red" else None,
             two_q="not_asked",
             mood="unclear",

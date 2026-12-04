@@ -104,6 +104,11 @@ class CallAnalysis(BaseModel):
     two_q: TwoQ = "not_asked"
     mood: Mood = "unclear"
     transcript_quality: Literal["good", "poor"] = "good"
+    # 4 Dec: percent of the elder's lines that were misheard (domain/asr_quality.py), and the line
+    # the card and Dashboard show when that changed nothing ("บางช่วงฟังไม่ชัด", or
+    # "วันนี้สัญญาณไม่ชัด แนะนำโทรหา…สักครั้ง" past half). Never a reason for yellow.
+    unclear_pct: int | None = Field(default=None, ge=0, le=100)  # int: DynamoDB takes no floats
+    listen_note: str | None = Field(default=None, max_length=120)
     ai_status: Literal["ok", "fallback"] = "ok"
     rule_flags: list[str] = Field(default_factory=list)
     self_harm: bool = False  # card uses the 1323 variant without transcript wording (§8)

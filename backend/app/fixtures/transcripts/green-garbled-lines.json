@@ -1,0 +1,56 @@
+{
+  "id": "green-garbled-lines",
+  "title": "ปกติ — คุยเรื่องสวน มีข้อความถอดเสียงเพี้ยนปน 3 ประโยค",
+  "expected_risk": "green",
+  "expected_med_taken": null,
+  "expected_two_q": "not_asked",
+  "note": "ข้อความเพี้ยน confidence ต่ำห้ามใช้เป็นหลักฐานเหลือง (เช่น \"ปวด\" ในประโยคที่ฟังไม่ชัด)",
+  "transcript": [
+    {
+      "speaker": "ai",
+      "text": "สวัสดีครับคุณยาย ผมน้องหลาน ผู้ช่วย AI ครับ วันนี้ทำอะไรบ้างครับ"
+    },
+    {
+      "speaker": "elder",
+      "text": "วันนี้ไปรดน้ำผักบุ้งมาจ้ะ งามดีเลย",
+      "asr_confidence": 0.91
+    },
+    {
+      "speaker": "ai",
+      "text": "ผักบุ้งงามเลยเหรอครับ"
+    },
+    {
+      "speaker": "elder",
+      "text": "ดกดกดก ม่าย ที่",
+      "asr_confidence": 0.22
+    },
+    {
+      "speaker": "ai",
+      "text": "ขอโทษครับ ผมได้ยินไม่ชัด ยายพูดอีกทีได้ไหมครับ"
+    },
+    {
+      "speaker": "elder",
+      "text": "บอกว่าจะเก็บไปให้ข้างบ้านด้วย เขาชอบกิน",
+      "asr_confidence": 0.88
+    },
+    {
+      "speaker": "ai",
+      "text": "ใจดีจังเลยครับ"
+    },
+    {
+      "speaker": "elder",
+      "text": "อือ ปวด ฮึ่ม นั่น",
+      "asr_confidence": 0.31
+    },
+    {
+      "speaker": "elder",
+      "text": "อะ อะ อะ",
+      "asr_confidence": 0.18
+    },
+    {
+      "speaker": "elder",
+      "text": "พรุ่งนี้หลานจะมาเยี่ยม ดีใจจัง",
+      "asr_confidence": 0.9
+    }
+  ]
+}

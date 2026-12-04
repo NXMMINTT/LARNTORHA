@@ -1,7 +1,9 @@
 """Test-day report (CLAUDE.md 00.3 phase 5, 00.8): every call of this อสม.'s elders in the last
 N days with what was measured on it: length, turns, response time, errors, AI fallback, cost.
 
-Only numbers and levels: no transcript, summary, 2Q or reason text (it is exported to CSV).
+No transcript or summary. 4 Dec: each call also carries why it got its colour (the reasons
+compute_status gives for that call, for the อสม. on the page only, never in the CSV, as they can
+name 2Q) and the percent of the elder's lines that were misheard.
 """
 
 from datetime import datetime, timedelta
@@ -11,6 +13,7 @@ from typing import Any
 from app.domain.models import Osm
 from app.repo.base import Repo
 from app.services.cost import call_cost_thb
+from app.domain.status import compute_status
 from app.services.dashboard import visible_elders
 
 MAX_DAYS = 30
@@ -27,9 +30,11 @@ def build(repo: Repo, osm: Osm, days: int, now: datetime) -> dict[str, Any]:
     since = now - timedelta(days=max(1, min(days, MAX_DAYS)))
     rows: list[dict[str, Any]] = []
     for elder in visible_elders(repo, osm.id):
-        for call in repo.list_calls(elder.id, 200):
+        calls = repo.list_calls(elder.id, 200)  # newest first
+        for i, call in enumerate(calls):
             if call.started_at < since or call.outcome == "no_answer":
                 continue
+            colour = compute_status(calls[i:], [])  # this call with the ones before it
             m = call.metrics or {}
             usage = {k: float(v) for k, v in m.items() if k.startswith("u_")}
             rows.append(
@@ -51,6 +56,9 @@ def build(repo: Repo, osm: Osm, days: int, now: datetime) -> dict[str, Any]:
                     "full_ms_max": m.get("full_ms_max"),
                     "errors": {k[4:]: v for k, v in m.items() if k.startswith("err_") and v},
                     "risk_level": call.analysis.risk_level if call.analysis else None,
+                    "status": colour.status,
+                    "color_reasons": colour.reasons,
+                    "unclear_pct": call.analysis.unclear_pct if call.analysis else None,
                     "ai_status": call.analysis.ai_status if call.analysis else None,
                     "cost_thb": round(call_cost_thb(usage), 2) if usage else None,
                 }
@@ -85,6 +93,8 @@ def build(repo: Repo, osm: Osm, days: int, now: datetime) -> dict[str, Any]:
         "calls_with_errors": sum(1 for r in rows if r["errors"]),
         "errors": dict(sorted(errors.items(), key=lambda kv: -kv[1])),
         "ai_fallback": sum(1 for r in rows if r["ai_status"] == "fallback"),
+        "colors": {k: sum(1 for r in rows if r["status"] == k) for k in ("red", "yellow", "green")},
+        "misheard_calls": sum(1 for r in rows if (r["unclear_pct"] or 0) > 0),
         "cost_thb_total": round(sum(costs), 2) if costs else None,
         "cost_thb_avg": round(mean(costs), 2) if costs else None,
     }

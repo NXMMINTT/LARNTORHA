@@ -1,7 +1,7 @@
 {
-  "id": "yellow-unclear-asr",
-  "title": "ต้องติดตาม — ฟังไม่ชัด",
-  "expected_risk": "yellow",
+  "id": "green-unclear-asr",
+  "title": "ปกติ — ฟังไม่ชัดเกินครึ่งสาย (ไม่ใช่เหลือง การ์ดเขียนว่าสัญญาณไม่ชัด)",
+  "expected_risk": "green",
   "expected_med_taken": null,
   "expected_two_q": "not_asked",
   "transcript": [
@@ -23,5 +23,6 @@
       "text": "...ยา... อือ...",
       "asr_confidence": 0.28
     }
-  ]
+  ],
+  "note": "นโยบาย 4 ธ.ค.: ฟังไม่ชัด = ไม่ทราบ ไม่ใช่ความผิดปกติ (เดิม yellow-unclear-asr)"
 }

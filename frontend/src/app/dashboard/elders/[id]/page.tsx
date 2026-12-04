@@ -523,7 +523,9 @@ function DayBody({
   if (d.outcome === "no_answer") {
     return <p className="m-0 text-ink-muted">ไม่รับสาย 2 ครั้ง (ระบบไม่ได้ตีความว่าเกิดเหตุ)</p>;
   }
-  const ruleWords = d.rule_flags.filter((f) => !f.startsWith("negated:"));
+  const ruleWords = d.rule_flags.filter(
+    (f) => !f.startsWith("negated:") && !f.startsWith("unclear:"),
+  );
   const negated = d.rule_flags.filter((f) => f.startsWith("negated:")).map((f) => f.slice(8));
   return (
     <div className="flex flex-col gap-3">

@@ -953,6 +953,10 @@ def test_test_report_lists_measured_calls_for_this_osm_only(env: dict[str, Any])
     assert s["test_calls"] == 1 and s["errors"]["mic"] == 2 and s["first_ms_avg"] == 2000
     # numbers only: no summary/transcript/2Q text in the export
     assert not any(k in test_rows[0] for k in ("summary", "transcript", "two_q", "risk_reasons"))
+    # 4 Dec: why the call got its colour, and how much of it was misheard
+    assert test_rows[0]["status"] == "green" and test_rows[0]["color_reasons"]
+    assert test_rows[0]["unclear_pct"] == 0 and s["misheard_calls"] >= 0
+    assert sum(s["colors"].values()) == s["calls"]
     assert c.get("/v1/osm/test-report", headers=H).status_code == 401  # needs a session
 
 
