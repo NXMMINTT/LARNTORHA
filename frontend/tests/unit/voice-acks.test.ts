@@ -1,48 +1,85 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  ackFor,
   CHECKS,
-  FILLER_MOODS,
-  FILLER_MOODS_BY,
+  fillerFor,
   FILLERS,
+  FILLERS_BY,
+  type FillerState,
   isSafetyLine,
-  moodOf,
+  MAX_FILLERS,
+  newFillerState,
   nextUnused,
-  noteAck,
-  pickFiller,
+  noteFiller,
   NUDGES,
-  topicAck,
+  SLOW_MS,
   withName,
 } from "@/components/call/voice";
 
-describe("acknowledgements while thinking (feedback 30 Nov)", () => {
-  it("has 10-15 fillers grouped by mood, per voice", () => {
-    for (const moods of Object.values(FILLER_MOODS_BY)) {
-      const all = Object.values(moods).flat();
-      expect(all.length).toBeGreaterThanOrEqual(10);
-      expect(all.length).toBeLessThanOrEqual(15);
-      expect(new Set(all).size).toBe(all.length);
+/** One call as CallScreen runs it: every turn asks fillerFor, and when the reply is slower than
+ * SLOW_MS the line is played; noteFiller records it. Returns what was played per turn. */
+function simulate(elderLines: string[], slowMs: number[], state: FillerState = newFillerState()) {
+  return elderLines.map((said, i) => {
+    const line = fillerFor(state, said, "male", () => 0);
+    const played = line && slowMs[i] > SLOW_MS ? line : null;
+    noteFiller(state, played);
+    return played;
+  });
+}
+
+const CHAT = [
+  "สบายดีจ้ะ",
+  "ไปตลาดมา",
+  "ซื้อปลามาทำต้ม",
+  "หลานโทรมาเมื่อวาน",
+  "ดูละครอยู่",
+  "รดน้ำผักแล้ว",
+  "ไปวัดพรุ่งนี้",
+  "แมวนอนอยู่",
+  "ฝนตกนิดหน่อย",
+  "แค่นี้ก่อนนะ",
+];
+
+describe("fillers while น้องหลาน thinks (5 Dec, มายมิ้น)", () => {
+  it("only 3 short neutral lines per voice, no 'นึกแป๊บนึง', no mood or topic lines", () => {
+    expect(FILLERS_BY.male).toEqual(["อืม…", "อ๋อ ครับ", "อืม ครับ"]);
+    expect(FILLERS_BY.female).toEqual(["อืม…", "อ๋อ ค่ะ", "อืม ค่ะ"]);
+    expect(FILLERS.some((f) => /นึกแป๊บ|ดีจัง|เป็นห่วง|เหรอ/.test(f))).toBe(false);
+  });
+  it("plays only when the first sentence is later than 1.2 s", () => {
+    expect(SLOW_MS).toBe(1200);
+    expect(simulate(["ไปตลาดมา"], [900])).toEqual([null]);
+    expect(simulate(["ไปตลาดมา"], [1500])[0]).not.toBeNull();
+  });
+  it("a 10-turn call where every reply is slow: at most 3 fillers, never in two turns in a row", () => {
+    const played = simulate(CHAT, CHAT.map(() => 3000));
+    const turns = played.map((p, i) => (p ? i : -1)).filter((i) => i >= 0);
+    expect(turns.length).toBeLessThanOrEqual(MAX_FILLERS);
+    expect(turns.length).toBe(3); // and it does use them when the replies are that slow
+    for (let k = 1; k < turns.length; k++) expect(turns[k] - turns[k - 1]).toBeGreaterThan(1);
+    // the same line not twice in a row
+    const lines = played.filter(Boolean);
+    for (let k = 1; k < lines.length; k++) expect(lines[k]).not.toBe(lines[k - 1]);
+  });
+  it("a turn without a filler (fast reply) frees the next one", () => {
+    expect(simulate(["ไปตลาดมา", "ซื้อปลา", "ทำต้ม"], [3000, 500, 3000]).map(Boolean)).toEqual([
+      true,
+      false,
+      true,
+    ]);
+  });
+  it("none after a danger or sad line, whatever the wait", () => {
+    for (const said of [
+      "เจ็บหน้าอกมาก",
+      "หายใจไม่ค่อยออก",
+      "ล้มในห้องน้ำ",
+      "อยู่คนเดียว เหงาเหมือนกัน",
+      "คิดถึงลูก",
+      "ไม่อยากอยู่แล้ว",
+      "บ่สบายเลย",
+    ]) {
+      expect(fillerFor(newFillerState(), said), said).toBeNull();
     }
-    expect(new Set(FILLERS).size).toBe(FILLERS.length);
-  });
-  it("answers the topic the elder just told", () => {
-    expect(topicAck("วันนี้ไปตลาดมาจ้ะ ซื้อปลา")).toBe("อ๋อ ไปตลาดเหรอครับ");
-    expect(topicAck("รดน้ำผักบุ้งอยู่")).toBe("อ๋อ เรื่องสวนเหรอครับ");
-    expect(topicAck("วันนี้ไม่ได้ไปตลาด")).toBeNull(); // negated
-    expect(topicAck("ปวดหัวมากเลย ไปตลาดไม่ไหว")).toBeNull(); // worry wins over topic
-  });
-  it("uses the mood when there is no topic", () => {
-    expect(moodOf("ปวดหลังมาก")).toBe("bad");
-    expect(moodOf("สนุกมากเลย")).toBe("good");
-    const sad = ackFor("เหนื่อยมาก นอนไม่หลับ", null, () => 0);
-    expect(sad.kind).toBe("filler");
-    expect(FILLER_MOODS.bad).toContain(sad.text);
-  });
-  it("never says the same line twice in a row", () => {
-    const first = ackFor("ไปตลาดมา", null);
-    const second = ackFor("ไปตลาดอีกแล้ว", first.text);
-    expect(second.text).not.toBe(first.text);
   });
 });
 
@@ -65,19 +102,8 @@ describe("isSafetyLine", () => {
     expect(FILLERS.some(isSafetyLine)).toBe(false);
   });
 });
-describe("no acknowledgement twice in one call (4 Dec)", () => {
-  it("picks only unused fillers until the pool runs out", () => {
-    const said = new Set<string>();
-    const pool = FILLER_MOODS_BY.male.general;
-    for (let i = 0; i < pool.length; i++) noteAck(said, pickFiller(said, "general", Math.random, "male"));
-    expect(said.size).toBe(pool.length);
-    // all used: anything but the last one
-    const last = [...said].at(-1);
-    expect(pickFiller(said, "general", () => 0.99, "male")).not.toBe(last);
-  });
-  it("a topic acknowledgement already said becomes a filler", () => {
-    const first = ackFor("วันนี้ไปตลาดมา", new Set(), Math.random, "male");
-    const said = new Set([first.text]);
-    expect(ackFor("วันนี้ไปตลาดมา", said, Math.random, "male").text).not.toBe(first.text);
+describe("fillers are never safety lines", () => {
+  it("barge-in may cut a filler", () => {
+    expect(FILLERS.some(isSafetyLine)).toBe(false);
   });
 });

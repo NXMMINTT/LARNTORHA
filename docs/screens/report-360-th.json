@@ -101,56 +101,7 @@
     "page": "family",
     "size": "360",
     "lang": "th",
-    "kind": "text-cut",
-    "detail": "h1 \"LINE\""
-  },
-  {
-    "page": "family",
-    "size": "360",
-    "lang": "th",
     "kind": "small-tap-target",
-    "detail": "button \"ลืมอีเมลหรือรหัสผ่าน?\""
-  },
-  {
-    "page": "family",
-    "size": "360",
-    "lang": "th",
-    "kind": "small-tap-target",
-    "detail": "a \"นโยบายความเป็นส่วนตัว\""
-  },
-  {
-    "page": "family",
-    "size": "360",
-    "lang": "th",
-    "kind": "small-tap-target",
-    "detail": "a \"ข้อกำหนดการใช้บริการ\""
-  },
-  {
-    "page": "family-call",
-    "size": "360",
-    "lang": "th",
-    "kind": "text-cut",
-    "detail": "h1 \"LINE\""
-  },
-  {
-    "page": "family-call",
-    "size": "360",
-    "lang": "th",
-    "kind": "small-tap-target",
-    "detail": "button \"ลืมอีเมลหรือรหัสผ่าน?\""
-  },
-  {
-    "page": "family-call",
-    "size": "360",
-    "lang": "th",
-    "kind": "small-tap-target",
-    "detail": "a \"นโยบายความเป็นส่วนตัว\""
-  },
-  {
-    "page": "family-call",
-    "size": "360",
-    "lang": "th",
-    "kind": "small-tap-target",
-    "detail": "a \"ข้อกำหนดการใช้บริการ\""
+    "detail": "a \"1669\""
   }
 ]

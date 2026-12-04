@@ -37,22 +37,34 @@ test("family dashboard: today, 7 days, actions, no screening or medicine names",
   await page.setViewportSize({ width: 360, height: 780 });
   await signIn(context, baseURL!);
   await page.goto("/family");
+  // 5 Dec: the same layout as the อสม. per-elder page, family-safe data only
   await expect(page.getByRole("heading", { name: "ยายสำลี" })).toBeVisible();
-  await expect(page.getByText(/โทรล่าสุด/)).toBeVisible();
-  await expect(page.getByRole("heading", { name: "7 วันล่าสุด" })).toBeVisible();
-  const week = page.locator("ol").first().locator("li");
+  await expect(page.getByText(/สายล่าสุด/).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "แนวโน้ม 7 วัน" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /ฝากเรื่องให้น้องหลานถาม/ })).toBeVisible();
+  const week = page.locator("main ol").first().locator("li");
   await expect(week).toHaveCount(7);
-  for (const name of ["ฝากเรื่องให้ถาม", "น้องหลานจำอะไรได้บ้าง", "ตั้งค่าน้องหลาน", "โทรหายายสำลี"]) {
+  for (const name of ["น้องหลานจำอะไรได้บ้าง", "ตั้งค่าการแจ้งเตือนและน้องหลาน", "โทรหายายสำลี"]) {
     await expect(page.getByRole("link", { name })).toBeVisible();
   }
   await expect(page.getByRole("link", { name: "โทรหายายสำลี" })).toHaveAttribute("href", /^tel:0\d+/);
   // a dot opens that day's summary
-  const dots = page.locator("ol").first().getByRole("link");
+  const dots = page.locator("main ol").first().getByRole("link");
   await dots.first().click();
   await expect(page).toHaveURL(/day=\d{4}-\d{2}-\d{2}/);
   // family-safe: no screening results, no medicine names, no other elder
   const body = (await page.locator("main").innerText()) ?? "";
-  for (const banned of ["2Q", "9Q", "ซึมเศร้า", "คะแนน", "ยาความดัน", "ยาเบาหวาน", "ยายสมศรี"]) {
+  for (const banned of [
+    "2Q",
+    "9Q",
+    "ซึมเศร้า",
+    "คะแนน",
+    "ยาความดัน",
+    "ยาเบาหวาน",
+    "ยายสมศรี",
+    "อารมณ์ (",
+    "จากบทสนทนา",
+  ]) {
     expect(body).not.toContain(banned);
   }
   // fits a 360 px phone
@@ -88,7 +100,7 @@ test("family dashboard: two linked elders → switch between them", async ({
   await expect(nav.getByRole("link")).toHaveCount(2);
   await nav.getByRole("link", { name: "ยายสมศรี" }).click();
   await expect(page.getByRole("heading", { name: "ยายสมศรี" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "ตั้งค่าน้องหลาน" })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: "ตั้งค่าการแจ้งเตือนและน้องหลาน" })).toHaveAttribute(
     "href",
     /elder=eld_somsri/,
   );

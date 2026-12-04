@@ -4,9 +4,10 @@
 // so a TTS outage never stalls the call.
 import { useCallback, useEffect, useRef } from "react";
 
-// Past this without a reply, น้องหลาน says one short acknowledgement from the TTS cache (no
-// silence). 4 Dec "ตอบช้า คิดนาน": 1500 -> 700 so the elder hears a voice within ~1.5 s.
-export const SLOW_MS = 700;
+// Past this without a first sentence from น้องหลาน, she may say one short filler from the TTS
+// cache. 5 Dec (มายมิ้น): too many fillers made the call sound odd, 700 -> 1200 ms, and see
+// fillerFor for when one may play at all.
+export const SLOW_MS = 1200;
 
 /** A 1669/1323 safety sentence: barge-in never cuts or skips it (code review E6). */
 export const isSafetyLine = (text: string): boolean => /1669|1323/.test(text);
@@ -17,113 +18,50 @@ export const isSafetyLine = (text: string): boolean => /1669|1323/.test(text);
 export type Gender = "male" | "female";
 export const asGender = (v: unknown): Gender => (v === "female" ? "female" : "male");
 
-// Fixed lines, so their audio is always in the TTS cache (fetched while the phone rings).
-// Short, soft and unhurried (feedback 30 Nov: sound like a grandchild, not a machine).
-export const FILLER_MOODS_BY: Record<Gender, Record<"general" | "good" | "bad", readonly string[]>> = {
-  male: {
-    general: ["อืม…", "ครับๆ", "อ๋อ ครับ", "อืม ครับ", "ครับ เดี๋ยวผมนึกแป๊บนึงนะครับ"],
-    good: ["ดีจังเลยครับ", "ดีใจด้วยนะครับ", "เยี่ยมเลยครับ"],
-    bad: ["โอ้ ครับ…", "แย่เลยนะครับ", "เป็นห่วงเลยครับ"],
-  },
-  female: {
-    general: ["อืม…", "ค่ะๆ", "อ๋อ ค่ะ", "อืม ค่ะ", "ค่ะ เดี๋ยวหนูนึกแป๊บนึงนะคะ"],
-    good: ["ดีจังเลยค่ะ", "ดีใจด้วยนะคะ", "เยี่ยมเลยค่ะ"],
-    bad: ["โอ้ ค่ะ…", "แย่เลยนะคะ", "เป็นห่วงเลยค่ะ"],
-  },
+// The only fillers (5 Dec, มายมิ้น): short and neutral. No mood lines ("ดีจังเลยครับ",
+// "เป็นห่วงเลยครับ"), no topic lines ("อ๋อ ไปตลาดเหรอครับ") and no "เดี๋ยวผมนึกแป๊บนึงนะครับ":
+// the reply that follows already acknowledges what the elder said. Fixed, so the audio is always
+// in the TTS cache (fetched while the phone rings).
+export const FILLERS_BY: Record<Gender, readonly string[]> = {
+  male: ["อืม…", "อ๋อ ครับ", "อืม ครับ"],
+  female: ["อืม…", "อ๋อ ค่ะ", "อืม ค่ะ"],
 };
-export const FILLER_MOODS = FILLER_MOODS_BY.male;
-export type Mood = keyof typeof FILLER_MOODS;
 // Every filler of both voices (tests leave these out when they compare what was spoken).
-export const FILLERS: readonly string[] = [
-  ...new Set([
-    ...Object.values(FILLER_MOODS_BY.male).flat(),
-    ...Object.values(FILLER_MOODS_BY.female).flat(),
-  ]),
-];
+export const FILLERS: readonly string[] = [...new Set([...FILLERS_BY.male, ...FILLERS_BY.female])];
+export const MAX_FILLERS = 3; // per call
 
-// A short line about what the elder just said, picked by a keyword (no model call: instant,
-// always cached). Health and worry words never get a topic line, only the "bad" mood.
-// The male line; the female one ends with "เหรอคะ".
-const TOPIC_ACKS: [RegExp, string][] = [
-  [/ตลาด/, "อ๋อ ไปตลาดเหรอครับ"],
-  [/วัด/, "อ๋อ ไปวัดเหรอครับ"],
-  [/ทำบุญ|ใส่บาตร|ไหว้พระ/, "อ๋อ ทำบุญเหรอครับ"],
-  [/ผัก|สวน|ปลูก|รดน้ำ|ต้นไม้/, "อ๋อ เรื่องสวนเหรอครับ"],
-  [/ละคร|ทีวี|โทรทัศน์/, "อ๋อ ดูทีวีเหรอครับ"],
-  [/ทำกับข้าว|แกง|ทำต้ม|ผัด|ตำส้มตำ/, "อ๋อ ทำกับข้าวเหรอครับ"],
-  [/ฝน/, "อ๋อ ฝนตกเหรอครับ"],
-  [/แมว/, "อ๋อ น้องแมวเหรอครับ"],
-  [/หมา|สุนัข/, "อ๋อ น้องหมาเหรอครับ"],
-  [/ไก่/, "อ๋อ เรื่องไก่เหรอครับ"],
-  [/เพื่อนบ้าน/, "อ๋อ เพื่อนบ้านเหรอครับ"],
-  [/หาหมอ|โรงพยาบาล|อนามัย|รพ\.?สต/, "อ๋อ ไปหาหมอเหรอครับ"],
-];
-const topicLine = (line: string, gender: Gender) =>
-  gender === "female" ? line.replace(/เหรอครับ$/, "เหรอคะ") : line;
-export const TOPIC_LINES: readonly string[] = [
-  ...TOPIC_ACKS.map(([, line]) => line),
-  ...TOPIC_ACKS.map(([, line]) => topicLine(line, "female")),
-];
-const BAD = /ปวด|เจ็บ|ไม่สบาย|ป่วย|เหนื่อย|นอนไม่หลับ|เวียน|ไข้|ล้ม|เหงา|เศร้า|ตาย|ร้องไห้|ทุกข์|กลุ้ม|เครียด/;
-const GOOD = /ดีใจ|สนุก|อร่อย|มีความสุข|ชอบ|สุดยอด|เยี่ยม|สบายดี|หัวเราะ/;
+// After a danger or sad line a filler ("อือ ครับ") sounds careless: wait in silence instead.
+// Broad on purpose (the red card does not depend on this list; red_flags.py does that).
+const NO_FILLER =
+  /เจ็บ|ปวด|แน่น|หายใจ|ล้ม|ลุกไม่|หัวฟาด|หัวกระแทก|เลือด|หมดสติ|เป็นลม|ชัก|อ่อนแรง|พูดไม่ชัด|ปากเบี้ยว|ช่วยด้วย|ตาย|ไม่อยากอยู่|ฆ่าตัว|เวียน|ไข้|ไม่สบาย|บ่สบาย|ป่วย|เหนื่อย|นอนไม่หลับ|เหงา|เศร้า|ร้องไห้|ทุกข์|กลุ้ม|เครียด|เสียใจ|คิดถึง|ไม่มีใคร|อยู่คนเดียว|ท้อ|น้อยใจ|เบื่อ|ห่วง|กังวล|1669|1323/;
 
-export function moodOf(said: string): Mood {
-  if (BAD.test(said)) return "bad";
-  if (GOOD.test(said)) return "good";
-  return "general";
-}
-
-/** The topic line for what the elder said, or null (negated, worry words, or no topic). */
-export function topicAck(said: string, gender: Gender = "male"): string | null {
-  if (BAD.test(said)) return null;
-  for (const [re, line] of TOPIC_ACKS) {
-    const m = re.exec(said);
-    // "ไม่ได้ไปตลาด": a topic said with "ไม่" just before it is not acknowledged as done.
-    if (m && !/ไม่.{0,6}$/.test(said.slice(0, m.index))) return topicLine(line, gender);
-  }
-  return null;
-}
-
-/** A filler line for this mood, never the same one twice in a row. */
-/** Lines already said in this call: a set (4 Dec, no acknowledgement twice in a call) or just the last. */
-export type Said = string | null | ReadonlySet<string>;
-const lastOf = (said: Said): string | null =>
-  said === null || typeof said === "string" ? said : ([...said].at(-1) ?? null);
-const wasSaid = (said: Said, line: string): boolean =>
-  said === null ? false : typeof said === "string" ? said === line : said.has(line);
-
-/** Remember a line as said (moved to the end, so it counts as the last one). */
-export function noteAck(said: Set<string>, line: string): void {
-  said.delete(line);
-  said.add(line);
-}
-
-export function pickFiller(
-  last: Said,
-  mood: Mood = "general",
-  random = Math.random,
-  gender: Gender = "male",
-): string {
-  const moods = FILLER_MOODS_BY[gender];
-  // Unused lines first; once all were said, anything but the last one.
-  const fresh = moods[mood].filter((f) => !wasSaid(last, f));
-  const pool = fresh.length ? fresh : moods[mood].filter((f) => f !== lastOf(last));
-  return pool[Math.floor(random() * pool.length)] ?? moods[mood][0];
-}
+/** The fillers of one call: how many were played, and whether the turn before had one. */
+export type FillerState = { used: number; lastTurn: boolean; last: string | null };
+export const newFillerState = (): FillerState => ({ used: 0, lastTurn: false, last: null });
 
 /**
- * What น้องหลาน says while thinking, once per turn: a line about what the elder just said when a
- * topic is clear, else a filler of the right mood. Not a line said before in this call (4 Dec).
+ * The filler for this turn, or null when none may play: at most MAX_FILLERS per call, never in
+ * two turns in a row, never after a danger or sad line. Call it only when the reply is slow
+ * (SLOW_MS), then noteFiller with what was really played.
  */
-export function ackFor(
-  said: string,
-  last: Said,
-  random = Math.random,
+export function fillerFor(
+  state: FillerState,
+  elderSaid: string,
   gender: Gender = "male",
-): { text: string; kind: "ack_topic" | "filler" } {
-  const topic = topicAck(said, gender);
-  if (topic && !wasSaid(last, topic)) return { text: topic, kind: "ack_topic" };
-  return { text: pickFiller(last, moodOf(said), random, gender), kind: "filler" };
+  random = Math.random,
+): string | null {
+  if (state.used >= MAX_FILLERS || state.lastTurn || NO_FILLER.test(elderSaid)) return null;
+  const pool = FILLERS_BY[gender].filter((f) => f !== state.last);
+  return pool[Math.floor(random() * pool.length)] ?? FILLERS_BY[gender][0];
+}
+
+/** End of a turn: the filler that was played in it, or null. */
+export function noteFiller(state: FillerState, played: string | null): void {
+  state.lastTurn = played !== null;
+  if (played !== null) {
+    state.used += 1;
+    state.last = played;
+  }
 }
 
 // When the elder goes quiet (no speech at all after น้องหลาน asked): a soft nudge, then a check,

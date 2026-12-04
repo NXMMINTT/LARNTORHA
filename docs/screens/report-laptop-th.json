@@ -40,19 +40,5 @@
     "lang": "th",
     "kind": "sticks-out",
     "detail": "span \"\" right=1446"
-  },
-  {
-    "page": "family",
-    "size": "laptop",
-    "lang": "th",
-    "kind": "text-cut",
-    "detail": "h1 \"LINE\""
-  },
-  {
-    "page": "family-call",
-    "size": "laptop",
-    "lang": "th",
-    "kind": "text-cut",
-    "detail": "h1 \"LINE\""
   }
 ]

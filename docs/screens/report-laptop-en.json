@@ -137,21 +137,7 @@
     "size": "laptop",
     "lang": "en",
     "kind": "not-translated",
-    "detail": "24 ชั่วโมงล่าสุด · ส่งถึงลูกหลานและ อสม. ทันที"
-  },
-  {
-    "page": "dashboard",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "not-translated",
     "detail": "เจ็บหน้าอก"
-  },
-  {
-    "page": "dashboard",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "not-translated",
-    "detail": "· แนะนำ 1669 แล้ว"
   },
   {
     "page": "dashboard",
@@ -304,13 +290,6 @@
     "page": "test-report",
     "size": "laptop",
     "lang": "en",
-    "kind": "text-cut",
-    "detail": "span \"Falling stream (use fallback)\""
-  },
-  {
-    "page": "test-report",
-    "size": "laptop",
-    "lang": "en",
     "kind": "not-translated",
     "detail": "แ"
   },
@@ -361,35 +340,7 @@
     "size": "laptop",
     "lang": "en",
     "kind": "not-translated",
-    "detail": "ข้อความที่ฟังไม่ชัด"
-  },
-  {
-    "page": "test-report",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "not-translated",
-    "detail": "แปลงเสียง (STT)"
-  },
-  {
-    "page": "test-report",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "not-translated",
     "detail": "เหตุผลของสี:"
-  },
-  {
-    "page": "test-report",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "not-translated",
-    "detail": "(สรุปจำลอง) ผู้สูงอายุพูดว่า: สบายดีจ้า"
-  },
-  {
-    "page": "test-report",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "not-translated",
-    "detail": "(สรุปจำลอง) ผู้สูงอายุพูดว่า: สบายดีจ้า วันนี้ไปรดน้ำผักมา กินข้าวแล้วจ้า"
   },
   {
     "page": "test-report",
@@ -466,6 +417,13 @@
     "size": "laptop",
     "lang": "en",
     "kind": "text-cut",
+    "detail": "span \"Grandpa Somchai\""
+  },
+  {
+    "page": "demo",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "text-cut",
     "detail": "span \"Grandpa Thongdee\""
   },
   {
@@ -494,13 +452,6 @@
     "size": "laptop",
     "lang": "en",
     "kind": "text-cut",
-    "detail": "span \"Grandpa Somchai\""
-  },
-  {
-    "page": "demo",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "text-cut",
     "detail": "span \"Grandma Somsri\""
   },
   {
@@ -521,140 +472,70 @@
     "page": "family",
     "size": "laptop",
     "lang": "en",
-    "kind": "text-cut",
-    "detail": "h1 \"LINE\""
+    "kind": "not-translated",
+    "detail": "วันนี้คุยกันแล้ว คุณยายยังไม่ได้กินยาตอนเช้า"
   },
   {
     "page": "family",
     "size": "laptop",
     "lang": "en",
     "kind": "not-translated",
-    "detail": "เข้าสู่ระบบ"
+    "detail": "วันนี้นั่งดูละครหลังข่าว เล่าเรื่องละครให้ฟังอย่างสนุก"
   },
   {
     "page": "family",
     "size": "laptop",
     "lang": "en",
     "kind": "not-translated",
-    "detail": "เข้าสู่ระบบด้วยวิธีอื่น"
+    "detail": "วันนี้เดินออกกำลังรอบหมู่บ้านตอนเย็น สบายดี"
   },
   {
     "page": "family",
     "size": "laptop",
     "lang": "en",
     "kind": "not-translated",
-    "detail": "เข้าสู่ระบบด้วยคิวอาร์โค้ด"
-  },
-  {
-    "page": "family",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "not-translated",
-    "detail": "กรณีเข้าสู่ระบบไม่ได้"
-  },
-  {
-    "page": "family",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "not-translated",
-    "detail": "ลืมอีเมลหรือรหัสผ่าน?"
-  },
-  {
-    "page": "family",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "not-translated",
-    "detail": "ลิงก์ LY Corporation"
-  },
-  {
-    "page": "family",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "not-translated",
-    "detail": "นโยบายความเป็นส่วนตัว"
-  },
-  {
-    "page": "family",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "not-translated",
-    "detail": "ข้อกำหนดการใช้บริการ"
-  },
-  {
-    "page": "family-memories",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "not-translated",
-    "detail": "เปิดหน้านี้จากเมนู \"ข้อมูลผู้สูงอายุ\" ใน LINE หลานโทรหา"
+    "detail": "วันนี้เล่าว่าไปรดน้ำต้นมะนาวหลังบ้าน อารมณ์ดี กินยาเช้าแล้ว"
   },
   {
     "page": "family-settings",
     "size": "laptop",
     "lang": "en",
     "kind": "not-translated",
-    "detail": "เปิดหน้านี้จากเมนู \"ข้อมูลผู้สูงอายุ\" ใน LINE หลานโทรหา"
+    "detail": "เวลาที่น้องหลานโทรหา"
   },
   {
-    "page": "family-call",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "text-cut",
-    "detail": "h1 \"LINE\""
-  },
-  {
-    "page": "family-call",
+    "page": "family-settings",
     "size": "laptop",
     "lang": "en",
     "kind": "not-translated",
-    "detail": "เข้าสู่ระบบ"
+    "detail": "เวลาโทรทุกวัน"
   },
   {
-    "page": "family-call",
+    "page": "family-settings",
     "size": "laptop",
     "lang": "en",
     "kind": "not-translated",
-    "detail": "เข้าสู่ระบบด้วยวิธีอื่น"
+    "detail": "ให้น้องหลานโทรอัตโนมัติตามเวลานี้"
   },
   {
-    "page": "family-call",
+    "page": "family-settings",
     "size": "laptop",
     "lang": "en",
     "kind": "not-translated",
-    "detail": "เข้าสู่ระบบด้วยคิวอาร์โค้ด"
+    "detail": "ส่งข้อความ “น้องหลานโทรมา” ใน LINE ของผู้สูงอายุ ถ้าไม่รับใน 15 นาทีจะส่งอีก 1 ค"
   },
   {
-    "page": "family-call",
+    "page": "family-settings",
     "size": "laptop",
     "lang": "en",
     "kind": "not-translated",
-    "detail": "กรณีเข้าสู่ระบบไม่ได้"
+    "detail": "ผู้ช่วยไม่แนะนำยาและไม่ถามเรื่องเงินไม่ว่าตั้งค่าอย่างไร"
   },
   {
-    "page": "family-call",
+    "page": "family-settings",
     "size": "laptop",
     "lang": "en",
     "kind": "not-translated",
-    "detail": "ลืมอีเมลหรือรหัสผ่าน?"
-  },
-  {
-    "page": "family-call",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "not-translated",
-    "detail": "ลิงก์ LY Corporation"
-  },
-  {
-    "page": "family-call",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "not-translated",
-    "detail": "นโยบายความเป็นส่วนตัว"
-  },
-  {
-    "page": "family-call",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "not-translated",
-    "detail": "ข้อกำหนดการใช้บริการ"
+    "detail": "ข้อ (1) ของความยินยอม เมื่อถอนแล้วน้องหลานจะหยุดโทรหา"
   }
 ]

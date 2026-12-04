@@ -37,12 +37,14 @@ import { Face, Mascot, type Pose } from "@/components/Brand";
 import { ElderAvatar } from "@/components/console/ElderAvatar";
 import { waitForOpening } from "@/components/call/openingWait";
 import {
-  ackFor,
   asGender,
-  FILLER_MOODS_BY,
+  fillerFor,
+  FILLERS_BY,
   type Gender,
   LINES,
   newCallId,
+  newFillerState,
+  noteFiller,
   SLOW_MS,
   startRingtone,
   useVoiceOut,
@@ -726,7 +728,8 @@ export function DemoRunner({
   const stopRingRef = useRef<(() => void) | null>(null);
   const greetingRef = useRef<ReturnType<typeof liveTurnAction> | null>(null);
   const introRef = useRef<Promise<string> | null>(null);
-  const lastFiller = useRef<string | null>(null);
+  // The fillers of this call (5 Dec, the same rules as /call: voice.ts fillerFor).
+  const fillerRef = useRef(newFillerState());
   // The voice the family picked for this elder (from /call/warm; male until it answers).
   const genderRef = useRef<Gender>("male");
 
@@ -863,14 +866,17 @@ export function DemoRunner({
     setTypingWho("ai");
     setVoiceState("thinking");
     let filler: Promise<boolean> | null = null;
-    // About what the elder just said when a topic is clear, else a filler of the right mood.
+    // A short filler only when the reply is slow and fillerFor allows it (≤ 3 per call, not two
+    // turns in a row, none after a danger or sad line). Heard only: never in the transcript.
     const lastElder = [...history].reverse().find((t) => t.speaker === "elder");
-    const ack = ackFor(lastElder?.text ?? "", lastFiller.current, Math.random, genderRef.current);
-    lastFiller.current = ack.text;
-    void voiceOut.prefetch(ack.text);
+    const line = fillerFor(fillerRef.current, lastElder?.text ?? "", genderRef.current);
+    let played: string | null = null;
+    if (line) void voiceOut.prefetch(line);
     const timer = window.setTimeout(() => {
+      if (!line) return;
+      played = line;
       setVoiceState("speaking");
-      filler = voiceOut.say(ack.text);
+      filler = voiceOut.say(line);
     }, SLOW_MS);
     const askedAt = performance.now();
     const res = await liveTurnAction(
@@ -883,6 +889,7 @@ export function DemoRunner({
     );
     if (res.ok) sttStats.current.full.push(Math.round(performance.now() - askedAt));
     window.clearTimeout(timer);
+    noteFiller(fillerRef.current, played);
     if (filler) await filler;
     if (gen !== callGen.current) return;
     setTypingWho(null);
@@ -912,6 +919,7 @@ export function DemoRunner({
     const callId = newCallId();
     const gen = callGen.current;
     voiceCallId.current = callId;
+    fillerRef.current = newFillerState();
     answeredAt.current = null;
     sttStats.current = newSttStats();
     liveCallId.current = callId;
@@ -938,7 +946,7 @@ export function DemoRunner({
       }
       // The intro first (it plays at the tap), then this voice's fillers.
       void voiceOut.prefetch(text, isFixedIntro(text) ? { opening: true } : undefined);
-      for (const f of FILLER_MOODS_BY[genderRef.current].general) void voiceOut.prefetch(f);
+      for (const f of FILLERS_BY[genderRef.current]) void voiceOut.prefetch(f);
       return liveTurnAction(elderId, "ai", null, [{ speaker: "ai", text }], callId, callId).then(
         (r) => {
           if (r.ok && gen === callGen.current && voiceCallId.current === callId) {
@@ -978,7 +986,9 @@ export function DemoRunner({
       new Promise<boolean>((r) => window.setTimeout(() => r(false), SLOW_MS)),
     ]);
     if (gen !== callGen.current) return;
-    if (!early && !(await speakLine(FILLER_MOODS_BY[genderRef.current].general[0], gen))) return;
+    const openingFiller = early ? null : fillerFor(fillerRef.current, "", genderRef.current);
+    noteFiller(fillerRef.current, openingFiller);
+    if (openingFiller && !(await speakLine(openingFiller, gen))) return;
     setVoiceState("thinking");
     const greeting = await waitForOpening(pending);
     const res = greeting.ready ? greeting.value : null;
