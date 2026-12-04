@@ -126,6 +126,22 @@ def unclear_line(history: list[TranscriptTurn]) -> bool:
     return last is not None and last.speaker == "elder" and is_gibberish(last.text)
 
 
+CONFLICT_RETRY_SEC = 0.4
+
+
+def agent_chat(history: list[TranscriptTurn]) -> list[dict[str, str]]:
+    """What the agent sees of the call: speaker and text only (never a confidence or an
+    "unclear" mark: those only decide the card colour), without lines that have no meaning
+    at all (the code asks again for those with a fixed line, b39 test 5 Dec)."""
+    return [
+        {"speaker": t.speaker, "text": t.text}
+        for t in history[-MAX_HISTORY:]
+        if t.speaker in ("ai", "elder")
+        and t.text.strip()
+        and not (t.speaker == "elder" and is_gibberish(t.text))
+    ]
+
+
 def state_note(profile: dict[str, Any], history: list[TranscriptTurn]) -> str:
     """The call state (phase, checklist, refusals, recent acknowledgements) as the agent's
     hidden note for this reply (ai/call_state.py, 5 Dec)."""
@@ -182,22 +198,24 @@ class AgentRuntime:
     runtime_arn: str
 
     def turn(
-        self, elder_id: str, profile: dict[str, Any], history: list[TranscriptTurn]
+        self,
+        elder_id: str,
+        profile: dict[str, Any],
+        history: list[TranscriptTurn],
+        extra_note: str | None = None,
     ) -> AgentReply:
-        chat = [
-            {"speaker": t.speaker, "text": t.text}
-            for t in history[-MAX_HISTORY:]
-            if t.speaker in ("ai", "elder") and t.text.strip()
-        ]
+        """extra_note: one more instruction for this reply (the one regeneration when a normal
+        reply did not hand the talk back, live_call.hand_back)."""
+        note = state_note(profile, history)
         payload = {
             "action": "live_turn",
             "profile": profile,
-            "history": chat,
-            "unclear": unclear_line(history),
-            "state_note": state_note(profile, history),
+            "history": agent_chat(history),
+            "unclear": False,  # b39: the agent never judges hearing (repeat_please does)
+            "state_note": f"{note} · {extra_note}" if extra_note else note,
         }
         started = time.perf_counter()
-        res = self.client.invoke_agent_runtime(
+        res = self._invoke(
             agentRuntimeArn=self.runtime_arn,
             runtimeSessionId=session_id(elder_id),
             payload=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
@@ -211,12 +229,26 @@ class AgentRuntime:
             raise AgentError("empty reply")
         return AgentReply(text=text, end=bool(data.get("end")), urgent=bool(data.get("urgent")))
 
+    def _invoke(self, **kw: Any) -> Any:
+        """invoke_agent_runtime, tried once more on RetryableConflictException (b39 test: two
+        turns fell back to the Converse path because the session was still busy)."""
+        try:
+            return self.client.invoke_agent_runtime(**kw)
+        except Exception as e:
+            response = getattr(e, "response", None)
+            code = response.get("Error", {}).get("Code", "") if isinstance(response, dict) else ""
+            if "RetryableConflict" not in f"{code} {type(e).__name__}":
+                raise
+            log.info("agentcore_retry_conflict")
+            time.sleep(CONFLICT_RETRY_SEC)
+            return self.client.invoke_agent_runtime(**kw)
+
     def warm(self, elder_id: str) -> bool:
         """Wake this elder's runtime session while the phone rings ({"action": "warm"}: the agent
         answers at once, no model call, no call record). A failure only means a colder start."""
         started = time.perf_counter()
         try:
-            res = self.client.invoke_agent_runtime(
+            res = self._invoke(
                 agentRuntimeArn=self.runtime_arn,
                 runtimeSessionId=session_id(elder_id),
                 payload=json.dumps({"action": "warm"}).encode("utf-8"),
@@ -235,21 +267,16 @@ class AgentRuntime:
         """The same turn as server-sent events from the runtime ({"stream": true}):
         {"type": "delta", "text"} pieces, then {"type": "done", "text", "end", ...}.
         Raises AgentError on an error event, a missing done or a non-stream reply."""
-        chat = [
-            {"speaker": t.speaker, "text": t.text}
-            for t in history[-MAX_HISTORY:]
-            if t.speaker in ("ai", "elder") and t.text.strip()
-        ]
         payload = {
             "action": "live_turn",
             "stream": True,
             "profile": profile,
-            "history": chat,
-            "unclear": unclear_line(history),
+            "history": agent_chat(history),
+            "unclear": False,  # b39: the agent never judges hearing (repeat_please does)
             "state_note": state_note(profile, history),
         }
         started = time.perf_counter()
-        res = self.client.invoke_agent_runtime(
+        res = self._invoke(
             agentRuntimeArn=self.runtime_arn,
             runtimeSessionId=session_id(elder_id),
             payload=json.dumps(payload, ensure_ascii=False).encode("utf-8"),

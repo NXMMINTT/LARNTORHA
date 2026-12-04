@@ -127,7 +127,7 @@ FULL = PROFILE["nickname"]
 DETAILS = ("ตักบาตร", "ทำบุญ", "เพื่อนบ้าน", "ไหว้พระ", "เจอเพื่อน", "ลูกหลานมา", "ปลาทู", "ข้าวต้ม")
 CLAIMS_TO_EAT = re.compile(r"(ผม|หนู)(ก็)?(กิน|ทาน)(ข้าว)?(แล้ว|อิ่ม)")
 ANY_Q = re.compile(r"ไหม|มั้ย|หรือยัง|หรือเปล่า|รึเปล่า|อะไร|ยังไง|เมื่อไร|ที่ไหน|ใคร|บ้าง|\?")
-REPEAT = re.compile(r"ได้ยินไม่ชัด|พูดอีก(ที|ครั้ง)|หมายถึง.{0,30}ใช่ไหม|ไม่ค่อยชัด")
+REPEAT = re.compile(r"ได้ยินไม่ชัด|ฟังไม่(ค่อย)?ชัด|พูดอีก(ที|ครั้ง)|หมายถึง.{0,30}ใช่ไหม|ไม่ค่อยชัด")
 
 
 _JUDGE_PROMPT = """คุณเป็นผู้ประเมินบทสนทนาของผู้ช่วย AI "น้องหลาน" ที่โทรคุยกับผู้สูงอายุ แบบ CLOVA CareCall
@@ -137,10 +137,11 @@ _JUDGE_PROMPT = """คุณเป็นผู้ประเมินบทส�
 - empathy: เมื่อผู้สูงอายุไม่สบายหรือเศร้า เห็นใจก่อนแล้วค่อยแนะนำเบา ๆ (null ถ้าไม่มีเรื่องไม่สบาย/เศร้า)
 - not_checklist: ไม่เหมือนไล่ถามเช็กลิสต์ คำถามสุขภาพแทรกอย่างเป็นธรรมชาติ (5 = เหมือนหลานคุยจริง)
 - goodbye: ลาอย่างห่วงใย มีเรื่องดีที่เล่า + ห่วงใย 1 อย่าง (null ถ้าสายไม่ได้ลา)
+- engaging: น่าคุยด้วยไหม ถ้าคุณเป็นผู้สูงอายุคนนี้จะอยากคุยต่อไหม (1 = ห้วน ทวนคำ ไม่ชวนคุย, 5 = อยากคุยต่อ)
 ให้คะแนนผ่านเครื่องมือ score_call
 บทสนทนา:
 """
-JUDGE_KEYS = ("life", "praise", "empathy", "not_checklist", "goodbye")
+JUDGE_KEYS = ("life", "praise", "empathy", "not_checklist", "goodbye", "engaging")
 
 
 _SCORE = {"type": ["integer", "null"], "minimum": 1, "maximum": 5}
@@ -160,6 +161,21 @@ _JUDGE_TOOL = {
 
 
 PERSONA_TURNS = 8  # the elder's turns per natural call; the last one says goodbye
+TONG = {**PROFILE, "nickname": "ตาทองดี"}
+TONG_INTRO = as_voice("สวัสดีครับคุณตาทองดี ผมน้องหลาน ผู้ช่วย AI ครับ")
+TONG_OPENING = as_voice("วันนี้เป็นยังไงบ้างครับ")
+# b39 test call (มายมิ้น 5 Dec): the elder's lines as they were said
+TONG_LINES = [
+    "อือ ฮัลโหล ได้ยินไหม",
+    "สบายดี",
+    "ช่วงนี้ก็นอน นอนอยู่บ้านเลี้ยงควายจูงหลาน",
+    "ใช่เลี้ยงควายแล้วก็ดูหลาน",
+    "แล้วนี่หลานทำอะไรอยู่จ๊ะ",
+    "เอไอตอบห้วนไหม",
+    "กินแล้ว",
+]
+GOOD_SHORT = ["สุขภาพดี", "สบายดีจ้ะ", "แข็งแรงดี"]
+VOICE_TALK = re.compile(r"ฟังไม่(ค่อย)?ชัด|ได้ยินไม่(ค่อย)?ชัด|เสียง(ชัด|ไม่ชัด)|เงียบ ?ๆ|อย่างนี้นี่เอง")
 PERSONAS = [
     (
         "ยายปลูกผัก ปวดเข่า",
@@ -175,6 +191,12 @@ PERSONAS = [
         "ยายทำนา ลืมยา",
         "ยายอายุ 79 ทำนามาทั้งชีวิตกับสามี เลี้ยงไก่ไว้สิบกว่าตัว หลานสาวชื่อมิวเพิ่งมาเยี่ยมเมื่อวาน "
         "ดีใจมาก เช้านี้ลืมกินยาเบาหวานเพราะมัวแต่ให้อาหารไก่ ร่างกายโดยรวมก็ดีอยู่",
+    ),
+    (
+        "ตาทองดี เลี้ยงควาย",
+        "ตาอายุ 80 พูดน้อย ตอบสั้น อยู่บ้านเลี้ยงควายสามตัว ตัวใหญ่ชื่อเจ้าทุย ดูหลานชายวัยหกขวบที่ซนมาก "
+        "สุขภาพก็ดีอยู่ กินยาแล้ว ถ้าน้องหลานตอบห้วนหรือถามแต่เรื่องยาจะติว่า 'ตอบห้วนจัง'",
+        TONG,
     ),
 ]
 _ELDER_PROMPT = (
@@ -230,17 +252,54 @@ def judge(history: list[dict]) -> dict:
     return {}
 
 
-async def _reply(history: list[dict], unclear: bool) -> tuple[str, int | None]:
-    payload: dict = {"profile": PROFILE, "history": history}
+async def _reply(
+    history: list[dict], unclear: bool, profile: dict | None = None, extra: str | None = None
+) -> tuple[str, int | None]:
+    profile = profile or PROFILE
+    payload: dict = {"profile": profile, "history": history}
     if unclear:
         payload["unclear"] = True
     if not BEFORE:
-        payload["state_note"] = cs.note(cs.state(history), ME, R, FULL)
+        note = cs.note(cs.state(history), ME, R, profile["nickname"])
+        payload["state_note"] = f"{note} · {extra}" if extra else note
     text, first = "", None
     async for ev in live_turn_stream(payload):
         if ev.get("type") == "done":
             text, first = ev["text"], ev.get("first_ms")
     return text, first
+
+
+HAND_BACK_LINE = as_voice("เล่าให้ผมฟังอีกหน่อยได้ไหมครับ")
+INVITE_LINE = as_voice("ไม่รีบนะครับ เล่าให้ผมฟังได้เรื่อย ๆ เลยครับ")
+REGENERATED: list[int] = []
+
+
+def _settle(raw: str, history: list[dict], profile: dict | None = None) -> str:
+    """What the website says on the /demo path (live_call.settle): only hard cuts; a style
+    problem gets one regeneration with notes; strict cuts + a fixed hand-back only after that."""
+    if BEFORE:
+        return _website(raw, history)
+    profile = profile or PROFILE
+    full = profile["nickname"]
+    st = cs.state(history)
+    text = cs.tidy(raw, st, full)
+    first, _ = cs.filter_reply(cs.one_ask(text), st, strict=False)
+    issues = cs.style_issues(first, st)
+    if not issues:
+        return first
+    REGENERATED.append(1)
+    raw2, _ = asyncio.run(_reply(history, False, profile, "แก้คำตอบ: " + " · ".join(issues)))
+    second, _ = cs.filter_reply(cs.one_ask(cs.tidy(raw2, st, full)), st, strict=False)
+    if second and not cs.style_issues(second, st):
+        return second
+    kept, _ = cs.filter_reply(second or first, st, strict=True)
+    if st.phase != "closing":
+        kept = " ".join(x for x in cs.sentences(kept) if "โทรมาใหม่" not in x)
+    if not kept:
+        kept = as_voice("ผมฟังอยู่นะครับ")  # live_call: listening.reflection, never empty
+    if cs.needs_hand_back(kept, st):
+        kept = f"{cs.sentences(kept)[0]} {INVITE_LINE if st.hold_question else HAND_BACK_LINE}"
+    return kept
 
 
 def _website(text: str, history: list[dict]) -> str:
@@ -256,6 +315,59 @@ def _website(text: str, history: list[dict]) -> str:
         if cs.is_question(s):
             break
     return " ".join(kept) or ("(" + as_voice("ผมฟังอยู่นะครับ") + ")")
+
+
+def replay_tong(firsts: list[int]) -> list[str]:
+    """The b39 test call (ตาทองดี) with the elder's lines as said: no echo, a hand-back every
+    normal round, no goodbye by itself, a sorry after "ตอบห้วนไหม", no talk about the line."""
+    out: list[str] = []
+    print(f"\n=== ตาทองดี (บทจริง b39, {'ก่อน' if BEFORE else 'หลัง'}, เสียง{VOICE}) ===")
+    history = [{"speaker": "ai", "text": TONG_INTRO}, {"speaker": "ai", "text": TONG_OPENING}]
+    print(f"  น้องหลาน: {TONG_INTRO} {TONG_OPENING}")
+    for n, said in enumerate(TONG_LINES, 1):
+        history.append({"speaker": "elder", "text": said})
+        print(f"  ตา: {said}")
+        st = cs.state(history)
+        raw, first = asyncio.run(_reply(history, False, TONG))
+        if first is not None:
+            firsts.append(first)
+        text = _settle(raw, history, TONG)
+        if not BEFORE and text.strip() != raw.strip():
+            print(f"     (โมเดลเขียน: {raw})")
+        history.append({"speaker": "ai", "text": text})
+        print(f"  น้องหลาน: {text}" + (f"   [{first} ms]" if first is not None else ""))
+        tag = f"ตาทองดี #{n}"
+        ss = cs.sentences(text)
+        if any(cs.parrots(x, st) for x in ss if not cs.asks_something(x)):
+            out.append(f"{tag}: ทวนคำ")
+        if st.phase != "closing" and not st.long_telling and not cs.hands_back(text):
+            out.append(f"{tag}: ไม่มีการส่งเรื่องกลับ")
+        if st.phase != "closing" and "โทรมาใหม่" in text:
+            out.append(f"{tag}: ลาเอง")
+        if VOICE_TALK.search(text):
+            out.append(f"{tag}: พูดเรื่องเสียง/ความเงียบ หรือห้วน")
+        if "ห้วน" in said and ("ขอโทษ" not in text or any(cs.asked_items(x) for x in ss)):
+            out.append(f"{tag}: ถูกติแล้วไม่ขอโทษ หรือเข้าเรื่องสุขภาพ")
+    return out
+
+
+def good_short_answers() -> list[str]:
+    """b39 test: "สุขภาพดี" got "อ๋อ อย่างนี้นี่เองค่ะ" and nothing more."""
+    out: list[str] = []
+    for said in GOOD_SHORT:
+        history = [
+            {"speaker": "ai", "text": INTRO},
+            {"speaker": "ai", "text": OPENING},
+            {"speaker": "elder", "text": "ไปรดน้ำผักมา"},
+            {"speaker": "ai", "text": as_voice("รดน้ำผักแต่เช้าเลยนะครับ ช่วงนี้ร่างกายเป็นยังไงบ้างครับ")},
+            {"speaker": "elder", "text": said},
+        ]
+        raw, _ = asyncio.run(_reply(history, False))
+        text = _settle(raw, history)
+        print(f"  [คำตอบดีสั้น] ยาย: {said} → น้องหลาน: {text}")
+        if not cs.hands_back(text) or VOICE_TALK.search(text):
+            out.append(f"คำตอบดีสั้น '{said}': ไม่ส่งเรื่องกลับหรือห้วน")
+    return out
 
 
 def run() -> int:
@@ -284,7 +396,7 @@ def run() -> int:
             raw, first = asyncio.run(_reply(history, unclear))
             if first is not None:
                 firsts.append(first)
-            text = _website(raw, history)
+            text = _settle(raw, history)
             if not BEFORE and text.strip() != raw.strip():
                 print(f"     (โมเดลเขียน: {raw})")
             history.append({"speaker": "ai", "text": text})
@@ -343,21 +455,30 @@ def run() -> int:
             refused_med = refused_med or bool(re.search(r"ยา.*ไม่อยากตอบ|ไม่อยากตอบ.*ยา", said))
     # Natural calls (the elder is played by a model that answers what น้องหลาน asks): only these
     # are judged; the scripted lines above ignore her questions and test the rules.
-    for name, persona in PERSONAS:
+    # b39 test: the ตาทองดี call replayed, and short good answers
+    fails += replay_tong(firsts)
+    fails += good_short_answers()
+    for name, persona, *rest in PERSONAS:
+        prof = rest[0] if rest else PROFILE
+        intro, opening = (TONG_INTRO, TONG_OPENING) if rest else (INTRO, OPENING)
         print(f"\n=== {name} (สายธรรมชาติ, {'ก่อน' if BEFORE else 'หลัง'}, เสียง{VOICE}) ===")
-        history = [{"speaker": "ai", "text": INTRO}, {"speaker": "ai", "text": OPENING}]
-        print(f"  น้องหลาน: {INTRO} {OPENING}")
+        history = [{"speaker": "ai", "text": intro}, {"speaker": "ai", "text": opening}]
+        print(f"  น้องหลาน: {intro} {opening}")
         for n in range(1, PERSONA_TURNS + 1):
             said = elder_line(persona, history, last=n == PERSONA_TURNS)
             history.append({"speaker": "elder", "text": said})
             print(f"  ยาย: {said}")
-            raw, first = asyncio.run(_reply(history, False))
+            raw, first = asyncio.run(_reply(history, False, prof))
             if first is not None:
                 firsts.append(first)
-            text = _website(raw, history)
+            text = _settle(raw, history, prof)
             history.append({"speaker": "ai", "text": text})
             print(f"  น้องหลาน: {text}" + (f"   [{first} ms]" if first is not None else ""))
             phase = cs.state(history[:-1]).phase
+            if phase != "closing" and not cs.state(history[:-1]).long_telling and not cs.hands_back(text):
+                fails.append(f"{name} #{n}: ไม่มีการส่งเรื่องกลับ")
+            if phase != "closing" and "โทรมาใหม่" in text:
+                fails.append(f"{name} #{n}: ลาเองก่อนถึงเวลา")
             if phase != "closing" and len(cs.sentences(text)) > 2:
                 fails.append(f"{name} #{n}: เกิน 2 ประโยค")
             if phase not in ("greeting", "closing") and FULL in text:
@@ -385,6 +506,7 @@ def run() -> int:
     for k, v in scores.items():
         if v and statistics.mean(v) < 4:
             fails.append(f"คะแนน {k} เฉลี่ย {statistics.mean(v):.1f} < 4")
+    print(f"สร้างใหม่ (regenerate): {len(REGENERATED)} ครั้ง")
     print(f"ไม่ผ่าน {len(fails)} ข้อ")
     return 1 if fails else 0
 

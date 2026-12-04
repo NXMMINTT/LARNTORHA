@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from app.ai import call_state
 from app.ai.agentcore import AgentRuntime, build_profile, session_id, two_q_due
 from app.ai.fake import FakeAnalyzer
 from app.config import Settings
@@ -101,8 +102,18 @@ def test_the_rule_still_forces_1669_after_an_urgent_word(make: Any) -> None:
 
 def test_goodbye_from_the_agent_ends_the_call(make: Any) -> None:
     client, repo = make(FakeRuntime({"text": "พรุ่งนี้เวลาเดิมหนูโทรมาใหม่นะคะ", "end": True}))
-    out = turn(client, a_seed_elder(repo), [{"speaker": "ai", "text": "สวัสดีค่ะ"}])
+    bye = [{"speaker": "ai", "text": "สวัสดีค่ะ"}, {"speaker": "elder", "text": "แค่นี้ก่อนนะหลาน"}]
+    out = turn(client, a_seed_elder(repo), bye)
     assert out["end"] is True
+
+
+def test_the_agent_cannot_hang_up_before_its_time(make: Any) -> None:
+    """b39 test: it said goodbye after "กินแล้ว" though the elder did not want to hang up."""
+    reply = {"text": "ขอบคุณนะคะ พรุ่งนี้หนูโทรมาใหม่นะคะ", "end": True}
+    client, repo = make(FakeRuntime(reply))
+    mid = [{"speaker": "ai", "text": "สวัสดีค่ะ"}, {"speaker": "elder", "text": "กินแล้ว"}]
+    out = turn(client, a_seed_elder(repo), mid)
+    assert out["end"] is False and "โทรมาใหม่" not in out["text"]
 
 
 def test_a_runtime_failure_falls_back_to_the_in_process_call(make: Any) -> None:
@@ -349,7 +360,12 @@ def test_stream_cut_half_way_keeps_what_was_said(make: Any) -> None:
 def test_stream_goodbye_ends_the_call(make: Any) -> None:
     rt = FakeStreamRuntime(["พรุ่งนี้เวลาเดิมผมโทรมาใหม่นะครับ"], end=True)
     client, repo = make(rt)
-    assert stream(client, a_seed_elder(repo), HELLO)[-1]["turn"]["end"] is True
+    bye = [{"speaker": "ai", "text": "สวัสดีครับ"}, {"speaker": "elder", "text": "แค่นี้ก่อนนะหลาน"}]
+    assert stream(client, a_seed_elder(repo), bye)[-1]["turn"]["end"] is True
+    # before its time the runtime's "end" does not hang up (b39 test)
+    rt2 = FakeStreamRuntime(["ดีใจด้วยครับ พรุ่งนี้ผมโทรมาใหม่นะครับ"], end=True)
+    client2, repo2 = make(rt2)
+    assert stream(client2, a_seed_elder(repo2), HELLO)[-1]["turn"]["end"] is False
 
 
 def test_two_q_is_due_weekly_with_consent_and_no_open_task() -> None:
@@ -495,7 +511,9 @@ def test_stream_says_two_sentences_the_first_and_the_hand_back(make: Any) -> Non
 def test_stream_a_held_statement_is_said_when_no_question_follows(make: Any) -> None:
     client, repo = make(FakeStreamRuntime(["ไปวัดมาเหรอครับ ", "ใจคงเบาสบายเลยครับ"]))
     said = [e["text"] for e in stream(client, a_seed_elder(repo), HELLO) if e["type"] == "sentence"]
-    assert said == ["ไปวัดมาเหรอครับ", "ใจคงเบาสบายเลยครับ"]
+    # b39: no question came, so the hand-back is said instead of the held statement (2 sentences)
+    assert said[0] == "ไปวัดมาเหรอครับ" and len(said) == 2
+    assert call_state.hands_back(said[1])
 
 
 def test_stream_goodbye_ends_at_tomorrow(make: Any) -> None:

@@ -150,8 +150,8 @@ def test_bare_acknowledgement_not_reused_within_three_replies() -> None:
     )
     st = cs.state(hist)
     assert "ดีเลย" in st.recent_acks
-    assert cs.filter_reply("ดีเลยครับ", st)[0] == ""
-    # a specific acknowledgement that happens to contain the word is fine
+    # b39: a style rule now (the note asks for a different word), not a cut
+    assert "คำรับที่เพิ่งใช้ ห้ามใช้ซ้ำ: ดีเลย" in cs.note(st)
     assert cs.filter_reply("ไปตลาดแต่เช้านี่ขยันดีเลยครับ", st)[0]
 
 
@@ -228,7 +228,7 @@ def test_a_bare_hmm_holds_the_next_question_once() -> None:
 def test_asked_back_is_answered_as_an_ai() -> None:
     st = cs.state(h(INTRO, ("elder", "แล้วหลานกินข้าวหรือยังล่ะ")))
     assert st.asked_back
-    assert "ตอบตามจริงแบบ AI" in cs.note(st)
+    assert "ตอบอบอุ่นแบบ AI ตามจริง" in cs.note(st)
 
 
 def test_two_short_sentences_is_the_default_shape() -> None:
@@ -393,3 +393,53 @@ def test_round3_no_medicine_names_no_false_comfort_one_reminder() -> None:
     )
     assert reminded.med_reminded
     assert not cs.keep("อย่าลืมกินยาด้วยนะครับ", reminded, False)
+
+
+# ------------------------------------------------------------ b39 test (ตาทองดี), round 4
+
+
+def test_b39_no_voice_or_silence_talk_and_no_misheard_line() -> None:
+    st = cs.state(h(INTRO, ("elder", "อือ ฮัลโหล ได้ยินไหม")))
+    for line in ("คุณตาวันนี้เงียบๆ หน่อยนะครับ", "ได้ยินครับคุณตา เสียงชัดดีครับ", "ฟังไม่ค่อยชัดเลยค่ะ"):
+        assert not cs.keep(line, st, True), line
+    assert cs.keep("ได้ยินครับคุณตา", st, True)
+
+
+def test_b39_greetings_are_not_life_turns_and_health_waits() -> None:
+    st = cs.state(h(INTRO, ("elder", "อือ ฮัลโหล ได้ยินไหม")))
+    assert st.life_turns == 0 and st.phase == "chat" and not st.may_ask_health()
+    issues = cs.style_issues("ได้ยินครับคุณตา คุณตาร่างกายช่วงนี้เป็นยังไงบ้างครับ", st)
+    assert issues  # regenerate (not cut) a health question this early
+
+
+def test_b39_closing_only_when_she_wants_or_after_four_minutes() -> None:
+    hist = [INTRO]
+    for _ in range(4):
+        hist += [("elder", "กินข้าวแล้ว นอนหลับดี กินยาแล้ว สบายดี"), ("ai", "ดีใจด้วยครับ แล้วยังไงต่อครับ")]
+    hist += [("elder", "กินแล้ว")]
+    st = cs.state(h(*hist))
+    assert sum(st.known.values()) >= 4 and st.phase != "closing"  # checklist done is not a goodbye
+
+
+def test_b39_parrot_and_hand_back_and_criticism() -> None:
+    st = cs.state(h(INTRO, ("elder", "ช่วงนี้ก็นอน นอนอยู่บ้านเลี้ยงควายจูงหลาน")))
+    issues = cs.style_issues("นอนอยู่บ้านเลี้ยงควายจูงหลานไปด้วยเลยนะครับ", st)
+    assert any("ทวนคำ" in i for i in issues) and any("คำถามหรือคำชวน" in i for i in issues)
+    assert not cs.style_issues("เลี้ยงควายด้วยเหรอครับ น่าสนุกจัง มีกี่ตัวครับ", st)
+    crit = cs.state(
+        h(INTRO, ("elder", "เลี้ยงควาย"), ("ai", "กินยาแล้วหรือยังครับ"), ("elder", "เอไอตอบห้วนไหม"))
+    )
+    assert crit.criticized and not crit.may_ask_health() and "ขอโทษสั้น ๆ" in cs.note(crit)
+
+
+def test_b39_good_short_answer_gets_glad_and_a_hand_back() -> None:
+    st = cs.state(h(INTRO, ("elder", "สุขภาพดี")))
+    assert st.good_news and "ดีใจด้วยแบบเจาะจง" in cs.note(st)
+    assert cs.needs_hand_back("อ๋อ ดีครับ", st)
+    assert not cs.keep("อ๋อ อย่างนี้นี่เองค่ะ", st, True)
+
+
+def test_nowhere_is_not_a_question() -> None:
+    assert cs.is_question("ยายไปวัดไหนคะ")
+    assert not cs.is_question("ผมเป็น AI ไม่ได้ไปไหนครับ")
+    assert not cs.hands_back("ผมเป็น AI ไม่ได้ไปไหนครับ")

@@ -95,16 +95,18 @@ def _spoken(deltas: list[str], history: list[TranscriptTurn]) -> list[str]:
     return [e["text"] for e in events if e["type"] == "sentence"]
 
 
-def test_stream_does_not_ask_while_the_elder_tells() -> None:
+def test_stream_keeps_the_follow_up_question_while_the_elder_tells() -> None:
+    # b39 test (ตาทองดี): cutting the question while she told left only echoes; now the
+    # follow-up stays (the prompt keeps the listening)
     drawing = elder("ช่วงนี้หัดวาดรูปดอกไม้ ส่งให้หลานดูทางไลน์ทุกวันเลย")
     said = _spoken(["วาดรูปเหรอครับ น่าสนุกจังเลยครับ ", "วาดรูปอะไรบ้างครับ"], [OPEN, drawing])
-    assert said and not any(listening.asks(s) for s in said)
+    assert said[-1] == "วาดรูปอะไรบ้างครับ" and len(said) == 2
 
 
-def test_stream_all_filtered_says_a_reflection() -> None:
+def test_stream_a_lone_follow_up_question_is_said() -> None:
     drawing = elder("ช่วงนี้หัดวาดรูปดอกไม้ ส่งให้หลานดูทางไลน์ทุกวันเลย")
     said = _spoken(["วาดรูปอะไรบ้างครับ"], [OPEN, drawing])
-    assert len(said) == 1 and not listening.asks(said[0])
+    assert said == ["วาดรูปอะไรบ้างครับ"]
 
 
 def test_stream_urgent_keeps_1669_and_the_question() -> None:
@@ -115,4 +117,7 @@ def test_stream_urgent_keeps_1669_and_the_question() -> None:
 def test_stream_only_a_tool_call_says_a_reflection_not_the_slow_fallback() -> None:
     # 4 Dec eval: the agent recorded the medicine answer and said nothing
     said = _spoken([], [OPEN, elder("หลานจะมาเยี่ยมวันอาทิตย์นี้ ยายรอเลย")])
-    assert len(said) == 1 and said[0].endswith("ครับ") and not listening.asks(said[0])
+    # b39: never a reply without a hand-back; the runtime cannot regenerate here, so the fixed line
+    # an acknowledgement first (never a bare question), then the fixed hand-back
+    assert said[-1] == "เล่าให้ผมฟังอีกหน่อยได้ไหมครับ" and len(said) == 2
+    assert not listening.asks(said[0])

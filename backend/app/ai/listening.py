@@ -49,7 +49,7 @@ HAPPY = re.compile(r"ดีใจ|ดีจัง|เยี่ยม|สุด�
 # Short reflections น้องหลาน may say instead of a question (no model needed). Each is said at
 # most once per call. {r} = the polite ending.
 _REFLECT: dict[str, list[str]] = {
-    "general": ["อ๋อ อย่างนี้นี่เอง{r}", "{me}ฟังอยู่นะ{r}", "เล่าต่อได้เลยนะ{r}", "อืม เข้าใจแล้ว{r}"],
+    "general": ["อือ เข้าใจเลย{r}", "{me}ฟังอยู่นะ{r}", "เล่าต่อได้เลยนะ{r}", "อืม เข้าใจแล้ว{r}"],
     "bad": ["ฟังแล้วเป็นห่วงเลย{r}", "คงไม่สบายใจเลยนะ{r}", "{me}รับฟังอยู่นะ{r}", "เหนื่อยเลยนะ{r}"],
 }
 _WORDS: dict[Gender, dict[str, str]] = {

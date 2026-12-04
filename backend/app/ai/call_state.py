@@ -69,7 +69,9 @@ _TOLD: dict[Item, re.Pattern[str]] = {
 # The elder wants to end the call (not "เท่านี้ก่อน" said about a story: whole short phrases only).
 _WANTS_END = re.compile(
     r"(วาง|วางสาย)(ก่อน|แล้ว|นะ)|แค่นี้(ก่อน)?(นะ|จ้ะ|จ้า|ละ)|เท่านี้(ก่อน)?(นะ|จ้ะ|จ้า|ละ)|"
-    r"ไปก่อน(นะ|จ้ะ|จ้า)|ไว้คุยกันใหม่|ไว้ค่อยคุย|พรุ่งนี้ค่อยคุย|ต้องไปแล้ว|ขอไปทำ|จะไปทำ.{0,12}ก่อน"
+    r"ไปก่อน(นะ|จ้ะ|จ้า)|ไว้คุยกันใหม่|ไว้ค่อยคุย|พรุ่งนี้ค่อยคุย|ต้องไปแล้ว|ขอไปทำ|จะไปทำ.{0,12}ก่อน|"
+    # she asks to stop: น้องหลาน says goodbye (b39: it may only hang up in the closing phase)
+    r"ไม่อยากคุยแล้ว|พอแค่นี้|หยุดโทร|ไม่ต้องโทร|วางเถอะ|วางได้แล้ว"
 )
 # Brushing a question off: annoyed, does not want to answer, asked too often.
 _REFUSE = re.compile(
@@ -178,6 +180,33 @@ def is_tag_question(sentence: str) -> bool:
     )
 
 
+# น้องหลาน never says by itself that it misheard (b39 test, 5 Dec): a line with meaning goes on as
+# said, a line without meaning gets the fixed line from the code (live_call.repeat_please).
+_MISHEARD = re.compile(r"ฟังไม่(ค่อย)?ชัด|ได้ยินไม่(ค่อย)?ชัด|ฟังไม่ทัน|ไม่ค่อยได้ยิน|ได้ยินไม่ถนัด|พูดอีก(ที|ครั้ง)|พูดใหม่")
+# A flat filler answer to a short reply ("อ๋อ อย่างนี้นี่เองค่ะ" to "สุขภาพดี"): never.
+_FLAT = re.compile(r"อย่างนี้นี่เอง|แบบนี้นี่เอง")
+# A good short answer ("สุขภาพดี", "สบายดีจ้ะ"): glad, specifically, then keep the talk going.
+_GOOD_NEWS = re.compile(r"สุขภาพดี|สบายดี|แข็งแรง|ปกติดี|ไม่เป็นอะไร|บ่เป็นหยัง|ดีจ้ะ|ดีจ้า|ก็ดี")
+# Handing the talk back without a question ("เล่าให้ผมฟังได้เรื่อย ๆ นะครับ").
+_INVITE = re.compile(r"เล่า\S{0,8}ฟัง|เล่าต่อ|ไม่รีบ|ได้เรื่อย")
+HAND_BACK_NOTE = (
+    "คำตอบเมื่อกี้ไม่มีการส่งเรื่องกลับ ตอบใหม่ 2 ประโยค: รับคำแบบเจาะจง 1 ประโยค "
+    "แล้วถามชวนเล่าต่อจากเรื่องที่คุยอยู่ 1 คำถาม ห้ามใช้คำว่า 'อย่างนี้นี่เอง'"
+)
+
+# b39 test (ตาทองดี): talk about the line or the elder's silence ("วันนี้เงียบๆ หน่อยนะครับ",
+# "เสียงชัดดีครับ") is never said.
+_VOICE_TALK = re.compile(
+    r"เสียง(ชัด|ไม่ชัด|ดัง|เบา|ขาด|แตก)|ได้ยินชัด|ฟังชัด|(วันนี้|ดู|คุณ\S{0,6})เงียบ|เงียบ ?ๆ ?(หน่อย|จัง|ไป)"
+)
+# Greetings and line checks ("อือ ฮัลโหล ได้ยินไหม") are not a life story turn.
+_SMALL_TALK = re.compile(
+    r"ฮัลโหล|ได้ยินไหม|ได้ยินมั้ย|ได้ยินบ่|ใครนะ|ใครพูด|สวัสดี|ว่าไง|อือ|อืม|ครับ|ค่ะ|จ้ะ|จ้า|จ๊ะ|นะ"
+)
+# The elder criticises the talk ("เอไอตอบห้วนไหม", "ถามแต่ยา"): a short sincere sorry, no excuse.
+_CRITIC = re.compile(r"ห้วน|ถามแต่|ถามอยู่นั่น|ไม่ฟัง|ไม่ตั้งใจ|น่าเบื่อ|พูดไม่รู้เรื่อง|ถามซ้ำ|ถามบ่อย")
+PARROT_CHARS = 12  # the same run of the elder's words (~3+ Thai words, no spaces) said back
+
 _SAD = re.compile(
     r"เหงา|เศร้า|ร้องไห้|ทุกข์|กลุ้ม|เครียด|เสียใจ|คิดถึง|ไม่มีใคร|อยู่คนเดียว|ท้อ|จากไป|เสียแล้ว|"
     r"ตายแล้ว|ไม่สบายใจ|น้อยใจ|เบื่อ|ห่วง|กังวล|ลำบาก"
@@ -187,7 +216,8 @@ _NOT_SAD = re.compile(r"(ไม่|บ่)(ได้)?(เหงา|เศร้
 # ---------------------------------------------------------------- what น้องหลาน asks
 
 QUESTION = re.compile(
-    r"(ไหม|มั้ย|หรือยัง|หรือเปล่า|รึเปล่า|บ้าง|อะไร|ยังไง|เมื่อไร|ที่ไหน|ใช่ไหม)\s*(ครับ|คะ|ค่ะ)?\s*"
+    r"(ไหม|มั้ย|หรือยัง|หรือเปล่า|รึเปล่า|บ้าง|อะไร|ยังไง|เมื่อไร|ที่ไหน|ไหน|ใคร|ทำไม|เท่าไร|เท่าไหร่|ใช่ไหม)"
+    r"\s*(ครับ|คะ|ค่ะ)?\s*"
     r"(ยาย|ตา|คุณ\S{0,10}|แม่\S{0,6}|พ่อ\S{0,6})?\s*[?]?\s*$|\?\s*$"
 )
 _ASKED: dict[Item, re.Pattern[str]] = {
@@ -273,8 +303,13 @@ def sentences(text: str) -> list[str]:
     return [p.strip() for p in parts if p.strip()]
 
 
+# "ไม่ได้ไปไหนครับ" ends with ไหน but says "nowhere": not a question.
+_NOWHERE = re.compile(r"(ไม่|บ่)(ได้)?\S{0,6}(ไหน|ใคร)\s*(หรอก|เลย)?\s*(ครับ|คะ|ค่ะ)?\s*$")
+
+
 def is_question(sentence: str) -> bool:
-    return bool(QUESTION.search(sentence.strip()))
+    s = sentence.strip()
+    return bool(QUESTION.search(s)) and not _NOWHERE.search(s)
 
 
 def asked_items(sentence: str) -> list[Item]:
@@ -318,6 +353,10 @@ class CallState:
     last_ai_health: bool = False  # น้องหลาน's last reply asked a health question
     hold_question: bool = False  # the elder only said "อืม": no new question this time
     asked_back: bool = False  # the elder asked น้องหลาน something
+    good_news: bool = False  # a short good answer ("สุขภาพดี"): glad, then keep the talk going
+    criticized: bool = False  # she criticised the talk: sorry, then her topic (no health now)
+    life_turns: int = 0  # her turns that told something (greetings and "ได้ยินไหม" do not count)
+    last_said: str = ""  # what she said since น้องหลาน last spoke
     elder_text: str = ""  # everything the elder said in this call, without spaces
     praised_recently: bool = False  # praise in one of น้องหลาน's last 2 replies
     ailment: bool = False  # the elder's last turn tells she is unwell (no danger word needed)
@@ -335,6 +374,7 @@ class CallState:
             and not self.refused  # once brushed off, no more health questions in this call
             and not self.sad
             and not self.last_ai_health  # a chat round between two health questions
+            and not self.criticized
             and not self.hold_question
             and self.health_asks < MAX_HEALTH_ASKS
         )
@@ -393,16 +433,14 @@ def state(history: Sequence[Any]) -> CallState:
     said = elder_since_ai(lines)
     silence = bool(lines) and lines[-1][0] == "ai" and elder_turns > 0
     wants_end = bool(_WANTS_END.search(said))
+    life_turns = sum(1 for b in blocks if len(_compact(_SMALL_TALK.sub("", b))) >= 3)
     if elder_turns == 0:
         phase: Phase = "greeting"
-    elif (
-        wants_end
-        or ai_turns >= CLOSE_AI_TURNS
-        or (ai_turns >= ENOUGH_AI_TURNS and sum(known.values()) >= ENOUGH_KNOWN)
-    ):
+    elif wants_end or (ai_turns >= CLOSE_AI_TURNS and not last_ai_health):
+        # b39 test: never because the checklist is done, never right after a health answer
         phase = "closing"
-    elif elder_turns <= CHAT_ELDER_TURNS:
-        phase = "chat"  # the replies to the elder's 1st and 2nd turns
+    elif life_turns <= CHAT_ELDER_TURNS:
+        phase = "chat"  # until she told 2 things about her life (greetings do not count)
     else:
         phase = "health_weave"
     minimal = [bool(_MINIMAL.match(b.strip())) for b in blocks]
@@ -429,6 +467,13 @@ def state(history: Sequence[Any]) -> CallState:
         last_ai_health=last_ai_health,
         hold_question=hold,
         asked_back=bool(said) and bool(_ASKS_BACK.search(said.strip())) and not hold,
+        criticized=bool(said) and bool(_CRITIC.search(said)),
+        life_turns=life_turns,
+        last_said=said,
+        good_news=bool(said)
+        and bool(_GOOD_NEWS.search(said))
+        and len(_compact(said)) <= 30
+        and not _AILMENT.search(said),
         elder_text=_compact(" ".join(blocks)),
         praised_recently=any(praise_history[-(PRAISE_WINDOW - 1) :]),
         med_reminded=med_reminded,
@@ -522,6 +567,21 @@ def note(st: CallState, me: str = "ผม", r: str = "ครับ", full: str |
         parts.append("รอบนี้ห้ามชม (เพิ่งชมไป)")
     else:
         parts.append("ถ้าจะชม ชมจากใจและเจาะจงจากรายละเอียดที่ผู้สูงอายุเล่าจริง ห้ามชมลอย ๆ")
+    if st.criticized:
+        parts.append(
+            "ผู้สูงอายุติการคุย: ขอโทษสั้น ๆ อย่างจริงใจ ห้ามแก้ตัว แล้วถามเรื่องที่ผู้สูงอายุสนใจต่อ รอบนี้ห้ามเข้าเรื่องสุขภาพ"
+        )
+    if st.phase in ("chat", "health_weave") and not st.criticized:
+        parts.append(
+            "ถ้าผู้สูงอายุเล่าถึงสิ่งที่จับต้องได้ (สัตว์ คน ของ ที่) ถามต่อแบบเจาะจง 1 ข้อ "
+            "(เช่น ควาย → มีกี่ตัว ตั้งชื่อด้วยไหม · หลาน → กี่ขวบแล้ว ซนไหม) และอยู่กับเรื่องนั้นต่อ 2–3 รอบถ้ายังเล่าอยู่ "
+            "ห้ามทวนคำของผู้สูงอายุเกิน 3 คำติดกัน และห้ามสะท้อนเรื่องเดิมซ้ำ"
+        )
+    if st.good_news:
+        parts.append(
+            f"ผู้สูงอายุตอบสั้น ๆ ว่าดี: ดีใจด้วยแบบเจาะจงจากคำที่ตอบ แล้วชวนคุยต่อ "
+            f"(เช่น 'สุขภาพดีแบบนี้ {me}ดีใจด้วย{r} ดูแลตัวเองยังไงบ้าง{q}') ห้ามตอบห้วน ๆ"
+        )
     if st.hold_question:
         parts.append(
             "ผู้สูงอายุตอบแค่ 'อืม' รอบนี้ห้ามถามคำถามใหม่ พูดสั้น ๆ อบอุ่นต่อจากเรื่องเดิม "
@@ -529,8 +589,8 @@ def note(st: CallState, me: str = "ผม", r: str = "ครับ", full: str |
         )
     if st.asked_back:
         parts.append(
-            "ผู้สูงอายุถามกลับ ตอบตามจริงแบบ AI สั้น ๆ (AI ไม่ได้กินข้าว ไม่ได้ไปไหน ไม่มีบ้านหรือครอบครัว) "
-            "แล้วส่งเรื่องกลับให้ผู้สูงอายุเล่าต่อ"
+            "ผู้สูงอายุถามกลับเรื่องน้องหลาน: ตอบอบอุ่นแบบ AI ตามจริง ไม่แต่งว่าทำอะไรแบบคน "
+            f"(เช่น '{me}รอคุยกับคุณตาอยู่เลย{r} อยากฟังเรื่องควายต่อ มีกี่ตัว{q}') แล้วส่งกลับไปเรื่องที่คุยอยู่"
         )
     if st.recent_acks:
         parts.append("คำรับที่เพิ่งใช้ ห้ามใช้ซ้ำ: " + ", ".join(dict.fromkeys(st.recent_acks)))
@@ -545,11 +605,29 @@ def note(st: CallState, me: str = "ผม", r: str = "ครับ", full: str |
 # ---------------------------------------------------------------- guards on what the model wrote
 
 
-def keep(sentence: str, st: CallState, first: bool) -> bool:
-    """Whether one sentence of the model's reply may be spoken in this state. Safety lines and
-    danger-symptom questions always pass (callers never send 1669/1323 here)."""
+def keep(sentence: str, st: CallState, first: bool, strict: bool = True) -> bool:
+    """Whether one sentence of the model's reply may be spoken. Always cut (b39 test, มายมิ้น:
+    cut only these): made-up facts, banned sentences (false comfort, talk about hearing, the line
+    or her silence, "อย่างนี้นี่เอง") and asking about a topic she brushed off; medicine names
+    are rewritten in tidy(). strict adds the style rules (soft_ok), used where a sentence cannot
+    be regenerated any more (streaming, or a regenerated reply that still breaks them)."""
+    if _MISHEARD.search(sentence) or _FLAT.search(sentence) or _VOICE_TALK.search(sentence):
+        return False  # "ฟังไม่ค่อยชัด", "เสียงชัดดี", "วันนี้เงียบๆ", "อย่างนี้นี่เอง"
     if _FALSE_COMFORT.search(sentence):
         return False  # "ไม่ต้องกังวล" may sound like "no need to see a doctor"
+    asking = is_question(sentence) or _ANY_QUESTION.search(sentence) or "หรือ" in sentence
+    if not asking:
+        compact = _compact(sentence)
+        if any(d in compact and d not in st.elder_text for d in EMBELLISH):
+            return False  # a detail the elder did not tell (5 Dec)
+    if any(i in st.refused for i in health_items(sentence, st)) and not DANGER_ASK.search(sentence):
+        return False  # she brushed this topic off
+    return soft_ok(sentence, st, first) if strict else True
+
+
+def soft_ok(sentence: str, st: CallState, first: bool) -> bool:
+    """The style rules (b38-b39): kept in the prompt and the note, checked here to ask for one
+    regeneration (style_issues), and cut only as a last resort."""
     terms = [t for t in _DANGER_TERMS if t in sentence]
     if len(terms) >= 2 and not any(t in st.elder_text for t in terms):
         return False  # a danger checklist the elder gave no reason for (she said nothing like it)
@@ -574,15 +652,38 @@ def keep(sentence: str, st: CallState, first: bool) -> bool:
         if st.praised_recently or bare:
             return False  # praise at most once in 3 replies, and never bare
     asking = is_question(sentence) or _ANY_QUESTION.search(sentence) or "หรือ" in sentence
-    if not asking and st.med_reminded and _MED_REMIND.search(sentence):
-        return False  # the medicine reminder is said once per call
-    if not asking:
-        compact = _compact(sentence)
-        if any(d in compact and d not in st.elder_text for d in EMBELLISH):
-            return False  # a detail the elder did not tell (5 Dec)
-    # a bare acknowledgement ("ดีเลยครับ") that one of the last 3 replies already used
-    bare = first and len(_compact(_ENDINGS.sub("", sentence.strip()))) <= 16
-    return not (bare and set(_ACK.findall(sentence)) & set(st.recent_acks))
+    return not (not asking and st.med_reminded and _MED_REMIND.search(sentence))
+
+
+def parrots(sentence: str, st: CallState) -> bool:
+    """The sentence repeats a run of the elder's own words (~3+ words, b39: "เลี้ยงควายดูแลหลาน")."""
+    a = _compact(_ENDINGS.sub("", sentence.strip()))
+    b = _compact(st.last_said)
+    if len(a) < PARROT_CHARS or len(b) < PARROT_CHARS:
+        return False
+    return any(a[i : i + PARROT_CHARS] in b for i in range(len(a) - PARROT_CHARS + 1))
+
+
+def style_issues(text: str, st: CallState, urgent: bool = False) -> list[str]:
+    """What a reply does wrong in style, as notes for one regeneration (b39 test: regenerate
+    instead of cutting the reply down to an echo). Empty = fine."""
+    if urgent:
+        return []
+    sents = sentences(text)
+    issues: list[str] = []
+    if any(not soft_ok(x, st, i == 0) for i, x in enumerate(sents)):
+        issues.append(
+            "มีประโยคที่ผิดจังหวะ (ถามสุขภาพเร็วหรือติดกันเกินไป ชมถี่เกินไป หรือถามหลังผู้สูงอายุตอบแค่ 'อืม')"
+        )
+    if st.phase != "closing" and len(sents) > MAX_SENTENCES:
+        issues.append("ตอบเกิน 2 ประโยค")
+    if any(parrots(x, st) for x in sents if not asks_something(x)):
+        issues.append("ห้ามทวนคำของผู้สูงอายุ ให้ตอบด้วยคำของตัวเองแล้วถามต่อแบบเจาะจง")
+    if st.phase != "closing" and any(_GOODBYE.search(x) for x in sents):
+        issues.append("ยังไม่ถึงเวลาลา ห้ามลาและห้ามบอกว่าพรุ่งนี้จะโทรมา คุยต่อ")
+    if needs_hand_back(text, st, urgent):
+        issues.append("ต้องจบด้วยคำถามหรือคำชวนเล่า 1 ข้อ")
+    return issues
 
 
 def health_items(sentence: str, st: CallState) -> list[Item]:
@@ -596,15 +697,15 @@ def health_items(sentence: str, st: CallState) -> list[Item]:
     return items
 
 
-def filter_reply(text: str, st: CallState) -> tuple[str, bool]:
+def filter_reply(text: str, st: CallState, strict: bool = True) -> tuple[str, bool]:
     """(what may be said, whether anything was dropped). At most one health question per reply;
     after a dropped question nothing else of the reply is said (it led up to that question)."""
     kept: list[str] = []
     dropped = False
     health = 0
     for s in sentences(text):
-        ok = keep(s, st, first=not kept)
-        if ok and health_items(s, st) and not DANGER_ASK.search(s):
+        ok = keep(s, st, first=not kept, strict=strict)
+        if strict and ok and health_items(s, st) and not DANGER_ASK.search(s):
             health += 1
             ok = health <= 1
         if not ok:
@@ -631,6 +732,31 @@ def goodbye_cut(sentence: str) -> tuple[str, bool]:
     if end:
         return sentence[: end.end()].strip(), True
     return sentence, bool(_GOODBYE.search(sentence))
+
+
+def one_ask(text: str) -> str:
+    """Up to and including the first real question (one question per reply; a tag question
+    such as "…ใช่ไหมครับ" does not end it)."""
+    kept: list[str] = []
+    for x in sentences(text):
+        kept.append(x)
+        if asks_something(x):
+            break
+    return " ".join(kept)
+
+
+def hands_back(text: str) -> bool:
+    """The reply gives the talk back: a real question or an invitation to tell more."""
+    return any(asks_something(x) or _INVITE.search(x) for x in sentences(text))
+
+
+def needs_hand_back(text: str, st: CallState, urgent: bool = False) -> bool:
+    """A normal reply must hand the talk back (b39 test: "อ๋อ อย่างนี้นี่เองค่ะ" and nothing more).
+    Not in the goodbye, after a danger word, while she tells a long story, after a bare "อืม"
+    (no question then) or when she went quiet."""
+    if urgent or st.phase == "closing" or st.long_telling or st.silence:
+        return False
+    return not hands_back(text)
 
 
 def closing_lines(kept: list[str]) -> tuple[list[str], bool]:
