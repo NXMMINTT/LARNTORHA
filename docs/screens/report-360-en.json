@@ -91,13 +91,6 @@
     "detail": "อสม. เห็นว่าควรเยี่ยมใครก่อน"
   },
   {
-    "page": "home",
-    "size": "360",
-    "lang": "en",
-    "kind": "not-translated",
-    "detail": "ส"
-  },
-  {
     "page": "login",
     "size": "360",
     "lang": "en",
@@ -215,6 +208,13 @@
     "lang": "en",
     "kind": "text-cut",
     "detail": "span \"today\""
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "en",
+    "kind": "small-tap-target",
+    "detail": "a \"Grandma Malee\""
   },
   {
     "page": "dashboard",

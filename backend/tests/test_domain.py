@@ -313,3 +313,26 @@ def test_osm_cards_use_the_new_design() -> None:
     assert "ลูกหลานขอให้ช่วยดู" in req["altText"]
     plain = osm_alert(elder(), "yellow", ["x"], "https://x.test")  # no image base: plain header
     assert "header" in plain["contents"] and "ต้องติดตาม" in plain["altText"]
+
+
+def test_card_avatar_is_the_elders_cartoon_face() -> None:
+    """With the image folder the round avatar is the team's face art (same pick as the web
+    ElderAvatar); without it, the first letter as before. No photo of a real person."""
+    from pathlib import Path
+
+    from app.domain.line_cards import face_file
+
+    # the same faces the frontend picks (components/console/ElderAvatar.tsx)
+    assert face_file("ยายสมศรี") == "yai-2.png" and face_file("ตาสมชาย") == "ta-7.png"
+    assert face_file("ยายสำลี") == "yai-4.png" and face_file("ลุงคำ") == "ta-4.png"
+    faces = Path(__file__).resolve().parent.parent / "app" / "static" / "cards" / "faces"
+    for kind in ("yai", "ta"):
+        for n in range(1, 9):
+            assert (faces / f"{kind}-{n}.png").is_file()
+
+    e = elder()
+    base = "https://cards.example"
+    with_images = json.dumps(family_card("green", e, call(), base), ensure_ascii=False)
+    assert f"{base}/faces/{face_file(e.name)}?v=" in with_images
+    plain = json.dumps(family_card("green", e, call()), ensure_ascii=False)
+    assert "/faces/" not in plain

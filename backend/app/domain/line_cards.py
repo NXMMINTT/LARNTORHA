@@ -341,6 +341,48 @@ def _initial(name: str) -> str:
     return name[:1] or "?"
 
 
+_TA = ("ตา", "ลุง", "พ่อ", "ปู่", "นาย")
+
+
+def face_file(name: str) -> str:
+    """The team's cartoon face for this elder (never a photo of a real person): the same pick as
+    frontend components/console/ElderAvatar.tsx, so a person has one face on the web and in LINE.
+    "ตา…" -> a คุณตา face, everyone else a คุณยาย face; the name picks one of 8."""
+    kind = "ta" if name.startswith(_TA) else "yai"
+    h = 0
+    for ch in name:
+        h = (h * 31 + ord(ch)) & 0xFFFFFFFF
+    return f"{kind}-{h % 8 + 1}.png"
+
+
+def _avatar(base: str | None, name: str, color: str, tint: str) -> Json:
+    """Round picture of the elder; without the image folder, the first letter as before."""
+    inner: Json = (
+        {
+            "type": "image",
+            "url": f"{base}/faces/{face_file(name)}?v={CARD_IMAGE_VERSION}",
+            "size": "full",
+            "aspectRatio": "1:1",
+            "aspectMode": "cover",
+        }
+        if base
+        else _text(_initial(name), align="center", weight="bold", size="lg", color=color)
+    )
+    return {
+        "type": "box",
+        "layout": "vertical",
+        "width": "48px",
+        "height": "48px",
+        "cornerRadius": "xxl",
+        "backgroundColor": tint,
+        "borderColor": color,
+        "borderWidth": "medium",
+        "justifyContent": "center",
+        **({"paddingAll": "0px"} if base else {}),
+        "contents": [inner],
+    }
+
+
 def _button_rows(buttons: list[Json], labels: list[str]) -> list[list[Json]]:
     """Two pills per row; a long label gets a row of its own so it never wraps."""
     rows: list[list[Json]] = []
@@ -373,26 +415,7 @@ def render_family_card(data: FamilyCardData, image_base: str | None = None) -> J
         "spacing": "md",
         "alignItems": "center",
         "contents": [
-            {
-                "type": "box",
-                "layout": "vertical",
-                "width": "48px",
-                "height": "48px",
-                "cornerRadius": "xxl",
-                "backgroundColor": t.tint,
-                "borderColor": t.color,
-                "borderWidth": "medium",
-                "justifyContent": "center",
-                "contents": [
-                    _text(
-                        _initial(data.name),
-                        align="center",
-                        weight="bold",
-                        size="lg",
-                        color=t.color,
-                    )
-                ],
-            },
+            _avatar(base, data.name, t.color, t.tint),
             {
                 "type": "box",
                 "layout": "vertical",

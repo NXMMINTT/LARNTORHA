@@ -56,13 +56,6 @@
     "detail": "อสม. เห็นว่าควรเยี่ยมใครก่อน"
   },
   {
-    "page": "home",
-    "size": "laptop",
-    "lang": "en",
-    "kind": "not-translated",
-    "detail": "ส"
-  },
-  {
     "page": "login",
     "size": "laptop",
     "lang": "en",
@@ -124,6 +117,13 @@
     "lang": "en",
     "kind": "text-cut",
     "detail": "a \"Grandma Kham\""
+  },
+  {
+    "page": "dashboard",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "text-cut",
+    "detail": "a \"Grandma Malee\""
   },
   {
     "page": "dashboard",

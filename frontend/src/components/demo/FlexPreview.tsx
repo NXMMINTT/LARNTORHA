@@ -69,6 +69,8 @@ function boxStyle(n: Node, defaultPad?: number): CSSProperties {
     paddingRight: px(n.paddingEnd, SPACING) ?? pad,
     background: str(n.backgroundColor),
     borderRadius: px(n.cornerRadius, RADIUS),
+    // LINE clips a rounded box's content (the elder's round face picture).
+    overflow: n.cornerRadius ? "hidden" : undefined,
     border: bw ? `${bw}px solid ${str(n.borderColor) ?? "#000"}` : undefined,
     width: str(n.width),
     height: str(n.height),
