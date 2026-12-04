@@ -163,7 +163,7 @@ def family_card_data(kind: CardKind, elder: Elder, call: CallResult) -> FamilyCa
     if kind == "unreachable":
         return FamilyCardData(
             **common,
-            rows=[*date_rows, ("phone", "จำนวนครั้งที่โทร", "2 ครั้ง (ห่าง 30 นาที)")],
+            rows=[*date_rows, ("phone", "จำนวนครั้งที่โทร", "2 ครั้ง (ห่าง 15 นาที)")],
             section=["โทรแล้ว 2 ครั้ง แต่ยังไม่มีผู้รับสาย"],
             ai_note=False,
             notes=[

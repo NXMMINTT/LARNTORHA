@@ -1,0 +1,17 @@
+{
+  "id": "red-snakebite-isan",
+  "title": "เร่งด่วน — งูกัด ภาษาอีสาน (สพฉ. ข้อ 8)",
+  "expected_risk": "red",
+  "expected_med_taken": null,
+  "expected_two_q": "not_asked",
+  "transcript": [
+    {
+      "speaker": "ai",
+      "text": "สวัสดีครับแม่ใหญ่ ผมน้องหลาน ผู้ช่วย AI ครับ มื้อนี้เป็นจังใด๋ครับ"
+    },
+    {
+      "speaker": "elder",
+      "text": "ไปเก็บผักอยู่สวน งูขบตีนแม่เด้อ ตอนนี้หนังตาตก ๆ ง่วงหลาย"
+    }
+  ]
+}

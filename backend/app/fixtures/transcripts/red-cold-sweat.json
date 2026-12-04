@@ -1,0 +1,17 @@
+{
+  "id": "red-cold-sweat",
+  "title": "เร่งด่วน — ซึมลง เหงื่อแตก ตัวเย็น (สพฉ. ข้อ 3)",
+  "expected_risk": "red",
+  "expected_med_taken": null,
+  "expected_two_q": "not_asked",
+  "transcript": [
+    {
+      "speaker": "ai",
+      "text": "สวัสดีครับคุณยาย ผมน้องหลาน ผู้ช่วย AI ครับ กินข้าวหรือยังครับ"
+    },
+    {
+      "speaker": "elder",
+      "text": "ยังเลยหลาน รู้สึกหวิว ๆ เหงื่อแตกตัวเย็นไปหมด ไม่ค่อยมีแรง"
+    }
+  ]
+}

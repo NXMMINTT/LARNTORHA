@@ -1,0 +1,17 @@
+{
+  "id": "red-befast-eyes-balance",
+  "title": "เร่งด่วน — BEFAST ตาและการทรงตัว",
+  "expected_risk": "red",
+  "expected_med_taken": null,
+  "expected_two_q": "not_asked",
+  "transcript": [
+    {
+      "speaker": "ai",
+      "text": "สวัสดีครับคุณยาย ผมน้องหลาน ผู้ช่วย AI ครับ วันนี้สบายดีไหมครับ"
+    },
+    {
+      "speaker": "elder",
+      "text": "เมื่อเช้าจู่ ๆ ก็มองไม่เห็นข้างหนึ่ง แล้วก็ทรงตัวไม่ได้ ต้องจับโต๊ะไว้"
+    }
+  ]
+}

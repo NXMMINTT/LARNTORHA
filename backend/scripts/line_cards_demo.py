@@ -58,7 +58,7 @@ def samples() -> dict[str, FamilyCardData]:
             rows=[
                 ("calendar", "วันที่โทร", DAY),
                 ("clock", "เวลา", TIME),
-                ("phone", "จำนวนครั้งที่โทร", "2 ครั้ง (ห่าง 30 นาที)"),
+                ("phone", "จำนวนครั้งที่โทร", "2 ครั้ง (ห่าง 15 นาที)"),
             ],
             section=["โทรแล้ว 2 ครั้ง แต่ยังไม่มีผู้รับสาย"],
             ai_note=False,

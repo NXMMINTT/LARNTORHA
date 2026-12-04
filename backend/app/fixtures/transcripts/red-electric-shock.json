@@ -1,0 +1,17 @@
+{
+  "id": "red-electric-shock",
+  "title": "เร่งด่วน — ไฟดูด (สพฉ. ข้อ 6)",
+  "expected_risk": "red",
+  "expected_med_taken": null,
+  "expected_two_q": "not_asked",
+  "transcript": [
+    {
+      "speaker": "ai",
+      "text": "สวัสดีครับคุณตา ผมน้องหลาน ผู้ช่วย AI ครับ วันนี้ทำอะไรบ้างครับ"
+    },
+    {
+      "speaker": "elder",
+      "text": "ซ่อมปั๊มน้ำอยู่แล้วโดนไฟดูด มือชาไปหมด ใจเต้นแรงอยู่เลย"
+    }
+  ]
+}

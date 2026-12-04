@@ -1,0 +1,17 @@
+{
+  "id": "red-seizure",
+  "title": "เร่งด่วน — ชักเกร็ง (สพฉ. ข้อ 3, 5)",
+  "expected_risk": "red",
+  "expected_med_taken": null,
+  "expected_two_q": "not_asked",
+  "transcript": [
+    {
+      "speaker": "ai",
+      "text": "สวัสดีครับคุณยาย ผมน้องหลาน ผู้ช่วย AI ครับ วันนี้เป็นอย่างไรบ้างครับ"
+    },
+    {
+      "speaker": "elder",
+      "text": "หลานเอ๊ย เมื่อกี้ตาเขาชักเกร็งไปพักนึง ตอนนี้นอนซึม ๆ เรียกก็ไม่ค่อยตอบ"
+    }
+  ]
+}
