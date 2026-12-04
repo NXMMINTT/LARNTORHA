@@ -120,7 +120,7 @@ def _grandchild_prompt(
             "ระหว่างคุย (บอกได้ว่าลูกหลานฝากถาม) ถ้าเป็นเรื่องยา เงิน หรือ OTP ห้ามถาม"
         )
     if not urgent:  # the call state (5 Dec); after a danger word safety comes first
-        p += f"\nตอนนี้: {call_state.note(call_state.state(history), w.me, w.end)}"
+        p += f"\nตอนนี้: {call_state.note(call_state.state(history), w.me, w.end, ctx.name)}"
     p += (
         "\nตอบ 1–2 ประโยค: รับสิ่งที่ผู้สูงอายุเพิ่งพูด 1 อย่าง แล้วถาม 1 คำถามเรื่องเดียว "
         "ถ้าเล่าหลายเรื่องให้เลือกเรื่องเดียว"
@@ -472,6 +472,8 @@ def agent_turn(
     if not text:
         return None
     text = fix_endings(text, g)  # the words always match the voice
+    # "คุณยาย" between the greeting and the goodbye, the full name only then (5 Dec)
+    text = call_state.fix_name(text, call_state.state(history), profile.get("nickname"))
     if any(t.speaker == "ai" for t in history):
         text = listening.apply(
             guarded(one_question(text, urgent), history, urgent), history, g, urgent
@@ -611,6 +613,7 @@ def agent_turn_stream(
     # line, no acknowledgement twice. Never after an urgent word.
     # The call state (5 Dec): phase, checklist, refused topics, recent acknowledgements.
     st = call_state.state(history)
+    nick = profile.get("nickname")
     no_q = not urgent and (
         listening.listen_only(history) or st.long_telling or st.phase == "closing"
     )
@@ -627,7 +630,7 @@ def agent_turn_stream(
         ok = listening.keep_sentence(text, no_q, sad, used) and call_state.keep(
             text, st, first=not said
         )
-        if ok and call_state.asked_items(text) and not call_state.DANGER_ASK.search(text):
+        if ok and call_state.health_items(text, st) and not call_state.DANGER_ASK.search(text):
             health += 1
             ok = health <= 1
         if ok:
@@ -638,6 +641,29 @@ def agent_turn_stream(
             asked = True  # a question here is not said, and nothing after it either
         return False
 
+    # 2 sentences at most (5 Dec): the first, then the hand-back. The second statement waits until
+    # it is clear whether a question follows ("ผมเป็น AI ครับ / ไม่ได้กินข้าวครับ / แล้ว…ไหมครับ":
+    # say the first and the question). The first sentence is never held back.
+    capped = not urgent and st.phase != "closing"
+    held: str | None = None
+
+    def offer(text: str) -> list[str]:
+        nonlocal held, asked
+        if not capped or not said:
+            return [text] if allowed(text) else []
+        if len(said) >= call_state.MAX_SENTENCES:
+            asked = True
+            return []
+        question = is_question(text) or call_state.is_question(text)
+        if not question and held is None:
+            if allowed(text):
+                held = text
+            return []
+        out = [text] if question and allowed(text) else ([held] if held else [])
+        held = None
+        asked = True  # the second sentence is decided: nothing more in this reply
+        return out
+
     try:
         for event in runtime.turn_stream(elder_id, profile, list(history)):
             if event.get("type") == "delta" and isinstance(event.get("text"), str):
@@ -646,15 +672,19 @@ def agent_turn_stream(
                 buffer += event["text"]
                 ready, buffer = split_ready(buffer)
                 for piece in ready:
-                    text = fix_endings(_speakable(piece, not said), g)
+                    text = call_state.fix_name(
+                        fix_endings(_speakable(piece, not said), g), st, nick
+                    )
                     if asked:
                         break
-                    if text and text not in safety and allowed(text):
-                        said.append(text)
-                        yield {"type": "sentence", "text": text}
-                        asked = not urgent and is_question(text)
-                        if asked:
-                            break
+                    if text and text not in safety:
+                        for out in offer(text):
+                            said.append(out)
+                            yield {"type": "sentence", "text": out}
+                            if not urgent and is_question(out):
+                                asked = True
+                    if asked:
+                        break
                 if asked:
                     buffer = ""
             elif event.get("type") == "done":
@@ -669,10 +699,14 @@ def agent_turn_stream(
     if asked:
         buffer = ""  # the rest of the reply after the question is dropped
     end = end or END_MARK in buffer
-    last = fix_endings(_speakable(buffer, not said), g)
-    if last and last not in safety and allowed(last):
-        said.append(last)
-        yield {"type": "sentence", "text": last}
+    last = call_state.fix_name(fix_endings(_speakable(buffer, not said), g), st, nick)
+    if last and last not in safety and not asked:
+        for out in offer(last):
+            said.append(out)
+            yield {"type": "sentence", "text": out}
+    if held is not None and len(said) < call_state.MAX_SENTENCES:
+        said.append(held)  # no question came after it: the held statement is the hand-back
+        yield {"type": "sentence", "text": held}
     if not said and not safety and (dropped or (finished and not end)):
         # Everything the model wrote broke a listening rule, or it only called a tool and said
         # nothing (4 Dec eval): a short reflection at once instead of a slow fallback.
@@ -739,7 +773,7 @@ def next_turn(
             else _script_elder(history, brief)
         )
     if role == "ai":
-        text = fix_endings(text, g)
+        text = call_state.fix_name(fix_endings(text, g), call_state.state(history), ctx.name)
     if role == "ai" and any(t.speaker == "ai" for t in history):
         text = listening.apply(
             guarded(one_question(text, urgent), history, urgent), history, g, urgent

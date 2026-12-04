@@ -218,8 +218,10 @@ class ElderMemoryStore:
         return f"/elders/{elder_id}/{kind}/"  # the API wants one leading and one trailing /
 
     def record_call(self, elder_id: str, call_id: str, turns: Sequence[TranscriptTurn]) -> int:
-        """Write the call as conversational events (session = call id). Returns turns written."""
-        kept = keepable_turns(turns)
+        """Write the call as conversational events (session = call id). Returns turns written.
+        5 Dec: only what the elder said. น้องหลาน's lines may carry details she made up or
+        guessed ("ไปวัด" -> "ตักบาตรเจอเพื่อนบ้าน"), which memory would keep as facts."""
+        kept = [(role, text) for role, text in keepable_turns(turns) if role == "USER"]
         if not kept:
             return 0
         now = datetime.now(UTC)

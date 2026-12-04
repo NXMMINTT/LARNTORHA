@@ -85,9 +85,27 @@ def test_record_call_uses_call_id_as_session() -> None:
     stub = StubMemory()
     store = ElderMemoryStore(stub, MEM)
     n = store.record_call("eld_a", "call_1", [t("ai", "สวัสดีครับ"), t("elder", "สบายดีจ้า")])
-    assert n == 2 and ("eld_a", "call_1") in stub.events
+    assert n == 1 and ("eld_a", "call_1") in stub.events
     roles = [p["conversational"]["role"] for p in stub.events[("eld_a", "call_1")][0]["payload"]]
-    assert roles == ["ASSISTANT", "USER"]
+    assert roles == ["USER"]
+
+
+def test_memory_keeps_only_what_the_elder_said() -> None:
+    """5 Dec: น้องหลาน's lines may carry details she made up ("ตักบาตรเจอเพื่อนบ้าน" when the
+    elder only said "ไปวัด"); memory must not keep them as facts."""
+    stub = StubMemory()
+    store = ElderMemoryStore(stub, MEM)
+    store.record_call(
+        "eld_a",
+        "call_2",
+        [t("elder", "ไปวัดมา"), t("ai", "ไปตักบาตรเจอเพื่อนบ้านด้วยเหรอครับ"), t("elder", "อืม")],
+    )
+    texts = [
+        p["conversational"]["content"]["text"]
+        for e in stub.events[("eld_a", "call_2")]
+        for p in e["payload"]
+    ]
+    assert texts == ["ไปวัดมา", "อืม"]
 
 
 def test_pick_at_most_two_newest_without_chronic_or_forbidden() -> None:

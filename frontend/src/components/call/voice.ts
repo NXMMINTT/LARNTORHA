@@ -4,10 +4,12 @@
 // so a TTS outage never stalls the call.
 import { useCallback, useEffect, useRef } from "react";
 
-// Past this without a first sentence from น้องหลาน, she may say one short filler from the TTS
-// cache. 5 Dec (มายมิ้น): too many fillers made the call sound odd, 700 -> 1200 ms, and see
-// fillerFor for when one may play at all.
+// How often the opening checks whether its second piece is ready (no filler any more).
 export const SLOW_MS = 1200;
+// 5 Dec (มายมิ้น): no fillers while น้องหลาน thinks ("ยังฟังแปลกอยู่"): the page waits in silence
+// and shows "น้องหลานกำลังคิด…". Only after this long without a first sentence she says the
+// existing "sorry" line once, so the elder knows the call is still on.
+export const LONG_WAIT_MS = 5000;
 
 /** A 1669/1323 safety sentence: barge-in never cuts or skips it (code review E6). */
 export const isSafetyLine = (text: string): boolean => /1669|1323/.test(text);
@@ -17,52 +19,6 @@ export const isSafetyLine = (text: string): boolean => /1669|1323/.test(text);
 // (questions "คะ"). /…/warm tells the page which one ("gender").
 export type Gender = "male" | "female";
 export const asGender = (v: unknown): Gender => (v === "female" ? "female" : "male");
-
-// The only fillers (5 Dec, มายมิ้น): short and neutral. No mood lines ("ดีจังเลยครับ",
-// "เป็นห่วงเลยครับ"), no topic lines ("อ๋อ ไปตลาดเหรอครับ") and no "เดี๋ยวผมนึกแป๊บนึงนะครับ":
-// the reply that follows already acknowledges what the elder said. Fixed, so the audio is always
-// in the TTS cache (fetched while the phone rings).
-export const FILLERS_BY: Record<Gender, readonly string[]> = {
-  male: ["อืม…", "อ๋อ ครับ", "อืม ครับ"],
-  female: ["อืม…", "อ๋อ ค่ะ", "อืม ค่ะ"],
-};
-// Every filler of both voices (tests leave these out when they compare what was spoken).
-export const FILLERS: readonly string[] = [...new Set([...FILLERS_BY.male, ...FILLERS_BY.female])];
-export const MAX_FILLERS = 3; // per call
-
-// After a danger or sad line a filler ("อือ ครับ") sounds careless: wait in silence instead.
-// Broad on purpose (the red card does not depend on this list; red_flags.py does that).
-const NO_FILLER =
-  /เจ็บ|ปวด|แน่น|หายใจ|ล้ม|ลุกไม่|หัวฟาด|หัวกระแทก|เลือด|หมดสติ|เป็นลม|ชัก|อ่อนแรง|พูดไม่ชัด|ปากเบี้ยว|ช่วยด้วย|ตาย|ไม่อยากอยู่|ฆ่าตัว|เวียน|ไข้|ไม่สบาย|บ่สบาย|ป่วย|เหนื่อย|นอนไม่หลับ|เหงา|เศร้า|ร้องไห้|ทุกข์|กลุ้ม|เครียด|เสียใจ|คิดถึง|ไม่มีใคร|อยู่คนเดียว|ท้อ|น้อยใจ|เบื่อ|ห่วง|กังวล|1669|1323/;
-
-/** The fillers of one call: how many were played, and whether the turn before had one. */
-export type FillerState = { used: number; lastTurn: boolean; last: string | null };
-export const newFillerState = (): FillerState => ({ used: 0, lastTurn: false, last: null });
-
-/**
- * The filler for this turn, or null when none may play: at most MAX_FILLERS per call, never in
- * two turns in a row, never after a danger or sad line. Call it only when the reply is slow
- * (SLOW_MS), then noteFiller with what was really played.
- */
-export function fillerFor(
-  state: FillerState,
-  elderSaid: string,
-  gender: Gender = "male",
-  random = Math.random,
-): string | null {
-  if (state.used >= MAX_FILLERS || state.lastTurn || NO_FILLER.test(elderSaid)) return null;
-  const pool = FILLERS_BY[gender].filter((f) => f !== state.last);
-  return pool[Math.floor(random() * pool.length)] ?? FILLERS_BY[gender][0];
-}
-
-/** End of a turn: the filler that was played in it, or null. */
-export function noteFiller(state: FillerState, played: string | null): void {
-  state.lastTurn = played !== null;
-  if (played !== null) {
-    state.used += 1;
-    state.last = played;
-  }
-}
 
 // When the elder goes quiet (no speech at all after น้องหลาน asked): a soft nudge, then a check,
 // then the goodbye. {n} = how the family wants the elder addressed. No line twice in one call.

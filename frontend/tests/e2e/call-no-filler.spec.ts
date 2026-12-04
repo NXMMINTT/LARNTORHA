@@ -2,11 +2,8 @@ import { createHmac } from "node:crypto";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { FILLERS } from "../../src/components/call/voice";
-
-// Code review M1: this test came from the branch without fillers. Since F1 a slow reply gets one
-// short filler or acknowledgement; those lines are left out here, the rest must stay exact.
-const SHORT_LINES = new Set<string>(FILLERS);
+// 5 Dec: no fillers at all again (มายมิ้น); every spoken line must be exact.
+const SHORT_LINES = new Set<string>();
 
 const INTRO = "สวัสดีครับ ผมน้องหลาน ผู้ช่วย AI ที่ลูกหลานสมัครไว้ครับ";
 const FALLBACK = "วันนี้เป็นยังไงบ้างครับ";

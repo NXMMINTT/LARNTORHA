@@ -184,7 +184,7 @@ describe("Transcribe speech lifecycle", () => {
     socket.transcript("a", "สวัสดี", false);
     socket.transcript("b", "ค่ะ", true);
     expect(harness.states[1]).toBe("สวัสดี ค่ะ");
-    worklet.audio(0, 2180);
+    worklet.audio(0, 980);
     expect(track.stop).not.toHaveBeenCalled();
     worklet.audio(0, 20);
     expect(track.stop).toHaveBeenCalledOnce();
@@ -199,27 +199,41 @@ describe("Transcribe speech lifecycle", () => {
     expect(harness.states.slice(0, 2)).toEqual([false, ""]);
   });
 
-  it("stops after 1.2 s of silence when the result is final and ends with a closing word", async () => {
+  it("stops after 0.7 s of silence when the result is final and ends with a closing word", async () => {
     const { worklet, socket } = await listen();
     worklet.audio(0, 200);
     worklet.audio(0.1, 200);
     socket.transcript("a", "วันนี้สบายดีจ้ะ", false);
-    worklet.audio(0, 1180);
+    worklet.audio(0, 680);
     expect(track.stop).not.toHaveBeenCalled();
     worklet.audio(0, 20);
     expect(track.stop).toHaveBeenCalledOnce();
   });
 
-  it("waits through a mid-sentence pause when the result is final but not closed", async () => {
-    // 30 Nov on a real phone: elders pause 1-2 s and the sentence was cut in half.
+  it("waits through a short mid-sentence pause when the result is final but not closed", async () => {
+    // 5 Dec: ~1.0 s of silence ends the turn (was 2.2 s); a shorter pause keeps listening.
     const { worklet, socket } = await listen();
     worklet.audio(0, 200);
     worklet.audio(0.1, 200);
     socket.transcript("a", "เมื่อเช้ายายไป", false);
-    worklet.audio(0, 2000);
+    worklet.audio(0, 900);
     expect(track.stop).not.toHaveBeenCalled();
-    worklet.audio(0, 200);
+    worklet.audio(0, 100);
     expect(track.stop).toHaveBeenCalledOnce();
+  });
+
+  it("finishes 0.3 s after the last final result once the mic stopped (no wait for the socket)", async () => {
+    const { onFinal, worklet, socket } = await listen();
+    worklet.audio(0, 200);
+    worklet.audio(0.1, 200);
+    socket.transcript("a", "ไปตลาด", true);
+    worklet.audio(0, 1000);
+    expect(track.stop).toHaveBeenCalledOnce();
+    socket.transcript("a", "ไปตลาดมา", false);
+    await vi.advanceTimersByTimeAsync(290);
+    expect(onFinal).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(20);
+    expect(onFinal).toHaveBeenCalledExactlyOnceWith("ไปตลาดมา", undefined, "transcribe");
   });
 
   it("stop releases the mic immediately and uses the latest partial if the server stalls", async () => {

@@ -4,6 +4,7 @@ Run from the project folder:  uv run python -m agent.agent [elder_id]     (e1 or
 You type as the elder. Type วางสาย (or exit) to hang up; the app then prints the LINE card.
 Needs your AWS sign-in. Telephone, voice and LINE are stubbed.
 """
+import os
 import sys
 
 from strands import Agent
@@ -14,6 +15,7 @@ from agent import tools
 from agent.prompts import DEFAULT_VOICE, system_prompt
 
 HANG_UP = ("วางสาย", "exit", "quit")
+DEFAULT_CHAT_MODEL = "anthropic.claude-sonnet-5"  # in ap-southeast-1, no cross-region inference
 CALL_STARTS = f"{tools.SYSTEM_TAG} รับสายแล้ว เริ่มการโทร"
 
 
@@ -21,7 +23,9 @@ def build_agent(voice: str = DEFAULT_VOICE, quiet: bool = False, messages: list 
     """One agent per call. voice is what the family chose at sign-up: "female" or "male".
     messages: the conversation so far (Converse format), when another app replays a call it owns."""
     model = BedrockModel(
-        model_id="anthropic.claude-sonnet-5",
+        # 5 Dec (speed): the chat model can be set per runtime (CHAT_MODEL_ID); the summary after
+        # the call is the website's own Bedrock call and stays on Sonnet.
+        model_id=os.environ.get("CHAT_MODEL_ID") or DEFAULT_CHAT_MODEL,
         region_name="ap-southeast-1",
         # The system prompt + tools (~6.5k tokens) are the same every turn: caching them is the
         # biggest cost lever (docs/COST.md). "auto" places the cache points.

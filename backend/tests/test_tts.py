@@ -195,3 +195,24 @@ def test_call_longer_than_cap_stops_speaking() -> None:
     late = svc.speak("call_long_0001", "เกินเวลาแล้วครับ")
     assert late.audio is None and late.reason == "call_too_long"
     assert svc.speak("call_new_00001", "สายใหม่ครับ").reason == "ok"  # per call
+
+
+def test_s3_cache_upload_can_run_after_the_audio_is_returned() -> None:
+    """5 Dec (speed): on the live service the S3 upload does not hold the audio back."""
+    s3 = FakeS3()
+    cache = S3Cache("bucket", s3, background=True)
+    svc = TtsService(CountingTts(), cache)
+    assert svc.speak("call_aaaa1111", SENTENCE).reason == "ok"
+    cache.flush()
+    assert list(s3.objects) == ["tts/" + svc.cache_key(SENTENCE)]
+    broken = S3Cache("bucket", FakeS3(fail=True), background=True)
+    broken.put("k", b"x", "audio/mpeg")
+    broken.flush()  # a failed background upload is only logged
+
+
+def test_elevenlabs_keeps_one_client_for_every_sentence() -> None:
+    svc = make_tts("elevenlabs", api_key="k", voice_id="v", model_id="m")
+    first = svc.provider
+    assert isinstance(first, ElevenLabsTts) and first.client is not None
+    second = svc.voice("v2")
+    assert isinstance(second, ElevenLabsTts) and second.client is first.client

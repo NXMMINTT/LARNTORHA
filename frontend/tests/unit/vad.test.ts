@@ -16,27 +16,28 @@ function speaking() {
 }
 
 describe("silence detection", () => {
-  // Elders pause 1-2 s mid-sentence (30 Nov on a real phone): never cut inside that.
-  it("cuts 2.2 seconds after the last word while a partial is pending", () => {
+  // 5 Dec (มายมิ้น, speed): the turn ends after ~1.0 s of silence (was 2.2 s). A longer pause
+  // is caught by barge-in: the elder can go on speaking over น้องหลาน.
+  it("cuts 1.0 second after the last word while a partial is pending", () => {
     const vad = speaking();
-    expect(feed(vad, 0.002, 2180)).toBe("speech");
+    expect(feed(vad, 0.002, 980)).toBe("speech");
     expect(vad.feed(0.002)).toBe("end");
   });
 
-  it("keeps a one-second pause, including when Transcribe is settled", () => {
+  it("keeps a short pause, including when Transcribe is settled", () => {
     const vad = speaking();
     vad.settled = true;
-    expect(feed(vad, 0.002, 1000)).toBe("speech");
+    expect(feed(vad, 0.002, 600)).toBe("speech");
     expect(feed(vad, 0.1, 100)).toBe("speech");
     expect(vad.settled).toBe(false);
-    expect(feed(vad, 0.002, 2180)).toBe("speech");
+    expect(feed(vad, 0.002, 980)).toBe("speech");
     expect(vad.feed(0.002)).toBe("end");
   });
 
-  it("uses 1.2 s of silence once the sentence is closed (settled + closing word)", () => {
+  it("uses 0.7 s of silence once the sentence is closed (settled + closing word)", () => {
     const vad = speaking();
     vad.settled = true;
-    expect(feed(vad, 0.002, 1180)).toBe("speech");
+    expect(feed(vad, 0.002, 680)).toBe("speech");
     expect(vad.feed(0.002)).toBe("end");
   });
 

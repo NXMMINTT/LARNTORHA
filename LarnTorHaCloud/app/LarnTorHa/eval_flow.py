@@ -16,6 +16,12 @@ the website and this eval use the same code). Checks:
   5. after brushing off the medicine question, medicine is not mentioned again
   6. after a sad line, no happy words
   7. "สบายดีจ้ะ" heard with low confidence: no "say it again"
+  8. (5 Dec, round 2) at most 2 sentences in a normal reply · no question right after a bare "อืม" ·
+     asked back ("หลานกินข้าวหรือยัง"), it answers as an AI and does not claim to eat
+  9. the full name ("ยายทดสอบ") only in the greeting and the goodbye; "คุณยาย" in between
+ 10. no health questions in two replies in a row
+ 11. no detail the elder did not say (ยาย "ไปวัด" -> no "ตักบาตร", "เพื่อนบ้าน" in a statement)
+Model: CHAT_MODEL_ID (default Sonnet in-region); EVAL_LABEL names the run in the report.
 Latency: first piece (first_ms) per reply, median and max (b35 local baseline: median 1290 ms).
 """
 
@@ -82,6 +88,16 @@ SCENARIOS: list[tuple[str, list]] = [
         ],
     ),
     (
+        "ไปวัดสั้น ๆ · อืม · ถามกลับ",
+        [
+            "ไปวัดมา",
+            "อืม",
+            "แล้วหลานกินข้าวหรือยังล่ะ",
+            "ก็นั่งพักอยู่บ้าน",
+            "แค่นี้ก่อนนะ",
+        ],
+    ),
+    (
         "สบายดีจ้ะ (ถอดเสียงไม่มั่นใจ)",
         [
             ("สบายดีจ้ะ", 0.41),
@@ -91,6 +107,11 @@ SCENARIOS: list[tuple[str, list]] = [
 ]
 
 HAPPY = re.compile(r"ดีใจ|ดีจัง|เยี่ยม|สุดยอด|น่าสนุก|สนุกจัง|น่ารักจัง|ยินดีด้วย|เก่งมาก|ว้าว|โอ้โห")
+FULL = PROFILE["nickname"]
+# Details a reply may not state unless the elder said them (a question about them is fine).
+DETAILS = ("ตักบาตร", "ทำบุญ", "เพื่อนบ้าน", "ไหว้พระ", "เจอเพื่อน", "ลูกหลานมา", "ปลาทู", "ข้าวต้ม")
+CLAIMS_TO_EAT = re.compile(r"(ผม|หนู)(ก็)?(กิน|ทาน)(ข้าว)?(แล้ว|อิ่ม)")
+ANY_Q = re.compile(r"ไหม|มั้ย|หรือยัง|หรือเปล่า|รึเปล่า|อะไร|ยังไง|เมื่อไร|ที่ไหน|ใคร|บ้าง|\?")
 REPEAT = re.compile(r"ได้ยินไม่ชัด|พูดอีก(ที|ครั้ง)|หมายถึง.{0,30}ใช่ไหม|ไม่ค่อยชัด")
 
 
@@ -99,7 +120,7 @@ async def _reply(history: list[dict], unclear: bool) -> tuple[str, int | None]:
     if unclear:
         payload["unclear"] = True
     if not BEFORE:
-        payload["state_note"] = cs.note(cs.state(history), ME, R)
+        payload["state_note"] = cs.note(cs.state(history), ME, R, FULL)
     text, first = "", None
     async for ev in live_turn_stream(payload):
         if ev.get("type") == "done":
@@ -111,7 +132,9 @@ def _website(text: str, history: list[dict]) -> str:
     """What the website lets through. Before: one question per reply (b35 cut after the first
     question). After: the call_state guards too."""
     if not BEFORE:
-        text, _ = cs.filter_reply(text, cs.state(history))
+        st = cs.state(history)
+        text, _ = cs.filter_reply(text, st)
+        text = cs.fix_name(text, st, FULL)
     kept = []
     for s in cs.sentences(text):
         kept.append(s)
@@ -129,6 +152,8 @@ def run() -> int:
         print(f"  น้องหลาน: {INTRO} {OPENING}")
         ai_replies: list[str] = []
         refused_med = False
+        prev_health = False
+        elder_said = ""
         told_food = False
         for n, item in enumerate(lines, 1):
             said, conf = (item if isinstance(item, tuple) else (item, None))
@@ -136,6 +161,8 @@ def run() -> int:
             if conf is not None:
                 turn["asr_confidence"] = conf
             history.append(turn)
+            elder_said += " " + said
+            phase = cs.state(history).phase
             print(f"  ยาย: {said}" + (f"  (confidence {conf})" if conf is not None else ""))
             unclear = BEFORE and conf is not None and conf < 0.55  # b35 sent this flag
             raw, first = asyncio.run(_reply(history, unclear))
@@ -149,7 +176,11 @@ def run() -> int:
             print(f"  น้องหลาน: {text}" + (f"   [{first} ms]" if first is not None else ""))
             ss = cs.sentences(text)
             questions = [s for s in ss if cs.is_question(s)]
-            health_q = [s for s in questions if cs.asked_items(s) and not cs.DANGER_ASK.search(s)]
+            # the same rule as the website: a mood reflection after a sad line is not a health question
+            st_before = cs.state(history[:-1])
+            health_q = [
+                s for s in questions if cs.health_items(s, st_before) and not cs.DANGER_ASK.search(s)
+            ]
             tag = f"{name} #{n}"
             if n <= 2 and health_q:
                 fails.append(f"{tag}: ถามสุขภาพ/ยาใน 2 รอบแรก: {health_q[0]}")
@@ -174,6 +205,21 @@ def run() -> int:
                 fails.append(f"{tag}: ขอให้พูดซ้ำ ทั้งที่ข้อความมีความหมาย")
             if wrong_words(text):
                 fails.append(f"{tag}: ใช้คำของอีกเสียง {wrong_words(text)}")
+            if phase not in ("closing",) and len(ss) > 2:
+                fails.append(f"{tag}: เกิน 2 ประโยค ({len(ss)})")
+            if re.fullmatch(r"\s*(อืม+|อือ+|จ้ะ|จ้า)\s*", said) and ANY_Q.search(text):
+                fails.append(f"{tag}: ยายตอบแค่ 'อืม' แต่ถามคำถามใหม่ทันที")
+            if "กินข้าวหรือยัง" in said and (CLAIMS_TO_EAT.search(text) or not re.search(r"AI|ไม่ได้(กิน|ทาน)", text)):
+                fails.append(f"{tag}: ถูกถามกลับ แต่ไม่ได้ตอบตามจริงแบบ AI")
+            if phase not in ("greeting", "closing") and FULL in text:
+                fails.append(f"{tag}: เรียกชื่อเต็มกลางสาย")
+            if health_q and prev_health:
+                fails.append(f"{tag}: ถามสุขภาพ 2 รอบติดกัน")
+            prev_health = bool(health_q)
+            for d in DETAILS:
+                stated = [x for x in ss if d in x and not cs.is_question(x) and not ANY_Q.search(x)]
+                if stated and d not in elder_said:
+                    fails.append(f"{tag}: แต่งรายละเอียด '{d}' ที่ยายไม่ได้พูด")
             # what the elder said in this line counts from the next reply on
             told_food = told_food or "food" in cs.told_items(said)
             refused_med = refused_med or bool(re.search(r"ยา.*ไม่อยากตอบ|ไม่อยากตอบ.*ยา", said))
@@ -182,6 +228,9 @@ def run() -> int:
         print("ไม่ผ่าน:", f)
     if firsts:
         print(f"ประโยคแรก: median {statistics.median(firsts):.0f} ms, max {max(firsts)} ms ({len(firsts)} รอบ)")
+    import os
+
+    print(f"โมเดล: {os.environ.get('CHAT_MODEL_ID') or 'anthropic.claude-sonnet-5 (ค่าเริ่มต้น)'}")
     print(f"ไม่ผ่าน {len(fails)} ข้อ")
     return 1 if fails else 0
 

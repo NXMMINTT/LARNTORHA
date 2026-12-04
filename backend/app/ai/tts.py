@@ -27,6 +27,7 @@ import time
 import wave
 from collections import OrderedDict
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -154,8 +155,13 @@ class MemoryCache:
 class S3Cache:
     """Spoken sentences in S3 under tts/<sha256>. A cache error is a miss, never a failure."""
 
-    def __init__(self, bucket: str, client: Any, prefix: str = "tts/") -> None:
+    def __init__(
+        self, bucket: str, client: Any, prefix: str = "tts/", background: bool = False
+    ) -> None:
         self.bucket, self.client, self.prefix = bucket, client, prefix
+        # 5 Dec (speed): on the live service the upload runs after the audio is returned, so the
+        # elder does not wait for S3 (tests keep it synchronous).
+        self._pool = ThreadPoolExecutor(max_workers=2) if background else None
 
     def get(self, key: str) -> bytes | None:
         try:
@@ -166,6 +172,18 @@ class S3Cache:
             return None
 
     def put(self, key: str, audio: bytes, mime: str) -> None:
+        if self._pool is not None:
+            self._pool.submit(self._put, key, audio, mime)
+        else:
+            self._put(key, audio, mime)
+
+    def flush(self) -> None:
+        """Wait for background uploads (tests)."""
+        if self._pool is not None:
+            self._pool.shutdown(wait=True)
+            self._pool = ThreadPoolExecutor(max_workers=2)
+
+    def _put(self, key: str, audio: bytes, mime: str) -> None:
         try:
             self.client.put_object(
                 Bucket=self.bucket, Key=self.prefix + key, Body=audio, ContentType=mime
@@ -323,8 +341,14 @@ def make_tts(
                 "TTS_PROVIDER=elevenlabs needs ELEVENLABS_API_KEY, ELEVENLABS_VOICE_ID "
                 "and ELEVENLABS_MODEL_ID"
             )
+        # One client for the life of the service (5 Dec, speed): the connection to ElevenLabs stays
+        # open between sentences instead of a new TLS handshake every time.
         p = ElevenLabsTts(
-            api_key=api_key, voice_id=voice_id, model_id=model_id, timeout_sec=timeout_sec
+            api_key=api_key,
+            voice_id=voice_id,
+            model_id=model_id,
+            timeout_sec=timeout_sec,
+            client=httpx.Client(timeout=timeout_sec),
         )
     else:
         p = FakeTts()
@@ -332,7 +356,7 @@ def make_tts(
     if cache_bucket:
         import boto3
 
-        cache = S3Cache(cache_bucket, boto3.client("s3", region_name=region))
+        cache = S3Cache(cache_bucket, boto3.client("s3", region_name=region), background=True)
     else:
         cache = MemoryCache()
     return TtsService(

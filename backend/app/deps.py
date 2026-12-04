@@ -102,11 +102,14 @@ def build_deps(s: Settings) -> Deps:
         demo_limiter=RateLimiter(s.demo_requests_per_min, 60),
         rolling=(
             make_rolling_notes(
-                s.elder_memory_id, s.aws_region,
-                DynamoPolicy(repo.client, s.dynamodb_table) if isinstance(repo, DynamoRepo)
+                s.elder_memory_id,
+                s.aws_region,
+                DynamoPolicy(repo.client, s.dynamodb_table)
+                if isinstance(repo, DynamoRepo)
                 else LocalPolicy(),
             )
-            if s.rolling_memory_enabled and s.elder_memory_id else None
+            if s.rolling_memory_enabled and s.elder_memory_id
+            else None
         ),
         memory=(
             make_memory(

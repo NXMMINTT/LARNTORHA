@@ -476,3 +476,23 @@ def test_converse_fallback_is_told_the_intro_was_said() -> None:
         TranscriptTurn(speaker="ai", text="ครับ"),
     ]
     assert _messages(later, "ai")[-1]["content"][0]["text"] == "[ระบบ] พูดต่อ"
+
+
+def test_stream_says_two_sentences_the_first_and_the_hand_back(make: Any) -> None:
+    """5 Dec: at most 2 sentences; the second statement waits to see if a question follows."""
+    asked_back = [
+        {"speaker": "ai", "text": "สวัสดีครับ"},
+        {"speaker": "elder", "text": "แล้วหลานกินข้าวหรือยังล่ะ"},
+    ]
+    rt = FakeStreamRuntime(["ผมเป็น AI ครับ ", "ไม่ได้กินข้าวครับ ", "แล้ววันนี้ไปไหนมาบ้างครับ"])
+    client, repo = make(rt)
+    said = [
+        e["text"] for e in stream(client, a_seed_elder(repo), asked_back) if e["type"] == "sentence"
+    ]
+    assert said == ["ผมเป็น AI ครับ", "แล้ววันนี้ไปไหนมาบ้างครับ"]
+
+
+def test_stream_a_held_statement_is_said_when_no_question_follows(make: Any) -> None:
+    client, repo = make(FakeStreamRuntime(["ไปวัดมาเหรอครับ ", "ใจคงเบาสบายเลยครับ"]))
+    said = [e["text"] for e in stream(client, a_seed_elder(repo), HELLO) if e["type"] == "sentence"]
+    assert said == ["ไปวัดมาเหรอครับ", "ใจคงเบาสบายเลยครับ"]

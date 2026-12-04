@@ -26,15 +26,12 @@ import { waitForOpening } from "./openingWait";
 import { streamTurn } from "./turnStream";
 import {
   asGender,
-  fillerFor,
-  FILLERS_BY,
   type Gender,
   isSafetyLine,
   LINES,
+  LONG_WAIT_MS,
   newCallId,
-  newFillerState,
   nextUnused,
-  noteFiller,
   Opening,
   SLOW_MS,
   startRingtone,
@@ -131,7 +128,7 @@ const MASCOT: Record<Phase, { pose: Pose; label: string }> = {
   ringing: { pose: "phone", label: "น้องหลานกำลังโทรมา…" },
   speaking: { pose: "call", label: "น้องหลานกำลังพูด" },
   listening: { pose: "headset", label: "น้องหลานกำลังฟัง" },
-  thinking: { pose: "laptop", label: "น้องหลานกำลังคิด" },
+  thinking: { pose: "laptop", label: "น้องหลานกำลังคิด…" },
   problem: { pose: "care", label: "ขอโทษครับ มีปัญหานิดหน่อย" },
   ending: { pose: "report", label: "กำลังส่งสรุปให้ลูกหลาน…" },
   ended: { pose: "wink", label: "วางสายแล้ว" },
@@ -187,8 +184,6 @@ export function CallScreen({
   // Prepared while the phone rings: the intro (fixed, cached audio) and the rest of the opening.
   const openingRef = useRef<Opening | null>(null);
   const introRef = useRef<Promise<string> | null>(null);
-  // The fillers of this call (5 Dec): at most 3, never two turns in a row (voice.ts fillerFor).
-  const fillerRef = useRef(newFillerState());
   // The voice the family picked (from /warm; male until it answers): which fixed lines to say.
   const genderRef = useRef<Gender>("male");
   const [gender, setGender] = useState<Gender>("male");
@@ -370,19 +365,15 @@ export function CallScreen({
     const aiTurns = turnsRef.current.filter((t) => t.speaker === "ai").length;
     const started = performance.now();
     let filler: Promise<void> | null = null;
-    // A filler only if the first sentence is slower than SLOW_MS, and only when fillerFor allows
-    // it (≤ 3 per call, not two turns in a row, none after a danger or sad line). Heard, not shown,
-    // never in the transcript (so not in the summary or the memory either).
-    const lastElder = [...turnsRef.current].reverse().find((t) => t.speaker === "elder");
-    const line = fillerFor(fillerRef.current, lastElder?.text ?? "", genderRef.current);
-    let played: string | null = null;
-    if (line) void audioFor(line); // cached in S3: ready long before SLOW_MS
+    // 5 Dec: no filler. The page waits in silence ("น้องหลานกำลังคิด…" on screen); only when
+    // there is still no first sentence after LONG_WAIT_MS, the existing "sorry" line once. Heard,
+    // not shown, never in the transcript (so not in the summary or the memory either).
+    const sorry = LINES[genderRef.current].sorry;
     const timer = window.setTimeout(() => {
-      if (!line || !liveRef.current) return;
-      played = line;
-      countVoice("filler");
-      filler = say(line, undefined, { caption: false }).then(() => setPhase("thinking"));
-    }, SLOW_MS);
+      if (!liveRef.current) return;
+      countVoice("long_wait");
+      filler = say(sorry, undefined, { caption: false }).then(() => setPhase("thinking"));
+    }, LONG_WAIT_MS);
     let queue: Promise<void> = Promise.resolve();
     let first = true;
     const speak = (text: string) => {
@@ -419,7 +410,6 @@ export function CallScreen({
     );
     const fullMs = Math.round(performance.now() - started);
     window.clearTimeout(timer);
-    noteFiller(fillerRef.current, played);
 
     let text: string | null = null;
     let end = false;
@@ -556,7 +546,6 @@ export function CallScreen({
     listenAt.current = null;
     void audioFor(LINES[genderRef.current].intro);
     usedLines.current = new Set();
-    fillerRef.current = newFillerState();
     const opening = new Opening();
     openingRef.current = opening;
     const intro = fetch(`${api.base}/warm`, {
@@ -572,12 +561,9 @@ export function CallScreen({
         const g = asGender(j?.gender);
         genderRef.current = g;
         setGender(g);
-        // The fillers of this voice: cached in S3, ready long before anyone needs one.
-        for (const f of FILLERS_BY[g]) void audioFor(f);
         return typeof j?.intro === "string" && j.intro ? j.intro : LINES[g].intro;
       })
       .catch(() => {
-        for (const f of FILLERS_BY[genderRef.current]) void audioFor(f);
         return LINES[genderRef.current].intro;
       });
     introRef.current = intro;
@@ -637,7 +623,6 @@ export function CallScreen({
     const said = [intro];
     await say(intro, heard);
     let i = 0;
-    let openingFiller: string | null = null; // the opening is a turn too (fillerFor's rules)
     while (liveRef.current && !bargeRef.current) {
       if (i < opening.sentences.length) {
         const s = opening.sentences[i++];
@@ -651,15 +636,6 @@ export function CallScreen({
         opening.next(i).then(() => true),
         sleep(SLOW_MS).then(() => false),
       ]);
-      const f: string | null =
-        !ready && !openingFiller ? fillerFor(fillerRef.current, "", genderRef.current) : null;
-      if (f && liveRef.current) {
-        openingFiller = f; // one filler per turn at most (F1)
-        countError("opening_filler");
-        countVoice("filler");
-        await say(f, heard, { caption: false });
-        continue;
-      }
       if (!ready) {
         // still nothing: wait a little more, then the plain question (feature/tester-voice-preview)
         const late = await waitForOpening(opening.next(i));
@@ -669,7 +645,6 @@ export function CallScreen({
         }
       }
     }
-    noteFiller(fillerRef.current, openingFiller);
     if (!liveRef.current) return;
     if (!bargeRef.current && said.length === 1) {
       countError("opening_fallback");
@@ -680,7 +655,7 @@ export function CallScreen({
     if (!liveRef.current) return;
     turnsRef.current = [{ speaker: "ai", text: said.join(" ") }];
     listen();
-  }, [countError, countVoice, listen, prepare, say]);
+  }, [countError, listen, prepare, say]);
 
   const resetScreen = () => {
     setUnsent(null);

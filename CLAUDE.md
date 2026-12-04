@@ -840,6 +840,7 @@ AGENTCORE_RUNTIME_ARN=          # น้องหลานบน AgentCore Runti
 ELDER_MEMORY_ID=                # AgentCore Memory (ElderMemory) ความจำรายคน §00.10 (ว่าง = ปิด)
 DEMO_OSM_PASSWORD=              # รหัสบัญชีเดโม อสม. (production: secret DemoOsmPassword ของ stack, ห้ามเป็น demo-password) S2
 ROLLING_MEMORY_ENABLED=        # opt-in to topic notes with a 30-day recall window
+CHAT_MODEL_ID=                  # agent runtime (LarnTorHaCloud) โมเดลคุยสด ว่าง = anthropic.claude-sonnet-5 ใน ap-southeast-1 (Haiku global ทดลองแล้ว ช้ากว่า 5 ธ.ค.)
 ESCALATION_LAMBDA_ARN=          # ตรวจการ์ดแดงระหว่างสายที่ 5 นาที (stack larntorha-escalation; ว่าง = คิดจากเวลาอย่างเดียว)
 ESCALATION_ROLE_ARN=            # role ที่ EventBridge Scheduler ใช้เรียก Lambda
 LIFF_ID=                        # LIFF ของ /family: ข้อความ "น้องหลานโทรมา" เปิด liff.line.me/<id>/call (§00.1)

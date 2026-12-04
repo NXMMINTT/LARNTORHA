@@ -97,6 +97,9 @@ export type SpeechFail =
 // The utterance may end sooner only after a word that closes a Thai sentence (elders pause 1-2 s
 // mid-sentence; feedback 30 Nov: sentences were cut in half).
 const CLOSING = /(จ้ะ|จ้า|จ๊ะ|จ๋า|ค่ะ|คะ|ครับ|นะ|เด้อ|เน้อ|เนาะ|ล่ะ|แหละ|หรอก|บ่|เนอะ)\s*$/;
+// After the mic stops and every Transcribe segment is final, finish this long after the last piece
+// (5 Dec, speed) instead of waiting for the socket to close (up to 3 s).
+const FINAL_GRACE_MS = 300;
 
 /** Mic problems the speaker has to fix (permission, no microphone); the rest are worth a retry. */
 export function micBlocked(code: string): boolean {
@@ -427,6 +430,12 @@ export function useSpeech(
                   .trim();
                 vad.settled = !!text && !segments.some((r) => r.partial) && CLOSING.test(text);
                 setInterim(text);
+                // 5 Dec (speed): the mic has stopped and every segment is final: finish shortly
+                // instead of waiting for Transcribe to close the socket. A new piece resets it.
+                if (ending && text && !segments.some((r) => r.partial)) {
+                  clearTimeout(timer);
+                  timer = setTimeout(() => finish(true), FINAL_GRACE_MS);
+                }
               }
             } catch {
               fail("transcribe");

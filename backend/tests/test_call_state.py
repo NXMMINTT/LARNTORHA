@@ -209,3 +209,81 @@ def test_a_bridge_question_counts_by_its_question_clause() -> None:
     assert st.known["food"]
     reply = "รดน้ำผักแต่เช้าขยันจังครับ กินข้าวแล้ว ยาหลังอาหารเรียบร้อยไหมครับ"
     assert cs.filter_reply(reply, st)[0] == reply
+
+
+# ---------------------------------------------------------------- 5 Dec, round 2
+
+
+def test_a_bare_hmm_holds_the_next_question_once() -> None:
+    hist = h(INTRO, ("elder", "ไปวัดมา"), ("ai", "ไปวัดมาเหรอครับ"), ("elder", "อืม"))
+    st = cs.state(hist)
+    assert st.hold_question and not st.may_ask_health()
+    assert "ห้ามถามคำถามใหม่" in cs.note(st)
+    # any question word, also mid-sentence ("ไปทำอะไรที่วัดครับ")
+    assert cs.filter_reply("ไม่รีบนะครับ แล้วไปทำอะไรที่วัดครับ", st)[0] == "ไม่รีบนะครับ"
+    twice = [*hist, *h(("ai", "ไม่รีบนะครับ"), ("elder", "อืม"))]
+    assert not cs.state(twice).hold_question  # a second "อืม" may get a gentle question
+
+
+def test_asked_back_is_answered_as_an_ai() -> None:
+    st = cs.state(h(INTRO, ("elder", "แล้วหลานกินข้าวหรือยังล่ะ")))
+    assert st.asked_back
+    assert "ตอบตามจริงแบบ AI" in cs.note(st)
+
+
+def test_two_short_sentences_is_the_default_shape() -> None:
+    assert "ตอบ 2 ประโยคสั้น" in cs.note(cs.state(h(INTRO, ("elder", "ไปวัดมา"))))
+
+
+def test_full_name_only_in_greeting_and_goodbye() -> None:
+    assert cs.short_address("ยายสำลี") == "คุณยาย"
+    assert cs.short_address("ตาทองดี") == "คุณตา"
+    assert cs.short_address("แม่ใหญ่") is None  # already short: used as it is
+    mid = cs.state(h(INTRO, ("elder", "ไปวัดมา")))
+    assert cs.fix_name("คุณยายสำลีไปวัดมาเหรอครับ", mid, "ยายสำลี") == "คุณยายไปวัดมาเหรอครับ"
+    assert "เรียกผู้สูงอายุว่า 'คุณยาย'" in cs.note(mid, full="ยายสำลี")
+    bye = cs.state(h(INTRO, ("elder", "ไปวัดมา"), ("ai", "อ๋อครับ"), ("elder", "แค่นี้ก่อนนะ")))
+    assert cs.fix_name("ขอบคุณครับยายสำลี", bye, "ยายสำลี") == "ขอบคุณครับยายสำลี"
+
+
+def test_a_chat_round_between_two_health_questions() -> None:
+    hist = h(
+        INTRO,
+        ("elder", "งามแล้ว"),
+        ("ai", "อ๋อครับ"),
+        ("elder", "ไปตลาด"),
+        ("ai", "ไปตลาดเหรอครับ"),
+        ("elder", "ซื้อปลามา"),
+        ("ai", "ซื้อปลามาเลยเหรอครับ เมื่อคืนหลับสบายไหมครับ"),
+        ("elder", "หลับดี"),
+    )
+    st = cs.state(hist)
+    assert st.last_ai_health and not st.may_ask_health()
+    assert cs.filter_reply("หลับดีก็ชื่นใจครับ แล้วกินยาแล้วหรือยังครับ", st)[0] == "หลับดีก็ชื่นใจครับ"
+    after = [*hist, *h(("ai", "หลับดีก็ชื่นใจครับ ปลาเอาไปทำอะไรครับ"), ("elder", "ทำต้มยำ"))]
+    assert cs.state(after).may_ask_health()
+
+
+def test_no_made_up_details_in_the_note() -> None:
+    n = cs.note(cs.state(h(INTRO, ("elder", "ไปวัดมา"))))
+    assert "ห้ามเติมรายละเอียดที่ผู้สูงอายุไม่ได้เล่า" in n
+
+
+def test_a_normal_reply_is_at_most_two_sentences() -> None:
+    st = cs.state(h(INTRO, ("elder", "งามแล้วจ้ะ")))
+    text = "ผักบุ้งงามแล้ว น่าชื่นใจจังค่ะ ไปวัดแต่เช้าเลยคะ วันนี้ไปทำบุญอะไรคะ"
+    kept, dropped = cs.filter_reply(text, st)
+    assert dropped and len(cs.sentences(kept)) == 2
+    bye = cs.state(h(INTRO, ("elder", "ไปวัดมา"), ("ai", "อ๋อครับ"), ("elder", "แค่นี้ก่อนนะ")))
+    goodbye = "ไปวัดมาชื่นใจเลยครับ พรุ่งนี้ผมโทรมาใหม่นะครับ สวัสดีครับยาย"
+    assert cs.filter_reply(goodbye, bye)[0] == goodbye  # the goodbye may be longer
+
+
+def test_a_statement_with_a_made_up_detail_is_dropped() -> None:
+    st = cs.state(h(INTRO, ("elder", "ไปวัดมา"), ("ai", "ไปวัดมาเหรอครับ"), ("elder", "อืม")))
+    assert cs.filter_reply("ไปวัดทำบุญมา จิตใจคงสงบดีนะครับ", st)[0] == ""
+    assert cs.filter_reply("ไปวัดมา จิตใจคงสงบดีนะครับ", st)[0] == "ไปวัดมา จิตใจคงสงบดีนะครับ"
+    asked = cs.state(h(INTRO, ("elder", "ไปวัดมา")))
+    assert cs.keep("ไปทำบุญหรือไปไหว้พระครับ", asked, False)  # asking is fine
+    told = cs.state(h(INTRO, ("elder", "ไปทำบุญตักบาตรมา")))
+    assert cs.keep("ทำบุญตักบาตรแต่เช้า ชื่นใจเลยครับ", told, True)

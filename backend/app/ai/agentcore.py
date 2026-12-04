@@ -131,7 +131,10 @@ def state_note(profile: dict[str, Any], history: list[TranscriptTurn]) -> str:
     hidden note for this reply (ai/call_state.py, 5 Dec)."""
     female = profile.get("voice") == "female"
     return call_state.note(
-        call_state.state(history), "หนู" if female else "ผม", "ค่ะ" if female else "ครับ"
+        call_state.state(history),
+        "หนู" if female else "ผม",
+        "ค่ะ" if female else "ครับ",
+        str(profile.get("nickname") or "") or None,
     )
 
 

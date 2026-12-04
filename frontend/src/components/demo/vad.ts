@@ -14,8 +14,10 @@ export interface VadOptions {
 }
 
 export const VAD_OPTIONS: VadOptions = {
-  silenceMs: 2200, // elders pause 1-2 s mid-sentence (30 Nov): wait longer than that
-  fastSilenceMs: 1200, // only after a closing word (useSpeech CLOSING)
+  // 5 Dec (มายมิ้น): ~1.0 s (was 2.2 s: elders pause 1-2 s mid-sentence, 30 Nov). A pause that
+  // ends the turn early is caught by barge-in: the elder can go on speaking over น้องหลาน.
+  silenceMs: 1000,
+  fastSilenceMs: 700, // only after a closing word (useSpeech CLOSING)
   calibMs: 200,
   minVoiceMs: 150,
   keepVoiceMs: 60,
