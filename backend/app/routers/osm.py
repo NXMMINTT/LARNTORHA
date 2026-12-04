@@ -1,5 +1,6 @@
 """/v1/osm/* (CLAUDE.md §6.4). All routes need the internal token; all but login need a session."""
 
+import logging
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
@@ -20,10 +21,15 @@ from app.domain.models import (
     PendingStatus,
     TesterConsent,
 )
+from app.domain.osm_notice import NOTICES
 from app.routers.common import DepsDep, OsmDep, client_ip, require_internal
+from app.services import auto_call
 from app.services import dashboard as dash
 from app.services import test_report as report
+from app.services.calls import bangkok_day
 from app.services.consent import withdraw_record_consent
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/v1/osm", dependencies=[Depends(require_internal)])
 
@@ -160,6 +166,10 @@ def transcript(elder_id: str, call_id: str, osm: OsmDep, deps: DepsDep) -> dict[
     if deps.repo.get_call(elder_id, call_id) is None:
         raise HTTPException(404, "not_found")
     turns = deps.repo.get_transcript(elder_id, call_id)
+    if turns is not None:
+        # Who read which call, ids only (มายมิ้น 4 Dec: log every read of a conversation).
+        log.info("transcript_read osm=%s elder=%s call=%s", osm.id, elder_id, call_id)
+        metrics.count("transcript_read")
     return {
         "retained": turns is not None,
         "retain_days": deps.settings.retain_transcript_days,
@@ -352,13 +362,56 @@ def elder_line_link_code(elder_id: str, osm: OsmDep, deps: DepsDep) -> dict[str,
 
 
 @router.get("/elders/{elder_id}/line")
-def elder_line(elder_id: str, osm: OsmDep, deps: DepsDep) -> dict[str, bool]:
-    if dash.owned_elder(deps.repo, osm.id, elder_id) is None:
+def elder_line(elder_id: str, osm: OsmDep, deps: DepsDep) -> dict[str, Any]:
+    elder = dash.owned_elder(deps.repo, osm.id, elder_id)
+    if elder is None:
         raise HTTPException(404, "not_found")
     return {
         "linked": deps.repo.get_elder_line(elder_id) is not None,
         "liff": bool(deps.settings.liff_id),
+        # calls by themselves at call_time (4 Dec); off by default for the demo account
+        "auto_call": auto_call.auto_on(deps, elder),
+        "call_time": elder.call_time,
     }
+
+
+class NoticeIn(BaseModel):
+    key: str | None = Field(default=None, max_length=20)
+
+
+@router.get("/notice")
+def get_notice(osm: OsmDep, deps: DepsDep) -> dict[str, Any]:
+    """Today's notice for the elders of this อสม. and the ready-made choices (4 Dec)."""
+    day = bangkok_day(datetime.now(UTC))
+    return {
+        "day": day,
+        "key": deps.repo.get_osm_notice(osm.id, day),
+        "choices": [{"key": k, "label": v[0], "text": v[1]} for k, v in NOTICES.items()],
+    }
+
+
+@router.put("/notice")
+def put_notice(body: NoticeIn, osm: OsmDep, deps: DepsDep) -> dict[str, Any]:
+    if body.key is not None and body.key not in NOTICES:
+        raise HTTPException(422, "unknown_notice")
+    day = bangkok_day(datetime.now(UTC))
+    deps.repo.put_osm_notice(osm.id, day, body.key)
+    metrics.count("osm_notice_set", notice=body.key or "none")
+    return {"ok": True, "day": day, "key": body.key}
+
+
+class AutoCallIn(BaseModel):
+    enabled: bool
+
+
+@router.post("/elders/{elder_id}/auto-call")
+def elder_auto_call(elder_id: str, body: AutoCallIn, osm: OsmDep, deps: DepsDep) -> dict[str, Any]:
+    """Turn calls by themselves at call_time on or off for one elder (Dashboard switch)."""
+    elder = dash.owned_elder(deps.repo, osm.id, elder_id)
+    if elder is None or not elder.consents.record_conversation:
+        raise HTTPException(404, "not_found")
+    auto_call.set_auto(deps, elder, body.enabled, "osm")
+    return {"ok": True, "auto_call": body.enabled}
 
 
 def ring_message(name: str, liff_id: str) -> dict[str, Any]:
@@ -430,9 +483,7 @@ class WithdrawIn(BaseModel):
 
 
 @router.post("/elders/{elder_id}/withdraw-consent")
-def withdraw_consent(
-    elder_id: str, body: WithdrawIn, osm: OsmDep, deps: DepsDep
-) -> dict[str, Any]:
+def withdraw_consent(elder_id: str, body: WithdrawIn, osm: OsmDep, deps: DepsDep) -> dict[str, Any]:
     """Consent (1) withdrawn by the อสม. who looks after the elder (Mymint, 3 Dec)."""
     elder = dash.owned_elder(deps.repo, osm.id, elder_id)
     if elder is None:

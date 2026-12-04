@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from datetime import datetime
 
 from app.domain.assistant_settings import AssistantSettings
+from app.domain.auto_call import AutoCall
 from app.domain.models import (
     CallResult,
     Elder,
@@ -40,6 +41,8 @@ class MemoryRepo:
         self.elder_codes: dict[str, tuple[str, datetime]] = {}  # code -> (elder, expires)
         self.elder_lines: dict[str, str] = {}  # LINE user -> elder
         self.transcripts: dict[tuple[str, str], list[TranscriptTurn]] = {}
+        self.auto_calls: dict[str, AutoCall] = {}
+        self.osm_notices: dict[tuple[str, str], str] = {}
 
     def clear_demo(self, osm_id: str) -> int:
         """Same contract as DynamoRepo.clear_demo: only the demo อสม. and their elders go."""
@@ -61,6 +64,7 @@ class MemoryRepo:
             }
             for e in elders:
                 self.assistant_settings.pop(e, None)
+                self.auto_calls.pop(e, None)
             self.followups = [f for f in self.followups if f.elder_id not in elders]
             self.pending_followups = {
                 k: item for k, item in self.pending_followups.items() if k[0] not in elders
@@ -318,3 +322,30 @@ class MemoryRepo:
 
     def get_elder_line(self, elder_id: str) -> str | None:
         return next((u for u, e in self.elder_lines.items() if e == elder_id), None)
+
+    def list_line_linked_elders(self) -> list[str]:
+        return sorted(set(self.elder_lines.values()))
+
+    def get_auto_call(self, elder_id: str) -> AutoCall | None:
+        a = self.auto_calls.get(elder_id)
+        return a.model_copy(deep=True) if a else None
+
+    def put_auto_call(self, elder_id: str, auto: AutoCall) -> None:
+        with self._lock:
+            self.auto_calls[elder_id] = auto.model_copy(deep=True)
+
+    def update_elder_call_time(self, elder_id: str, call_time: str) -> None:
+        with self._lock:
+            current = self.elders.get(elder_id)
+            if current is not None:
+                current.call_time = call_time
+
+    def put_osm_notice(self, osm_id: str, day: str, key: str | None) -> None:
+        with self._lock:
+            if key:
+                self.osm_notices[(osm_id, day)] = key
+            else:
+                self.osm_notices.pop((osm_id, day), None)
+
+    def get_osm_notice(self, osm_id: str, day: str) -> str | None:
+        return self.osm_notices.get((osm_id, day))

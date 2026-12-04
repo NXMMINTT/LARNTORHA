@@ -177,14 +177,17 @@ export const addFollowUp = (elderId: string, kind: FollowUpKind, note: string | 
 export const getFollowUps = (elderId: string) =>
   osm(() =>
     call<{ followups: FollowUp[]; pending?: PendingFollowUp[] }>(
-      "GET", `/v1/osm/elders/${seg(elderId)}/followups?days=30`, { auth: true },
+      "GET",
+      `/v1/osm/elders/${seg(elderId)}/followups?days=30`,
+      { auth: true },
     ),
   );
 
 export const updateFollowUpReview = (elderId: string, callId: string, action: ReviewAction) =>
   osm(() =>
     call("POST", `/v1/osm/elders/${seg(elderId)}/followup-review/${seg(callId)}`, {
-      auth: true, body: { action },
+      auth: true,
+      body: { action },
     }),
   );
 
@@ -303,7 +306,10 @@ export async function streamLiveTurn(
 
 /** While the phone rings: wake the elder's AgentCore session, fetch memory, get the fixed intro. */
 type WarmResult = { intro: string; address?: string; gender?: "male" | "female" };
-export const warmCall = (body: { call_id: string; elder_id?: string }, who: "osm" | "elder" = "osm") =>
+export const warmCall = (
+  body: { call_id: string; elder_id?: string },
+  who: "osm" | "elder" = "osm",
+) =>
   who === "elder"
     ? call<WarmResult>("POST", "/v1/elder/live/warm", {
         body: { call_id: body.call_id },
@@ -336,7 +342,8 @@ export async function synthesizeSpeech(
   const base = process.env.BACKEND_URL;
   const token = process.env.INTERNAL_API_TOKEN;
   if (!base || !token) throw new Error("BACKEND_URL and INTERNAL_API_TOKEN must be set");
-  const path = who === "elder" ? "/v1/elder/tts" : demoVoice ? "/v1/demo/voice/tts" : "/v1/demo/tts";
+  const path =
+    who === "elder" ? "/v1/elder/tts" : demoVoice ? "/v1/demo/voice/tts" : "/v1/demo/tts";
   const res = await fetch(`${base}${path}`, {
     method: "POST",
     headers: {
@@ -386,6 +393,13 @@ export const putAssistantSettings = (elderId: string, settings: AssistantSetting
   call<{ ok: boolean }>("PUT", `/v1/family/settings/${seg(elderId)}`, {
     auth: "family",
     body: settings,
+  });
+
+/** The family sets when น้องหลาน calls by itself, and turns it on or off (4 Dec). */
+export const putCallTime = (elderId: string, callTime: string, autoCall: boolean) =>
+  call<{ ok: boolean }>("PUT", `/v1/family/call-time/${seg(elderId)}`, {
+    auth: "family",
+    body: { call_time: callTime, auto_call: autoCall },
   });
 
 // What น้องหลาน remembers (AgentCore Memory), §00.2: families see, and delete, it.
@@ -461,8 +475,32 @@ export const createElderLineCode = (elderId: string) =>
 
 export const getElderLine = (elderId: string) =>
   osm(() =>
-    call<{ linked: boolean; liff: boolean }>("GET", `/v1/osm/elders/${seg(elderId)}/line`, {
+    call<{ linked: boolean; liff: boolean; auto_call?: boolean; call_time?: string }>(
+      "GET",
+      `/v1/osm/elders/${seg(elderId)}/line`,
+      {
+        auth: true,
+      },
+    ),
+  );
+
+/** The อสม.'s notice of the day (hot weather, PM2.5, rain, vaccine day), 4 Dec. */
+export type OsmNotice = {
+  day: string;
+  key: string | null;
+  choices: { key: string; label: string; text: string }[];
+};
+export const getOsmNotice = () =>
+  osm(() => call<OsmNotice>("GET", "/v1/osm/notice", { auth: true }));
+export const putOsmNotice = (key: string | null) =>
+  osm(() => call<{ ok: boolean }>("PUT", "/v1/osm/notice", { auth: true, body: { key } }));
+
+/** Calls by themselves at call_time on/off for one elder (4 Dec). */
+export const setAutoCall = (elderId: string, enabled: boolean) =>
+  osm(() =>
+    call<{ ok: boolean; auto_call: boolean }>("POST", `/v1/osm/elders/${seg(elderId)}/auto-call`, {
       auth: true,
+      body: { enabled },
     }),
   );
 

@@ -10,6 +10,7 @@ import { FAMILY_COOKIE } from "@/lib/constants";
 import type { AssistantSettingsData } from "@/lib/types";
 
 import { withdrawConsentFamilyAction } from "./actions";
+import { CallTimeForm } from "./CallTimeForm";
 import { SettingsForm } from "./SettingsForm";
 
 export const metadata: Metadata = { title: "ตั้งค่าน้องหลาน", robots: { index: false } };
@@ -40,7 +41,10 @@ export default async function FamilySettingsPage({
     <div className="theme-public flex flex-1 flex-col">
       <SiteHeader />
       <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 py-6">
-        <Link href="/family" className="inline-flex min-h-11 items-center text-[16px] font-semibold text-brand-600 underline">
+        <Link
+          href="/family"
+          className="inline-flex min-h-11 items-center text-[16px] font-semibold text-brand-600 underline"
+        >
           ← กลับไปหน้าข้อมูลผู้สูงอายุ
         </Link>
         <h1 className="m-0 text-2xl font-bold text-brand-900">
@@ -49,6 +53,14 @@ export default async function FamilySettingsPage({
         {data ? (
           <>
             <div className="rounded-3xl border border-line bg-white p-5 shadow-sm">
+              {data.call_time && data.call_times && (
+                <CallTimeForm
+                  elderId={elderId}
+                  callTime={data.call_time}
+                  autoCall={data.auto_call ?? false}
+                  times={data.call_times}
+                />
+              )}
               <SettingsForm elderId={elderId} data={data} />
             </div>
             <WithdrawConsent

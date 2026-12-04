@@ -236,6 +236,23 @@ Resources:
             Condition: { StringEquals: { aws:SourceAccount: !Ref AWS::AccountId } }
       ManagedPolicyArns:
         - arn:aws:iam::aws:policy/service-role/AmazonECSInfrastructureRoleforExpressGatewayServices
+      # 4 Dec: two deploys (b31) rolled back at PRODUCTION_TRAFFIC_SHIFT because this role was
+      # refused elasticloadbalancing:ModifyRule on our listener rule, although the managed policy
+      # allows it for AmazonECSManaged=true resources (the rule and target groups carry that tag).
+      # Approved by มายมิ้น 4 Dec: allow exactly the traffic-shift call on our rule and our two
+      # target groups, nothing wider (no "*"). The ids are of the Express gateway ALB of this stack.
+      Policies:
+        - PolicyName: traffic-shift-our-rule
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ShiftTrafficOnOurRule
+                Effect: Allow
+                Action: elasticloadbalancing:ModifyRule
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:elasticloadbalancing:${AWS::Region}:${AWS::AccountId}:listener-rule/app/ecs-express-gateway-alb-81eeca33/4cfe3e980fd2c431/8887bea62807edd1/3b93b44d1502fd6c"
+                  - !Sub "arn:${AWS::Partition}:elasticloadbalancing:${AWS::Region}:${AWS::AccountId}:targetgroup/ecs-gateway-tg-09e98e27789107d30/9959448ca8fd5be7"
+                  - !Sub "arn:${AWS::Partition}:elasticloadbalancing:${AWS::Region}:${AWS::AccountId}:targetgroup/ecs-gateway-tg-0e1fc010921413335/512d87850c9af78e"
 
   # ---------------------------------------------------------------- compute
   Cluster:
@@ -289,6 +306,9 @@ Resources:
             - { Name: ENV, Value: production }
             - { Name: DEMO_MODE, Value: "true" }
             - { Name: SEED_DEMO, Value: "true" }
+            # มายมิ้น 4 Dec: keep the conversation of yellow/red calls 30 days for the อสม. (consent (1),
+            # every read logged); green calls keep the summary only (backend/app/services/calls.py 4a).
+            - { Name: RETAIN_TRANSCRIPT_DAYS, Value: "30" }
             - { Name: REPO_DRIVER, Value: !Ref RepoDriver }
             - { Name: DYNAMODB_TABLE, Value: !Ref Table }
             - { Name: AWS_REGION, Value: !Ref AWS::Region }

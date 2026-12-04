@@ -67,12 +67,70 @@ def medicine_answered(pairs: list[tuple[str, str]]) -> bool:
     return False
 
 
+# ---- listen first (4 Dec, มายมิ้น: "ถามจี้เกินไป อยากให้ฟังเยอะๆ"). Same rules as
+# backend/app/ai/listening.py, which also enforces them on what the model writes; keep alike.
+TELLING_CHARS = 18
+_CLOSING = re.compile(
+    r"^(ก็)?(ดี|โอเค|เรื่อยๆ|เรื่อย ๆ|สบายดี|ปกติ|เหมือนเดิม|ไม่มีอะไร|อือ|อืม|อื้อ|จ้ะ|จ้า|ค่ะ|ครับ|"
+    r"เออ|ใช่|ไม่|ไม่รู้|ไม่ได้ทำอะไร|ก็งั้นแหละ|ก็งั้นๆ|ก็งั้น ๆ)(นะ|แหละ|จ้ะ|จ้า|ค่ะ|ครับ|ๆ|\s)*$"
+)
+_ASKS_BACK = re.compile(
+    r"(ไหม|มั้ย|หรือยัง|หรือเปล่า|รึเปล่า|บ้าง|อะไร|ยังไง|ทำไม|เมื่อไร|ที่ไหน|ใคร|เหรอ|หรอ)\s*(จ๊ะ|จ้ะ|ล่ะ|นะ)?\s*\??\s*$|\?"
+)
+_NEGATIVE = re.compile(
+    r"ปวด|เจ็บ|ไม่สบาย|ป่วย|เหนื่อย|นอนไม่หลับ|เวียน|ไข้|ล้ม|เหงา|เศร้า|ตาย|ร้องไห้|ทุกข์|กลุ้ม|"
+    r"เครียด|เสียใจ|คิดถึง|ไม่มีใคร|อยู่คนเดียว|ห่วง|กังวล|แย่|ลำบาก|เบื่อ|จากไป|โดนโกง|ทะเลาะ"
+)
+
+
+def _elder_since_ai(lines: list[tuple[str, str]]) -> str:
+    said: list[str] = []
+    for speaker, text in reversed(lines):
+        if speaker == "ai":
+            break
+        said.insert(0, text)
+    return " ".join(said).strip()
+
+
+def listen_note(lines: list[tuple[str, str]]) -> str | None:
+    """What the next reply should do with the elder's last words: listen, open a new topic, or
+    keep the mood. None for the opening (it always asks how the elder is)."""
+    if not any(speaker == "ai" for speaker, _ in lines):
+        return None
+    said = _elder_since_ai(lines)
+    if not said:
+        return None
+    compact = re.sub(r"\s+", "", said)
+    notes: list[str] = []
+    if _CLOSING.match(said) or len(compact) <= 6:
+        notes.append("ผู้สูงอายุตอบสั้นแบบจบเรื่อง ชวนคุยเรื่องใหม่ที่เบา ๆ ด้วยคำถามสั้น ๆ 1 คำถาม")
+    elif _ASKS_BACK.search(said):
+        notes.append("ผู้สูงอายุถามกลับ ตอบสั้น ๆ ตามจริงก่อน")
+    elif len(compact) > TELLING_CHARS:
+        recent = [t for sp, t in lines if sp == "ai"][-2:]
+        if any(_QUESTION.search(q) for line in recent for q in _sentences(line)):
+            notes.append("ผู้สูงอายุกำลังเล่าเรื่อง รอบนี้ห้ามถาม ให้ตอบรับหรือสะท้อนสิ่งที่เล่า 1 ประโยคสั้น ๆ")
+        else:
+            notes.append("ผู้สูงอายุกำลังเล่าเรื่อง ตอบรับหรือสะท้อนสั้น ๆ ถามได้ไม่เกิน 1 คำถามต่อจากเรื่องที่เล่า")
+    if _NEGATIVE.search(said) and not re.search(r"(ไม่|บ่)(ได้)?(ปวด|เจ็บ|เหงา|เศร้า)", said):
+        if _ASKS_BACK.search(said):  # a question first gets its answer (eval_health, 4 Dec)
+            notes.append("ห้ามใช้คำดีใจ")
+        else:
+            notes.append("เรื่องที่เล่าไม่สบายใจหรือไม่สบาย ห้ามใช้คำดีใจ ตอบรับด้วยความเป็นห่วง")
+    if notes:
+        notes.append("ต้องพูดตอบอย่างน้อย 1 ประโยคเสมอ แม้จะเรียกเครื่องมือ")
+    return " · ".join(notes) or None
+
+
 def guide_note(history: Iterable[tuple[str, str]]) -> str | None:
     """A short Thai instruction for the next reply, or None when nothing needs saying."""
     lines = list(history)
     counts = asked(lines)
     ai_turns = sum(1 for speaker, _ in lines if speaker == "ai")
     notes: list[str] = []
+    listen = listen_note(lines)
+    if listen:
+        notes.append(listen)
     med = counts["medicine"]
     if med and medicine_answered(lines):
         notes.append(

@@ -16,6 +16,7 @@ from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from app.ai import listening
 from app.ai.agentcore import AgentRuntime, unclear_line
 from app.ai.analyzer import AnalysisContext
 from app.ai.bedrock_client import ConverseClient
@@ -191,6 +192,7 @@ LINES: dict[Gender, dict[str, str]] = {
         "1323": URGENT_1323,
         "anyone_there": "ตอนนี้มีใครอยู่ด้วยไหมครับ",
         "intro": "สวัสดีครับ ผม{name} ผู้ช่วย AI ที่ลูกหลานสมัครไว้ครับ",
+        "intro_short": "สวัสดีครับ{elder} ผม{name} ผู้ช่วย AI ครับ",
         "script_open": "สวัสดีครับ {elder} ผมชื่อน้องหลาน เป็นผู้ช่วย AI ที่ลูกหลานสมัครไว้"
         "ให้โทรมาถามไถ่ทุกวันครับ วันนี้เป็นยังไงบ้างครับ",
         "script_meds": "วันนี้กินยาตามเวลาแล้วหรือยังครับ",
@@ -203,6 +205,7 @@ LINES: dict[Gender, dict[str, str]] = {
         "1323": "ถ้ารู้สึกไม่ไหว โทรคุยกับสายด่วนสุขภาพจิต 1323 ได้ตลอด 24 ชั่วโมงนะคะ",
         "anyone_there": "ตอนนี้มีใครอยู่ด้วยไหมคะ",
         "intro": "สวัสดีค่ะ หนู{name} ผู้ช่วย AI ที่ลูกหลานสมัครไว้ค่ะ",
+        "intro_short": "สวัสดีค่ะ{elder} หนู{name} ผู้ช่วย AI ค่ะ",
         "script_open": "สวัสดีค่ะ {elder} หนูชื่อน้องหลาน เป็นผู้ช่วย AI ที่ลูกหลานสมัครไว้"
         "ให้โทรมาถามไถ่ทุกวันค่ะ วันนี้เป็นยังไงบ้างคะ",
         "script_meds": "วันนี้กินยาตามเวลาแล้วหรือยังคะ",
@@ -266,12 +269,36 @@ INTRO_DONE = (
 )
 
 
-def intro_line(assistant_name: str | None = None, gender: object = "male") -> str:
+_KIN = re.compile(r"^(คุณยาย|คุณตา|ยาย|ตา|ป้า|ลุง|แม่ใหญ่|พ่อใหญ่)")
+
+
+def intro_line(
+    assistant_name: str | None = None,
+    gender: object = "male",
+    returning: bool = False,
+    address: str | None = None,
+) -> str:
     """The first piece of every call: a greeting and the AI disclosure (§00.2). Fixed per
-    assistant name and voice, so its audio sits in the TTS cache and plays the moment the call is
-    answered."""
+    assistant name, voice and address, so its audio sits in the TTS cache and plays the moment
+    the call is answered. The first call says it in full; later calls are shorter (4 Dec):
+    "สวัสดีครับยาย ผมน้องหลาน ผู้ช่วย AI ครับ" (still "AI" in the first sentence)."""
     name = (assistant_name or "").strip() or "น้องหลาน"
-    return line("intro", gender).format(name=name)
+    if not returning:
+        return line("intro", gender).format(name=name)
+    addr = (address or "").strip()
+    kin = _KIN.match(addr)
+    elder = (kin.group(1) if kin else addr)[:20]
+    return re.sub(r"\s+", " ", line("intro_short", gender).format(name=name, elder=elder)).strip()
+
+
+# The shorter intro after the first call (4 Dec): "สวัสดีครับยาย ผมน้องหลาน ผู้ช่วย AI ครับ".
+_SHORT_INTRO = re.compile(r"^สวัสดี(ครับ|ค่ะ)[^\s\[\]]{0,20} (ผม|หนู)[^\s\[\]]{2,20} ผู้ช่วย AI (ครับ|ค่ะ)$")
+
+
+def is_intro(text: str) -> bool:
+    """A fixed intro (full or short), e.g. for the /demo warm voice cue."""
+    t = text.strip()
+    return t in (intro_line(), intro_line(None, "female")) or bool(_SHORT_INTRO.match(t))
 
 
 _GREETING = re.compile(r"^\s*สวัสดี(ครับ|ค่ะ|คะ)?\s*")
@@ -401,7 +428,7 @@ def agent_turn(
         return None
     text = fix_endings(text, g)  # the words always match the voice
     if any(t.speaker == "ai" for t in history):
-        text = one_question(text, urgent)
+        text = listening.apply(one_question(text, urgent), history, g, urgent)
     text = with_urgent(text, urgent, self_harm, g)
     return LiveTurn(
         "ai", ensure_ai_intro(text, history, g), end or reply.end, "bedrock", urgent, reply.urgent
@@ -516,6 +543,24 @@ def agent_turn_stream(
     end = False
     flagged = False
     asked = False  # one question per reply: what comes after it is not spoken
+    # Listen first (4 Dec): no question while the elder keeps telling, no happy word after a sad
+    # line, no acknowledgement twice. Never after an urgent word.
+    no_q = not urgent and listening.listen_only(history)
+    sad = not urgent and listening.negative(listening.elder_since_ai(history))
+    used = listening.said_before(history)
+    dropped = False
+    finished = False  # the runtime ended the turn normally ("done")
+
+    def allowed(text: str) -> bool:
+        nonlocal dropped, asked
+        if urgent or listening.keep_sentence(text, no_q, sad, used):
+            used.add(re.sub(r"\s+", "", text))
+            return True
+        dropped = True
+        if no_q and is_question(text):
+            asked = True  # a question here is not said, and nothing after it either
+        return False
+
     try:
         for event in runtime.turn_stream(elder_id, profile, list(history)):
             if event.get("type") == "delta" and isinstance(event.get("text"), str):
@@ -525,7 +570,9 @@ def agent_turn_stream(
                 ready, buffer = split_ready(buffer)
                 for piece in ready:
                     text = fix_endings(_speakable(piece, not said), g)
-                    if text and text not in safety:
+                    if asked:
+                        break
+                    if text and text not in safety and allowed(text):
                         said.append(text)
                         yield {"type": "sentence", "text": text}
                         asked = not urgent and is_question(text)
@@ -536,6 +583,7 @@ def agent_turn_stream(
             elif event.get("type") == "done":
                 end = bool(event.get("end")) or END_MARK in str(event.get("text", ""))
                 flagged = bool(event.get("urgent"))
+                finished = True
     except Exception as e:  # runtime failure: fall back only if nothing was said yet
         log.warning("live_call_agentcore_stream_failed error=%s", type(e).__name__)
         if not said and not safety:
@@ -545,9 +593,15 @@ def agent_turn_stream(
         buffer = ""  # the rest of the reply after the question is dropped
     end = end or END_MARK in buffer
     last = fix_endings(_speakable(buffer, not said), g)
-    if last and last not in safety:
+    if last and last not in safety and allowed(last):
         said.append(last)
         yield {"type": "sentence", "text": last}
+    if not said and not safety and (dropped or (finished and not end)):
+        # Everything the model wrote broke a listening rule, or it only called a tool and said
+        # nothing (4 Dec eval): a short reflection at once instead of a slow fallback.
+        reflect = listening.reflection(history, g)
+        said.append(reflect)
+        yield {"type": "sentence", "text": reflect}
     if not said and not safety:
         yield from _whole(fallback())
         return
@@ -606,7 +660,7 @@ def next_turn(
     if role == "ai":
         text = fix_endings(text, g)
     if role == "ai" and any(t.speaker == "ai" for t in history):
-        text = one_question(text, urgent)
+        text = listening.apply(one_question(text, urgent), history, g, urgent)
     if role == "ai":
         text = with_urgent(text, urgent, self_harm, g)
     if role == "ai":

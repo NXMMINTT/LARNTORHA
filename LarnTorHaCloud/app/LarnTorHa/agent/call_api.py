@@ -107,7 +107,8 @@ def call_over() -> bool:
 
 
 PROFILE_TOOL_ID = "website-profile-0"
-MAX_HISTORY = 60
+SAY_SOMETHING = "พูดตอบรับหรือสะท้อนสิ่งที่ผู้สูงอายุเพิ่งเล่า 1 ประโยคสั้น ๆ ตอนนี้เลย"
+MAX_HISTORY = 30  # 4 Dec: a shorter replay is a faster turn; the guide still sees the medicine question
 # The website saw low Transcribe confidence or a garbled run in the elder's last line (feedback 30 Nov).
 UNCLEAR_NOTE = ("ระบบถอดเสียงประโยคล่าสุดไม่มั่นใจ อาจได้ยินผิด ห้ามตอบเหมือนเข้าใจแล้ว ห้ามลา "
                 "ให้ถามทวนสั้น ๆ จากคำที่พอจับได้ เช่น 'ยายหมายถึง…ใช่ไหม{q}' หรือขอให้พูดอีกครั้ง")
@@ -135,6 +136,8 @@ def _profile(raw: object) -> dict | None:
         "last_story": (str(raw["last_story"])[:300] if raw.get("last_story") else None),
         "family_question": (str(raw["family_question"])[:120] if raw.get("family_question") else None),
         "family_note": (str(raw["family_note"])[:400] if raw.get("family_note") else None),
+        # The อสม.'s notice of the day (4 Dec), a ready-made line; gone once said in this call.
+        "osm_notice": (str(raw["osm_notice"])[:160] if raw.get("osm_notice") else None),
         # The voice the family picked (2 Dec): "female" = หนู/ค่ะ/คะ, anything else = male ผม/ครับ (default).
         "voice": "female" if raw.get("voice") == "female" else "male",
         "consent": {"two_q": bool(raw.get("consent_2q")), "record_audio": False},
@@ -216,6 +219,9 @@ def live_turn(payload: dict, agent_factory=build_agent) -> dict:
     agent = agent_factory(elder["voice"], quiet=True, messages=messages)
     result = agent(prompt)
     reply = str(result).strip()
+    if not reply and not call_over():  # only a tool call, no words (4 Dec eval): one short line
+        result = agent(f"{tools.SYSTEM_TAG} {SAY_SOMETHING}")
+        reply = str(result).strip()
     urgent = tools.CALL["urgent"][0] if tools.CALL["urgent"] else None
     return {"text": reply, "end": call_over(), "urgent": urgent, "agent_ms": _ms(started),
             "usage": _usage(result)}
@@ -252,6 +258,16 @@ async def live_turn_stream(payload: dict, agent_factory=build_agent):
         elif isinstance(event, dict) and "result" in event:
             result = event["result"]
     text = "".join(parts).strip() or (str(result).strip() if result is not None else "")
+    if not text and not call_over():  # only a tool call, no words (4 Dec eval): one short line
+        async for event in agent.stream_async(f"{tools.SYSTEM_TAG} {SAY_SOMETHING}"):
+            if isinstance(event, dict) and isinstance(event.get("data"), str) and event["data"]:
+                if first_ms is None:
+                    first_ms = _ms(started)
+                parts.append(event["data"])
+                yield {"type": "delta", "text": event["data"]}
+            elif isinstance(event, dict) and "result" in event:
+                result = event["result"]
+        text = "".join(parts).strip()
     urgent = tools.CALL["urgent"][0] if tools.CALL["urgent"] else None
     yield {"type": "done", "text": text, "end": call_over(), "urgent": urgent, "agent_ms": _ms(started),
            "first_ms": first_ms, "usage": _usage(result)}

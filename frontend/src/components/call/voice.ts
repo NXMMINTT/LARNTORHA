@@ -4,7 +4,9 @@
 // so a TTS outage never stalls the call.
 import { useCallback, useEffect, useRef } from "react";
 
-export const SLOW_MS = 1500; // past this without a reply, น้องหลาน says one short line (no silence)
+// Past this without a reply, น้องหลาน says one short acknowledgement from the TTS cache (no
+// silence). 4 Dec "ตอบช้า คิดนาน": 1500 -> 700 so the elder hears a voice within ~1.5 s.
+export const SLOW_MS = 700;
 
 /** A 1669/1323 safety sentence: barge-in never cuts or skips it (code review E6). */
 export const isSafetyLine = (text: string): boolean => /1669|1323/.test(text);
@@ -83,29 +85,44 @@ export function topicAck(said: string, gender: Gender = "male"): string | null {
 }
 
 /** A filler line for this mood, never the same one twice in a row. */
+/** Lines already said in this call: a set (4 Dec, no acknowledgement twice in a call) or just the last. */
+export type Said = string | null | ReadonlySet<string>;
+const lastOf = (said: Said): string | null =>
+  said === null || typeof said === "string" ? said : ([...said].at(-1) ?? null);
+const wasSaid = (said: Said, line: string): boolean =>
+  said === null ? false : typeof said === "string" ? said === line : said.has(line);
+
+/** Remember a line as said (moved to the end, so it counts as the last one). */
+export function noteAck(said: Set<string>, line: string): void {
+  said.delete(line);
+  said.add(line);
+}
+
 export function pickFiller(
-  last: string | null,
+  last: Said,
   mood: Mood = "general",
   random = Math.random,
   gender: Gender = "male",
 ): string {
   const moods = FILLER_MOODS_BY[gender];
-  const pool = moods[mood].filter((f) => f !== last);
+  // Unused lines first; once all were said, anything but the last one.
+  const fresh = moods[mood].filter((f) => !wasSaid(last, f));
+  const pool = fresh.length ? fresh : moods[mood].filter((f) => f !== lastOf(last));
   return pool[Math.floor(random() * pool.length)] ?? moods[mood][0];
 }
 
 /**
  * What น้องหลาน says while thinking, once per turn: a line about what the elder just said when a
- * topic is clear, else a filler of the right mood. Never the same line twice in a row.
+ * topic is clear, else a filler of the right mood. Not a line said before in this call (4 Dec).
  */
 export function ackFor(
   said: string,
-  last: string | null,
+  last: Said,
   random = Math.random,
   gender: Gender = "male",
 ): { text: string; kind: "ack_topic" | "filler" } {
   const topic = topicAck(said, gender);
-  if (topic && topic !== last) return { text: topic, kind: "ack_topic" };
+  if (topic && !wasSaid(last, topic)) return { text: topic, kind: "ack_topic" };
   return { text: pickFiller(last, moodOf(said), random, gender), kind: "filler" };
 }
 

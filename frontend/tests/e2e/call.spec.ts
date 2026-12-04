@@ -104,7 +104,8 @@ test("call: answered after ringing → the AI intro starts within 1 s (answer_ms
   const tapped = Date.now();
   await page.getByRole("button", { name: "รับสาย" }).click();
   // The fixed intro (it says น้องหลาน is an AI) comes at once, not after the model.
-  await expect(page.getByText("ผู้ช่วย AI ที่ลูกหลานสมัครไว้ครับ")).toBeVisible({ timeout: 1000 });
+  // ยายสมศรี already answered calls: the shorter intro after the first call (4 Dec), still "AI"
+  await expect(page.getByText(/ผม.*ผู้ช่วย AI ครับ/).first()).toBeVisible({ timeout: 1000 });
   expect(Date.now() - tapped).toBeLessThan(1500);
   await expect(micPanel(page)).toBeVisible({ timeout: 40_000 }); // the rest of the opening, then listening
   await sayTyped(page, "สบายดีจ้า");
@@ -113,7 +114,10 @@ test("call: answered after ringing → the AI intro starts within 1 s (answer_ms
   await expect(page.getByText(/ส่งสรุปแล้ว · สถานะ/)).toBeVisible({ timeout: 40_000 });
 
   const csv = await (await page.request.get("/dashboard/test-report/csv?days=1")).text();
-  const [head, row] = csv.replace(/^\uFEFF/, "").trim().split("\r\n");
+  const [head, row] = csv
+    .replace(/^\uFEFF/, "")
+    .trim()
+    .split("\r\n");
   const ms = Number(row.split(",")[head.split(",").indexOf("answer_ms")]);
   expect(ms).toBeGreaterThanOrEqual(0);
   expect(ms).toBeLessThan(1000);
@@ -135,9 +139,11 @@ test("call: elder stays quiet → gentle nudge, then 'still there?', then a warm
   await page.getByRole("button", { name: "ให้น้องหลานโทรมา (ทดสอบ)" }).click();
   await page.getByRole("button", { name: "รับสาย" }).click();
   // Nobody speaks: a soft nudge first (not "I didn't hear you").
-  await expect(page.getByText(/ไม่รีบนะครับ|แล้วยังไงต่อครับ|ผมรอฟังอยู่นะครับ|ค่อย ๆ นึกได้เลยครับ/)).toBeVisible({
-    timeout: 60_000,
-  });
+  await expect(page.getByText(/ไม่รีบนะครับ|แล้วยังไงต่อครับ|ผมรอฟังอยู่นะครับ|ค่อย ๆ นึกได้เลยครับ/)).toBeVisible(
+    {
+      timeout: 60_000,
+    },
+  );
   await expect(page.getByText(/ยังได้ยินผมอยู่ไหมครับ|ยังอยู่ในสายไหมครับ/)).toBeVisible({
     timeout: 60_000,
   });

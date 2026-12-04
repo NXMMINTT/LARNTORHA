@@ -61,7 +61,7 @@ function LevelBadge({ level }: { level: Level }) {
 function med(d: FamilyDay): string {
   if (d.med_taken === true) return "กินยาแล้ว";
   if (d.med_taken === false) return "ยังไม่ได้กินยา";
-  return "ไม่ได้ยืนยันเรื่องยา";
+  return "วันนี้ไม่ได้คุยเรื่องยา";
 }
 
 const isCall = (d: FamilyElder["days"][number]): d is FamilyDay => d.level !== "none";

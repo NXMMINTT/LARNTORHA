@@ -8,6 +8,8 @@ import {
   addFollowUp,
   createElderLineCode,
   ringElder,
+  setAutoCall,
+  putOsmNotice,
   completeTask,
   createLineLinkCode,
   resolveCall,
@@ -125,6 +127,42 @@ export async function ringElderAction(
   }
 }
 
+/** The notice of the day น้องหลาน slips into today's calls once (4 Dec). */
+export async function osmNoticeAction(
+  _prev: ElderLineState,
+  fd: FormData,
+): Promise<ElderLineState> {
+  const key = String(fd.get("notice") ?? "");
+  if (key && !/^[a-z0-9_]{1,20}$/.test(key)) return { ok: false, message: "ข้อมูลไม่ถูกต้อง" };
+  try {
+    await putOsmNotice(key || null);
+    revalidatePath("/dashboard");
+    return {
+      ok: true,
+      message: key ? "บันทึกแล้ว น้องหลานจะบอกในสายวันนี้ 1 ครั้ง" : "ยกเลิกประกาศของวันนี้แล้ว",
+    };
+  } catch {
+    return { ok: false, message: "บันทึกไม่สำเร็จ กรุณาลองใหม่" };
+  }
+}
+
+/** Calls by themselves at call_time on/off (Dashboard switch, 4 Dec). */
+export async function autoCallAction(_prev: ElderLineState, fd: FormData): Promise<ElderLineState> {
+  const elderId = String(fd.get("elder_id") ?? "");
+  const enabled = String(fd.get("enabled") ?? "") === "true";
+  if (!ID.test(elderId)) return { ok: false, message: "ข้อมูลไม่ถูกต้อง" };
+  try {
+    await setAutoCall(elderId, enabled);
+    revalidatePath(`/dashboard/elders/${elderId}`);
+    return {
+      ok: true,
+      message: enabled ? "เปิดโทรอัตโนมัติตามเวลาแล้ว" : "ปิดโทรอัตโนมัติแล้ว (ยังกดส่งเองได้)",
+    };
+  } catch {
+    return { ok: false, message: "บันทึกไม่สำเร็จ กรุณาลองใหม่" };
+  }
+}
+
 /** Consent (1) withdrawn by the อสม. (the page asked twice). Ownership is checked by the backend. */
 export async function withdrawConsentOsmAction(elderId: string): Promise<WithdrawState> {
   try {
@@ -132,7 +170,10 @@ export async function withdrawConsentOsmAction(elderId: string): Promise<Withdra
     revalidatePath(`/dashboard/elders/${encodeURIComponent(elderId)}`);
     revalidatePath("/dashboard");
     if (!r.ok) {
-      return { ok: false, message: "ถอนแล้ว น้องหลานหยุดโทรแล้ว แต่ลบข้อมูลบางส่วนไม่สำเร็จ กรุณากดยืนยันอีกครั้ง" };
+      return {
+        ok: false,
+        message: "ถอนแล้ว น้องหลานหยุดโทรแล้ว แต่ลบข้อมูลบางส่วนไม่สำเร็จ กรุณากดยืนยันอีกครั้ง",
+      };
     }
     return { ok: true, message: "ถอนความยินยอมแล้ว", at: r.withdrawn_at };
   } catch (e) {

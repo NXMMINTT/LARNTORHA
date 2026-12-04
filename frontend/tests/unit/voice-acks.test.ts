@@ -9,6 +9,8 @@ import {
   isSafetyLine,
   moodOf,
   nextUnused,
+  noteAck,
+  pickFiller,
   NUDGES,
   topicAck,
   withName,
@@ -61,5 +63,21 @@ describe("isSafetyLine", () => {
     expect(isSafetyLine("โทรคุยกับสายด่วนสุขภาพจิต 1323 ได้ตลอด 24 ชั่วโมงนะครับ")).toBe(true);
     expect(isSafetyLine("วันนี้กินข้าวแล้วหรือยังครับ")).toBe(false);
     expect(FILLERS.some(isSafetyLine)).toBe(false);
+  });
+});
+describe("no acknowledgement twice in one call (4 Dec)", () => {
+  it("picks only unused fillers until the pool runs out", () => {
+    const said = new Set<string>();
+    const pool = FILLER_MOODS_BY.male.general;
+    for (let i = 0; i < pool.length; i++) noteAck(said, pickFiller(said, "general", Math.random, "male"));
+    expect(said.size).toBe(pool.length);
+    // all used: anything but the last one
+    const last = [...said].at(-1);
+    expect(pickFiller(said, "general", () => 0.99, "male")).not.toBe(last);
+  });
+  it("a topic acknowledgement already said becomes a filler", () => {
+    const first = ackFor("วันนี้ไปตลาดมา", new Set(), Math.random, "male");
+    const said = new Set([first.text]);
+    expect(ackFor("วันนี้ไปตลาดมา", said, Math.random, "male").text).not.toBe(first.text);
   });
 });

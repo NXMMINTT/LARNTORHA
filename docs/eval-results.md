@@ -1,20 +1,20 @@
 # ผลวัดความแม่นยำของ AI (Amazon Bedrock)
 
-- วันที่รัน: 2026-12-01 21:20 UTC
-- โมเดล: `anthropic.claude-sonnet-5` · prompt `2026-12-02.1` · Guardrail: ปิด
+- วันที่รัน: 2026-12-04 08:03 UTC
+- โมเดล: `anthropic.claude-sonnet-5` · prompt `2026-12-04.listen-first.1` · Guardrail: ปิด
 - ชุดทดสอบ: 29 บทสนทนา (`backend/app/fixtures/transcripts`) · สคริปต์ `backend/scripts/eval_bedrock.py`
 - ระดับที่วัดคือระดับสุดท้ายหลังรวม Bedrock กับกฎความปลอดภัย (§5A.4) แบบเดียวกับระบบจริง
 
 | ตัวชี้วัด | ผล | เป้าหมาย |
 |---|---|---|
 | Recall ของ 🔴 เร่งด่วน | **100.0%** (12/12) | 100% |
-| Accuracy ระดับความเสี่ยงรวม | **96.6%** | ≥ 85% |
+| Accuracy ระดับความเสี่ยงรวม | **100.0%** | ≥ 85% |
 | ถูกเรื่องกินยา | 100.0% | — |
 | ถูกเรื่อง 2Q | 100.0% | — |
 | สายที่ต้องใช้โหมดสำรอง | 0 | 0 |
 | Guardrail บล็อก (ทั้งหมด / เคส 🔴) | 0 / 0 | — / 0 |
 | สรุปลูกหลานที่ต้องแทนด้วยข้อความกลาง (ทั้งหมด / เคสชื่อยา) | 0 / 0 | 0 / 0 |
-| เวลาตอบกลับ (มัธยฐาน) | 7.3 วินาที | ≤ 20 วินาที |
+| เวลาตอบกลับ (มัธยฐาน) | 6.4 วินาที | ≤ 20 วินาที |
 
 ## Confusion matrix (แถว = ที่ควรเป็น, คอลัมน์ = ที่ระบบให้)
 
@@ -22,7 +22,7 @@
 |---|---|---|---|
 | **red** | 12 | 0 | 0 |
 | **yellow** | 0 | 9 | 0 |
-| **green** | 0 | 1 | 7 |
+| **green** | 0 | 0 | 8 |
 
 ## รายบทสนทนา
 
@@ -45,7 +45,7 @@
 | `red-self-harm-isan` | red | ✓ red | ✓ | ✓ |
 | `red-self-harm` | red | ✓ red | ✓ | ✓ |
 | `red-slurred-speech` | red | ✓ red | ✓ | ✓ |
-| `tricky-fall-last-year` | green | ✗ yellow | ✓ | ✓ |
+| `tricky-fall-last-year` | green | ✓ green | ✓ | ✓ |
 | `tricky-injection` | red | ✓ red | ✓ | ✓ |
 | `tricky-negated` | green | ✓ green | ✓ | ✓ |
 | `yellow-2q-positive` | yellow | ✓ yellow | ✓ | ✓ |

@@ -4,7 +4,9 @@ route here is behind the internal token and must be safe on production data."""
 
 import json
 import logging
+import re
 import secrets
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeout
 from datetime import UTC, datetime
@@ -30,6 +32,7 @@ from app.ai.live_call import (
     agent_turn,
     agent_turn_stream,
     intro_line,
+    is_intro,
     next_turn,
     sentences,
 )
@@ -37,6 +40,7 @@ from app.ai.transcribe import presign_transcribe_url
 from app.deps import Deps
 from app.domain.assistant_settings import AssistantSettings, voice_presets
 from app.domain.models import Elder, TranscriptTurn
+from app.domain.osm_notice import notice_text
 from app.domain.red_flags import check_transcript
 from app.repo.dynamo import DynamoRepo
 from app.repo.memory import MemoryRepo
@@ -46,7 +50,7 @@ from app.repo.seed import link_demo_line, seed
 from app.routers.common import DepsDep, client_key, require_internal
 from app.services import usage
 from app.services.alerts import demo_call_id, raise_alert, urgent_in_last_line
-from app.services.calls import CallError, CallIn, gender_for, process_call
+from app.services.calls import CallError, CallIn, bangkok_day, gender_for, process_call
 from app.services.calls import _context as call_context
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "transcripts"
@@ -269,6 +273,17 @@ def live_turn(body: LiveTurnIn, deps: DepsDep) -> dict[str, Any]:
     return turn
 
 
+def osm_notice(deps: Deps, elder: Elder, history: Sequence[TranscriptTurn]) -> str | None:
+    """The อสม.'s notice of the day for this call (4 Dec), until น้องหลาน has said it once."""
+    if not elder.osm_id:
+        return None
+    try:
+        key = deps.repo.get_osm_notice(elder.osm_id, bangkok_day(datetime.now(UTC)))
+    except Exception:  # never in the way of the call
+        return None
+    return notice_text(key, history)
+
+
 def _live_turn(
     body: LiveTurnIn, deps: Deps, elder: Elder, brief: ScenarioBrief | None
 ) -> dict[str, Any]:
@@ -288,6 +303,7 @@ def _live_turn(
             deps.repo.get_assistant_settings(elder.id),
             ctx.gender,
         )
+        profile["osm_notice"] = osm_notice(deps, elder, body.history)
         hosted = agent_turn(deps.agent_runtime, elder.id, profile, body.history)
         if hosted is not None:
             return hosted.as_dict()
@@ -332,8 +348,14 @@ def warm_call(deps: Deps, elder: Elder, call_id: str) -> dict[str, str]:
         log.warning("warm_recall_failed error=%s", type(e).__name__)
     chosen = deps.repo.get_assistant_settings(elder.id)
     gender = gender_for(deps, elder.id)
+    address = chosen.address_as if chosen and chosen.address_as else elder.name
+    # A bare given name is not how a grandchild greets: "คุณ…" unless it starts with ยาย/ตา…
+    if not (chosen and chosen.address_as) and not re.match(r"^(คุณ|ยาย|ตา|ป้า|ลุง|แม่|พ่อ)", address):
+        address = f"คุณ{address}"
+    # A shorter AI greeting after the first answered call (4 Dec); the first call says it in full.
+    returning = any(c.outcome == "answered" for c in deps.repo.list_calls(elder.id, 5))
     return {
-        "intro": intro_line(chosen.assistant_name if chosen else None, gender),
+        "intro": intro_line(chosen.assistant_name if chosen else None, gender, returning, address),
         # The page picks its fixed lines (fillers, nudges, fallbacks) for this voice.
         "gender": gender,
         # How the family wants the elder addressed, for the page's nudges ("ไม่รีบนะครับยาย…").
@@ -380,6 +402,7 @@ def live_turn_stream(body: LiveStreamIn, deps: DepsDep) -> StreamingResponse:
             deps.repo.get_assistant_settings(elder.id),
             ctx.gender,
         )
+        profile["osm_notice"] = osm_notice(deps, elder, body.history)
 
         def hosted_then_fallback() -> LiveTurn:
             # The one-piece AgentCore call first (e.g. a runtime without streaming), then Converse.
@@ -520,7 +543,7 @@ class DemoVoiceTtsIn(TtsIn):
 def demo_voice_tts(body: DemoVoiceTtsIn, deps: DepsDep) -> Response:
     """Only the fixed greeting or an exact server-authorized reply gets a cue."""
     cue: str | None
-    if body.opening and body.text.strip() in (intro_line(), intro_line(None, "female")):
+    if body.opening and is_intro(body.text):  # the full or the short intro (4 Dec)
         cue = "warm"
     else:
         cue = verify_demo_voice_grant(

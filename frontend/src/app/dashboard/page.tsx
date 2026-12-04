@@ -32,9 +32,11 @@ import {
 import { ElderAvatar } from "@/components/console/ElderAvatar";
 import { STATUS_LOOK, STRIPED } from "@/components/console/elderLook";
 import { LiveAlerts } from "@/components/osm/LiveAlerts";
+import { OsmNoticePanel } from "@/components/osm/OsmNoticePanel";
 import { WeeklyFollowUpsPanel } from "@/components/osm/WeeklyFollowUps";
 import {
   getDailyDigest,
+  getOsmNotice,
   getDashboard,
   getMe,
   getTesterConsent,
@@ -94,6 +96,7 @@ export default async function DashboardPage() {
     getWeeklyFollowUps().catch(() => null),
     getTesterConsent().catch(() => null),
   ]);
+  const notice = await getOsmNotice().catch(() => null);
   const c = data.counts;
   const unresolved = new Set(data.rows.filter((r) => !r.resolved).map((r) => r.elder_id));
   const visitFirst = digest.visit_first.filter((v) => unresolved.has(v.elder_id));
@@ -390,6 +393,7 @@ export default async function DashboardPage() {
       </div>
 
       <div className={`mt-5 flex flex-col gap-5 ${pad}`}>
+        {notice && <OsmNoticePanel data={notice} />}
         <FamilyPanel items={data.family_unlinked} />
         {weekly && <WeeklyFollowUpsPanel data={weekly} />}
         <AreaTrendPanel trend={data.trend} />

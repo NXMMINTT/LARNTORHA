@@ -4,6 +4,25 @@
 > 28 พ.ย. 2026 กลางวัน Kiro ทำงานแทน · ตั้งแต่ 28 พ.ย. ค่ำ Claude Code กลับมาทำคนเดียว (กฎเดิมใน `.kiro/steering/working-rules.md`)
 > ระบบจริง: ECS service `larntorha` (stack `larntorha-app`) · deploy: git archive → S3 `source/larntorha.zip` → CodeBuild `larntorha-images` (TAG) → update stack เปลี่ยน `ImageTag`
 
+## 4 ธ.ค. — รอบสุดท้ายก่อนปิด build: น้องหลานฟังเป็นหลัก · ทักสั้น · โทรเองตามเวลา (Claude Code)
+
+- **0. ModifyRule (มายมิ้นอนุมัติ 4 ธ.ค.):** inline policy `traffic-shift-our-rule` บน `larntorha-app-InfrastructureRole` ใน `infra/deploy/app.yaml`
+  อนุญาตแค่ `elasticloadbalancing:ModifyRule` บน listener rule ของเรา 1 อัน + target group 2 อัน (ไม่มี `*`) · ขั้นตอน: ลองแบบเดิม 1 ครั้ง → ล้มค่อยใส่ policy → ยังล้มหยุดรายงาน (ผลดูตาราง Deploy ล่าสุด)
+- **1. ฟังเป็นหลัก** (หลักการจากงานวิจัย CareCall เท่านั้น — `docs/CARECALL-PRINCIPLES.md`):
+  - ตัวคุมในโค้ด `backend/app/ai/listening.py`: ยายเล่าต่อเนื่อง → ถามได้ ≤ 1 ใน 3 รอบ · คำตอบรับไม่ซ้ำในสาย · เรื่องลบ → ตัดคำดีใจ · ถ้าตัดหมด/agent ไม่พูด → ประโยคสะท้อนสั้น
+  - prompt/guide ของ agent: ลำดับสาย, ถามใหม่เฉพาะตอนเงียบ/ตอบสั้นจบ/ถามกลับ/คำอันตราย, ความจำแยกระดับ (หวัดถามว่าหายยัง · โรคเรื้อรังไม่ถามเอง · "<อาการ>หายแล้ว" ปิดเรื่อง `services/calls.open_topics`), ห้ามชวน/สัญญาสิ่งที่ทำไม่ได้
+  - ข้อที่ไม่ได้คุย = "วันนี้ไม่ได้คุย" ไม่ทำให้เหลือง
+  - agent: ประวัติ ≤ 30 รอบ · ถ้าตอบว่าง (เรียกแค่เครื่องมือ) ขอให้พูดอีกครั้ง · ลอง `max_tokens=400` แล้ว agent ล้ม (MaxTokensReachedException) จึงเอาออก (v22)
+  - หน้าสาย: คำตอบรับจาก cache เล่นที่ 0.7 วิ (เดิม 1.5) · keep-warm ENABLED · recall_gate อยู่บน runtime แล้ว
+- **2. ทักสั้น:** สายแรกแนะนำเต็ม · สายถัดไป "สวัสดีครับยาย ผมน้องหลาน ผู้ช่วย AI ครับ" + เรื่องจากความจำ (`live_call.is_intro`)
+- **3. โทรเองตามเวลา:** `POST /v1/calls/auto/tick` (CALLS token) ทุก 5 นาที 07:00–18:55 จาก stack `larntorha-autocall` (`infra/deploy/autocall.yaml`: Lambda + EventBridge Scheduler หมดอายุ 9 ธ.ค.)
+  → ส่ง "น้องหลานโทรมา" ตาม `call_time` · 15 นาทีไม่รับส่งซ้ำ · อีก 15 นาทีการ์ด "ติดต่อไม่ได้" (`no_answer` ผ่าน pipeline เดิม) · ข้ามคนไม่มี consent (1) · สวิตช์รายคนบน Dashboard · ลูกหลานตั้งเวลา/เปิดปิดใน `/family/settings` · บัญชีเดโมปิดเป็นค่าเริ่มต้น
+- **4a. ประกาศวันนี้จาก อสม.** (ร้อนจัด / PM2.5 / ฝนหนัก / วันวัคซีน) เลือกจากรายการเท่านั้น ผ่านตัวกรองเดียวกับคำถามของลูกหลาน น้องหลานพูดครั้งเดียวต่อสาย
+- **4b. อสม. อ่านบทสนทนา:** เก็บเฉพาะสายเหลือง/แดง 30 วัน (`RETAIN_TRANSCRIPT_DAYS=30` + consent (1)) สายเขียวไม่เก็บ · ทุกการอ่าน log `transcript_read` + metric
+- **Eval:** Bedrock 29 ชุด red recall 100% (12/12) accuracy 100% (`docs/eval-results.md`) · ฟังเป็นหลัก 30/30 ทั้ง 2 เสียง 3 รอบ (`docs/eval-listening.md`; รันจริง 29/30 ข้อที่ตกเป็นบั๊กของตัววัด แก้แล้วนับใหม่) · eval_turns/health/ยา ทั้ง 2 เสียง: turns ผ่านครบ, สุขภาพ 8/10 (ชาย) 9/10 (หญิง), ยา 5/5
+- **Latency (agent ถึงประโยคแรก ไม่รวม STT/TTS):** ก่อน median 1505 ms / max 5455 ms · หลัง: eval ฟัง median 1213 ms, p90 1909 ms (`measure_latency` ดูตาราง Deploy) · บวกคำตอบรับจาก cache ที่ 0.7 วิ
+- **ค่าใช้จ่ายสะสม (ก่อนเครดิต):** $98.74 (พ.ย. $56.85 + 1–4 ธ.ค. ประมาณ $41.88)
+
 ## 3 ธ.ค. — Runtime examples → การ์ด (deploy b27 แล้ว; ตรวจซ้ำ 20:14 น.)
 
 - ต่อ catalog สมมติ 32 กรณีเข้า `BedrockAnalyzer` จริง ไม่ใช่มีแค่ tests/docs; เลือกไม่เกิน 4 ตัวอย่าง/6,500 characters ต่อ request จาก 28 answered-success cases ส่วน no-answer/pending/failure 4 กรณียังคุมด้วย backend
@@ -482,13 +501,13 @@ aws secretsmanager get-secret-value --secret-id "$ARN" --region ap-southeast-1 -
 - **B6 โทรเข้ามือถือจริง (เฟสสุดท้าย, มีค่าใช้จ่าย):** เลือกทาง (ก) Amazon Connect + เบอร์ (ต้องขอ/ซื้อเบอร์, เบอร์ไทยอาจไม่ทัน) หรือ (ข) Twilio + เบอร์สหรัฐฯ (สมัครบัญชี + ซื้อเบอร์ ~$1–2/เดือน + ค่าโทรออกไปไทยต่อนาที) — ผมยังไม่ได้ซื้อหรือสมัครอะไร
 - **คลังคำภาษาถิ่น:** ไฟล์จากกาย (2 ธ.ค.) ให้วางตามรูปแบบใน `backend/app/data/dialects/` หรือส่งมาให้ผมแปลง
 - **ตรวจความรู้สุขภาพ 20 เรื่อง** ใน `LarnTorHaCloud/app/LarnTorHa/data/health_tips.json` กับเอกสารกรมอนามัย/กรมการแพทย์ (หรือส่งเอกสาร PDF มาเพื่อทำ Knowledge Base) แล้วเปลี่ยน `verified` เป็น true
-- **เก็บบทสนทนาให้ อสม. อ่านย้อนหลังไหม** (`RETAIN_TRANSCRIPT_DAYS`, เช่น 7 วันช่วงทดสอบ) — §5A.6 ค่าเริ่มต้นไม่เก็บ ผมจึงยังไม่เปิด
+- ~~เก็บบทสนทนาให้ อสม. อ่านย้อนหลังไหม~~ → มายมิ้นตัดสินใจ 4 ธ.ค.: เก็บเฉพาะสายเหลือง/แดง 30 วัน + consent (1) + log ทุกการอ่าน
 - **เสียง preset เพิ่ม:** เลือกเสียงผู้ชายภาษาไทยจาก ElevenLabs Voice Library 1–2 เสียง (เพิ่มเข้าบัญชี) แล้วส่ง voice id มา → ใส่ `TTS_VOICE_PRESETS` (ตอนนี้มีแค่ Fee)
 - **ล็อกอินเว็บจริงเพื่อวัด latency ผ่านหน้าเว็บ** (กฎ: ต้องถามก่อนล็อกอินเว็บจริง) — หรือมายมิ้นลองโทร `/call` เอง 2–3 สาย แล้วดูที่ `/dashboard/test-report` (หลัง deploy รอบถัดไป)
 - **ราคา ElevenLabs ตามแพ็กเกจที่ใช้จริง** (ตอนนี้ใช้ $0.04/1,000 ตัวอักษรของ `eleven_v4_turbo`)
 - ตาราง DynamoDB `larntorha` (ว่าง สร้าง 21 พ.ย.) ไม่ได้ใช้ ตารางจริงคือของ stack `larntorha-app` — ลบได้ไหม
 - ข้อ 3: ผลลองเดโมเคส "เจ็บหน้าอก" บนเว็บจริงหลังเปิด Guardrail (ได้ 1669 ไหม การ์ดแดงเข้าไหม) — ยังไม่ได้รับผล
-- ECS `ModifyRule`: เลือก (ก) ไม่แก้ หรือ (ข) เพิ่ม inline policy
+- ~~ECS `ModifyRule`~~ → มายมิ้นเลือก (ข) inline policy เฉพาะ rule + target group ของเรา (4 ธ.ค.)
 
 ## ไอเดีย
 - การวิเคราะห์หลังวางสาย 9.1 วิ: ลองลด output (ฟิลด์ที่ยาว) หรือแยกส่วนที่ไม่เร่งด่วนไปทำทีหลัง ต้องรัน eval ให้ recall 🔴 ยัง 10/10

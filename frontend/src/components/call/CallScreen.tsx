@@ -26,6 +26,7 @@ import { waitForOpening } from "./openingWait";
 import { streamTurn } from "./turnStream";
 import {
   ackFor,
+  noteAck,
   asGender,
   FILLER_MOODS_BY,
   type Gender,
@@ -185,7 +186,8 @@ export function CallScreen({
   // Prepared while the phone rings: the intro (fixed, cached audio) and the rest of the opening.
   const openingRef = useRef<Opening | null>(null);
   const introRef = useRef<Promise<string> | null>(null);
-  const lastFiller = useRef<string | null>(null);
+  // Every filler/acknowledgement said in this call, in order (4 Dec: never the same one twice).
+  const saidAcks = useRef(new Set<string>());
   // The voice the family picked (from /warm; male until it answers): which fixed lines to say.
   const genderRef = useRef<Gender>("male");
   const [gender, setGender] = useState<Gender>("male");
@@ -256,16 +258,16 @@ export function CallScreen({
   );
 
   const nextFiller = useCallback(() => {
-    const f = pickFiller(lastFiller.current, "general", Math.random, genderRef.current);
-    lastFiller.current = f;
+    const f = pickFiller(saidAcks.current, "general", Math.random, genderRef.current);
+    noteAck(saidAcks.current, f);
     return f;
   }, []);
 
   /** At most one per turn while thinking: about what the elder just said, else a mood filler. */
   const nextAck = useCallback(() => {
     const lastElder = [...turnsRef.current].reverse().find((t) => t.speaker === "elder");
-    const ack = ackFor(lastElder?.text ?? "", lastFiller.current, Math.random, genderRef.current);
-    lastFiller.current = ack.text;
+    const ack = ackFor(lastElder?.text ?? "", saidAcks.current, Math.random, genderRef.current);
+    noteAck(saidAcks.current, ack.text);
     return ack;
   }, []);
 

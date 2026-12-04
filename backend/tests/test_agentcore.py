@@ -397,7 +397,9 @@ def test_warm_pings_the_elders_session_and_returns_the_intro(make: Any) -> None:
         "/v1/demo/live/warm", headers=H, json={"elder_id": eid, "call_id": "call_warm0001"}
     )
     assert r.status_code == 200
-    assert r.json()["intro"] == "สวัสดีครับ ผมน้องหลาน ผู้ช่วย AI ที่ลูกหลานสมัครไว้ครับ"
+    # a seed elder already answered calls: the short intro (4 Dec), still "AI" in it
+    intro = r.json()["intro"]
+    assert intro.startswith("สวัสดีครับ") and "ผู้ช่วย AI ครับ" in intro and "สมัครไว้" not in intro
     import time
 
     for _ in range(50):  # the ping runs in the background
@@ -419,7 +421,8 @@ def test_warm_uses_the_name_the_family_chose_and_still_says_ai(make: Any) -> Non
     r = client.post(
         "/v1/demo/live/warm", headers=H, json={"elder_id": eid, "call_id": "call_warm0002"}
     )
-    assert r.json()["intro"] == "สวัสดีครับ ผมหลานต้น ผู้ช่วย AI ที่ลูกหลานสมัครไว้ครับ"
+    # returning elder: the short intro with the chosen name (4 Dec)
+    assert r.json()["intro"].endswith(" ผมหลานต้น ผู้ช่วย AI ครับ")
 
 
 def test_warm_works_when_the_runtime_is_down(make: Any) -> None:

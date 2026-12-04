@@ -1,0 +1,109 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  LarnTorHa calls by themselves at each elder's call_time (มายมิ้น 4 Dec, CLAUDE.md 00.3 phase 1).
+  Every 5 minutes from 07:00 to 18:55 Bangkok time, EventBridge Scheduler runs a small Lambda that
+  POSTs /v1/calls/auto/tick to the app with the CALLS_API_TOKEN (read from Secrets Manager). The
+  backend decides everything (backend/app/services/auto_call.py): "น้องหลานโทรมา" at call_time,
+  once more after 15 minutes, then the "ติดต่อไม่ได้" card. It skips elders without consent (1),
+  with calls by themselves off, and the demo account (off by default). The Lambda reads no table
+  and holds no personal data. The schedule stops by itself at EndDate.
+
+Parameters:
+  AppUrl: { Type: String, Description: "Public HTTPS origin of the app (no trailing slash)" }
+  CallsTokenSecretArn: { Type: String, Description: "Secrets Manager secret of CALLS_API_TOKEN (stack larntorha-app, resource CallsApiToken)" }
+  Enabled: { Type: String, Default: "ENABLED", AllowedValues: [ENABLED, DISABLED] }
+  EndDate:
+    Type: String
+    Default: "2026-12-09T16:59:00.000Z"
+    Description: "The schedule stops after this time (UTC). Default = 9 Dec 2026 23:59 Bangkok, after the Final"
+
+Resources:
+  FunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole]
+      Policies:
+        - PolicyName: calls-token-only
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref CallsTokenSecretArn
+
+  Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.12
+      Handler: index.handler
+      Timeout: 60
+      MemorySize: 128
+      Role: !GetAtt FunctionRole.Arn
+      Environment:
+        Variables:
+          APP_URL: !Ref AppUrl
+          SECRET_ARN: !Ref CallsTokenSecretArn
+      Code:
+        ZipFile: |
+          import json, os, urllib.request
+          import boto3
+
+          sm = boto3.client("secretsmanager")
+          _token = None
+
+          def token():
+              global _token
+              if _token is None:
+                  _token = sm.get_secret_value(SecretId=os.environ["SECRET_ARN"])["SecretString"]
+              return _token
+
+          def handler(event, context):
+              req = urllib.request.Request(
+                  os.environ["APP_URL"].rstrip("/") + "/v1/calls/auto/tick",
+                  data=b"{}",
+                  method="POST",
+                  headers={"Authorization": "Bearer " + token(), "Content-Type": "application/json"},
+              )
+              with urllib.request.urlopen(req, timeout=50) as res:
+                  body = json.loads(res.read() or b"{}")
+              # counts only (rang / rang_again / gave_up / skipped): no names, no ids
+              print(json.dumps({"auto_call_tick": body}))
+              return body
+
+  SchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: scheduler.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition: { StringEquals: { aws:SourceAccount: !Ref AWS::AccountId } }
+      Policies:
+        - PolicyName: invoke-tick
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - { Effect: Allow, Action: lambda:InvokeFunction, Resource: !GetAtt Function.Arn }
+
+  Schedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Description: LarnTorHa calls by themselves at call_time (every 5 min, 07:00-18:55 Bangkok)
+      ScheduleExpression: "cron(0/5 7-18 * * ? *)"
+      ScheduleExpressionTimezone: Asia/Bangkok
+      State: !Ref Enabled
+      EndDate: !Ref EndDate
+      FlexibleTimeWindow: { Mode: "OFF" }
+      Target:
+        Arn: !GetAtt Function.Arn
+        RoleArn: !GetAtt SchedulerRole.Arn
+        RetryPolicy: { MaximumRetryAttempts: 0 }  # the next tick 5 minutes later is the retry
+
+Outputs:
+  FunctionArn: { Value: !GetAtt Function.Arn }

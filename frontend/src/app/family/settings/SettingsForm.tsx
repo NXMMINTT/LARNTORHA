@@ -43,7 +43,9 @@ export function SettingsForm({ elderId, data }: { elderId: string; data: Assista
       <label className={label}>
         เสียง
         <span className={hint}>เลือกจากเสียงสำเร็จรูปเท่านั้น (ไม่โคลนเสียงคนจริง)</span>
-        <span className={hint}>เสียงผู้ชายแทนตัวว่า “ผม” ลงท้าย “ครับ” · เสียงผู้หญิงแทนตัวว่า “หนู” ลงท้าย “ค่ะ”</span>
+        <span className={hint}>
+          เสียงผู้ชายแทนตัวว่า “ผม” ลงท้าย “ครับ” · เสียงผู้หญิงแทนตัวว่า “หนู” ลงท้าย “ค่ะ”
+        </span>
         <select name="voice" defaultValue={v.voice} className={field}>
           {data.voices.map((o) => (
             <option key={o.key} value={o.key}>
@@ -74,9 +76,7 @@ export function SettingsForm({ elderId, data }: { elderId: string; data: Assista
           className={`${field} py-2`}
         />
       </label>
-      <p className="m-0 text-[14px] text-ink-muted">
-        เวลาโทรเปลี่ยนได้โดยติดต่อ อสม. ในพื้นที่ · ผู้ช่วยไม่แนะนำยาและไม่ถามเรื่องเงินไม่ว่าตั้งค่าอย่างไร
-      </p>
+      <p className="m-0 text-[14px] text-ink-muted">ผู้ช่วยไม่แนะนำยาและไม่ถามเรื่องเงินไม่ว่าตั้งค่าอย่างไร</p>
       <button
         type="submit"
         disabled={pending}

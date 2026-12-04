@@ -245,6 +245,20 @@
     "detail": "· แนะนำ 1669 แล้ว"
   },
   {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "ประกาศของวันนี้ให้น้องหลานบอก"
+  },
+  {
+    "page": "dashboard",
+    "size": "360",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "เลือกได้ 1 เรื่องต่อวัน น้องหลานจะแทรกในสายของผู้สูงอายุที่คุณดูแล 1 ครั้ง ตามข้"
+  },
+  {
     "page": "elder-detail",
     "size": "360",
     "lang": "en",
@@ -507,85 +521,36 @@
     "page": "family",
     "size": "360",
     "lang": "en",
-    "kind": "text-cut",
-    "detail": "h1 \"LINE\""
-  },
-  {
-    "page": "family",
-    "size": "360",
-    "lang": "en",
-    "kind": "small-tap-target",
-    "detail": "button \"ลืมอีเมลหรือรหัสผ่าน?\""
-  },
-  {
-    "page": "family",
-    "size": "360",
-    "lang": "en",
-    "kind": "small-tap-target",
-    "detail": "a \"นโยบายความเป็นส่วนตัว\""
-  },
-  {
-    "page": "family",
-    "size": "360",
-    "lang": "en",
-    "kind": "small-tap-target",
-    "detail": "a \"ข้อกำหนดการใช้บริการ\""
+    "kind": "not-translated",
+    "detail": "ข้อมูลผู้สูงอายุของครอบครัว"
   },
   {
     "page": "family",
     "size": "360",
     "lang": "en",
     "kind": "not-translated",
-    "detail": "เข้าสู่ระบบ"
+    "detail": "กำลังยืนยันตัวตนกับ LINE…"
   },
   {
     "page": "family",
     "size": "360",
     "lang": "en",
     "kind": "not-translated",
-    "detail": "เข้าสู่ระบบด้วยวิธีอื่น"
+    "detail": "สรุปสร้างโดย AI ใช้ประกอบการดูแล ไม่ใช่การวินิจฉัย · สถานะ \"ปกติ\" หมายถึงไม่พบสั"
   },
   {
     "page": "family",
     "size": "360",
     "lang": "en",
     "kind": "not-translated",
-    "detail": "เข้าสู่ระบบด้วยคิวอาร์โค้ด"
+    "detail": "ไม่ใช่สายด่วน ไม่ใช่ระบบเฝ้าระวัง 24 ชั่วโมง และไม่ใช่การวินิจฉัยโรค · เหตุฉุกเฉ"
   },
   {
     "page": "family",
     "size": "360",
     "lang": "en",
     "kind": "not-translated",
-    "detail": "กรณีเข้าสู่ระบบไม่ได้"
-  },
-  {
-    "page": "family",
-    "size": "360",
-    "lang": "en",
-    "kind": "not-translated",
-    "detail": "ลืมอีเมลหรือรหัสผ่าน?"
-  },
-  {
-    "page": "family",
-    "size": "360",
-    "lang": "en",
-    "kind": "not-translated",
-    "detail": "ลิงก์ LY Corporation"
-  },
-  {
-    "page": "family",
-    "size": "360",
-    "lang": "en",
-    "kind": "not-translated",
-    "detail": "นโยบายความเป็นส่วนตัว"
-  },
-  {
-    "page": "family",
-    "size": "360",
-    "lang": "en",
-    "kind": "not-translated",
-    "detail": "ข้อกำหนดการใช้บริการ"
+    "detail": "นโยบายความเป็นส่วนตัว (ร่าง)"
   },
   {
     "page": "family-memories",

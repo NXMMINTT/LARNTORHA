@@ -87,7 +87,7 @@ export default async function ElderDailyPage({ params }: { params: Promise<{ id:
   const { id } = await params;
   let data;
   let reviews;
-  let line = { linked: false, liff: false };
+  let line: Awaited<ReturnType<typeof getElderLine>> = { linked: false, liff: false };
   try {
     data = await getElderDaily(id, 14);
     [reviews, line] = await Promise.all([getFollowUps(id), getElderLine(id).catch(() => line)]);
@@ -312,7 +312,14 @@ export default async function ElderDailyPage({ params }: { params: Promise<{ id:
             items={reviews.followups}
             pending={reviews.pending ?? []}
           />
-          {line.liff && <ElderLinePanel elderId={elder.id} linked={line.linked} />}
+          {line.liff && (
+            <ElderLinePanel
+              elderId={elder.id}
+              linked={line.linked}
+              autoCall={line.auto_call ?? false}
+              callTime={line.call_time ?? elder.call_time}
+            />
+          )}
           <SideCard icon={Pill} title="ยาตามตาราง">
             {elder.medications.length === 0 ? (
               <p className="m-0 text-ink-muted">ไม่มีรายการยา</p>

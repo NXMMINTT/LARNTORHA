@@ -118,7 +118,7 @@ def _med_text(call: CallResult) -> str:
         return "กินยาแล้ว"
     if call.med_taken is False:
         return "ยังไม่ได้กินยา"
-    return "ไม่ได้ยืนยัน"
+    return "วันนี้ไม่ได้คุย"  # 4 Dec: not every health check is asked every call; not a problem
 
 
 def _extras(a: CallAnalysis, good: bool = True) -> list[str]:

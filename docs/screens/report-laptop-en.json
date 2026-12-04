@@ -154,6 +154,20 @@
     "detail": "· แนะนำ 1669 แล้ว"
   },
   {
+    "page": "dashboard",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "ประกาศของวันนี้ให้น้องหลานบอก"
+  },
+  {
+    "page": "dashboard",
+    "size": "laptop",
+    "lang": "en",
+    "kind": "not-translated",
+    "detail": "เลือกได้ 1 เรื่องต่อวัน น้องหลานจะแทรกในสายของผู้สูงอายุที่คุณดูแล 1 ครั้ง ตามข้"
+  },
+  {
     "page": "elder-detail",
     "size": "laptop",
     "lang": "en",

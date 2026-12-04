@@ -16,9 +16,11 @@ from app.auth import issue_family_session, verify_family_session
 from app.domain.assistant_settings import DIALECT_TH, AssistantSettings, voice_presets
 from app.domain.family_question import check_question
 from app.routers.common import DepsDep, client_ip, require_internal
+from app.services import auto_call
 from app.services.calls import bangkok_day
 from app.services.consent import withdraw_record_consent
 from app.services.family import family_dashboard, linked_elders
+from app.services.registration import CALL_TIMES
 
 router = APIRouter(prefix="/v1/family", dependencies=[Depends(require_internal)])
 
@@ -170,6 +172,10 @@ def get_settings(
             {"key": k, "label": v["label"], "gender": v["gender"]} for k, v in voices.items()
         ],
         "dialects": [{"key": k, "label": v} for k, v in DIALECT_TH.items()],
+        # When น้องหลาน calls by itself (4 Dec): the time and the on/off switch
+        "call_time": elder.call_time if elder else None,
+        "auto_call": auto_call.auto_on(deps, elder) if elder else False,
+        "call_times": sorted(CALL_TIMES),
     }
 
 
@@ -187,6 +193,31 @@ def put_settings(
         raise HTTPException(422, "unknown_voice")
     deps.repo.put_assistant_settings(elder_id, body)
     return {"ok": True, "settings": body.model_dump()}
+
+
+class CallTimeIn(BaseModel):
+    call_time: str = Field(pattern=r"^\d{2}:\d{2}$")
+    auto_call: bool
+
+
+@router.put("/call-time/{elder_id}")
+def put_call_time(
+    elder_id: str,
+    body: CallTimeIn,
+    deps: DepsDep,
+    user: Annotated[str, Depends(current_line_user)],
+) -> dict[str, Any]:
+    """The family sets when น้องหลาน calls by itself, and turns it on or off (4 Dec)."""
+    elders = {e.id: e for e in linked_elders(deps.repo, user)}
+    elder = elders.get(elder_id)
+    if elder is None:
+        raise HTTPException(404, "not_found")
+    if body.call_time not in CALL_TIMES:
+        raise HTTPException(422, "bad_call_time")
+    if body.call_time != elder.call_time:
+        deps.repo.update_elder_call_time(elder_id, body.call_time)
+    auto_call.set_auto(deps, elder, body.auto_call, "family")
+    return {"ok": True, "call_time": body.call_time, "auto_call": body.auto_call}
 
 
 class WithdrawIn(BaseModel):

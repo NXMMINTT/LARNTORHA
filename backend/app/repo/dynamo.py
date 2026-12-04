@@ -11,6 +11,7 @@ from botocore.exceptions import ClientError
 from pydantic import BaseModel
 
 from app.domain.assistant_settings import AssistantSettings
+from app.domain.auto_call import AutoCall
 from app.domain.models import (
     CallResult,
     Elder,
@@ -683,3 +684,51 @@ class DynamoRepo:
     def get_elder_line(self, elder_id: str) -> str | None:
         item = self._get(f"ELDER#{elder_id}", "LINE")
         return str(item["line_user_id"]) if item and item.get("line_user_id") else None
+
+    def list_line_linked_elders(self) -> list[str]:
+        """Elder ids with a linked LINE (ELDER#id / LINE items): the ones a ring can reach."""
+        out: list[str] = []
+        args: dict[str, Any] = {
+            "TableName": self.table_name,
+            "FilterExpression": "#sk = :line AND begins_with(#pk, :elder)",
+            "ProjectionExpression": "#pk",
+            "ExpressionAttributeNames": {"#pk": "PK", "#sk": "SK"},
+            "ExpressionAttributeValues": _encode({":line": "LINE", ":elder": "ELDER#"}),
+        }
+        while True:
+            page = self.client.scan(**args)
+            out.extend(str(_decode(i)["PK"]).removeprefix("ELDER#") for i in page.get("Items", []))
+            if "LastEvaluatedKey" not in page:
+                return sorted(out)
+            args["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+
+    def get_auto_call(self, elder_id: str) -> AutoCall | None:
+        item = self._get(f"ELDER#{elder_id}", "AUTOCALL")
+        return AutoCall.model_validate(item["data"]) if item else None
+
+    def put_auto_call(self, elder_id: str, auto: AutoCall) -> None:
+        item = _model_item(f"ELDER#{elder_id}", "AUTOCALL", auto)
+        self.client.put_item(TableName=self.table_name, Item=_encode(item))
+
+    def update_elder_call_time(self, elder_id: str, call_time: str) -> None:
+        self.client.update_item(
+            TableName=self.table_name,
+            Key=_encode(_key(f"ELDER#{elder_id}", "PROFILE")),
+            UpdateExpression="SET #d.#t = :t",
+            ConditionExpression="attribute_exists(PK)",
+            ExpressionAttributeNames={"#d": "data", "#t": "call_time"},
+            ExpressionAttributeValues=_encode({":t": call_time}),
+        )
+
+    def put_osm_notice(self, osm_id: str, day: str, key: str | None) -> None:
+        k = _key(f"OSM#{osm_id}", f"NOTICE#{day}")
+        if not key:
+            self.client.delete_item(TableName=self.table_name, Key=_encode(k))
+            return
+        ttl = int((datetime.now(UTC) + timedelta(days=7)).timestamp())
+        item: Item = {**k, "notice": key, "ttl": ttl}
+        self.client.put_item(TableName=self.table_name, Item=_encode(item))
+
+    def get_osm_notice(self, osm_id: str, day: str) -> str | None:
+        item = self._get(f"OSM#{osm_id}", f"NOTICE#{day}")
+        return str(item["notice"]) if item and item.get("notice") else None

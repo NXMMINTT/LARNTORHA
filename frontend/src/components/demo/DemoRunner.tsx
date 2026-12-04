@@ -73,7 +73,10 @@ const MOOD_TH = { good: "อารมณ์ดี", neutral: "ปกติ", low
 const TWO_Q_TH = { not_asked: "ไม่ได้ถาม", negative: "ผลลบ", positive: "ผลบวก" } as const;
 // TC2: the first line always says it is an AI assistant the family signed up for.
 /** The fixed default intro of either voice (the backend gives its audio the demo's warm cue). */
-const isFixedIntro = (text: string) => text === LINES.male.intro || text === LINES.female.intro;
+// The full intro, or the shorter one after the first call (4 Dec): "สวัสดีครับยาย ผมน้องหลาน ผู้ช่วย AI ครับ"
+const SHORT_INTRO = /^สวัสดี(ครับ|ค่ะ)[^\s[\]]{0,20} (ผม|หนู)[^\s[\]]{2,20} ผู้ช่วย AI (ครับ|ค่ะ)$/;
+const isFixedIntro = (text: string) =>
+  text === LINES.male.intro || text === LINES.female.intro || SHORT_INTRO.test(text);
 const OPENING = "สวัสดีครับ ผมชื่อน้องหลาน เป็นผู้ช่วย AI ที่ลูกหลานสมัครไว้ให้โทรมาถามไถ่ทุกวันครับ วันนี้เป็นยังไงบ้างครับ";
 
 const mmss = (s: number) =>
@@ -273,8 +276,7 @@ function VoicePicker({
         })}
       </div>
       <p className="m-0 text-[12px] text-ink-muted" aria-live="polite">
-        {error ??
-          (saving ? "กำลังบันทึก…" : "เสียงสำเร็จรูป ไม่ได้โคลนเสียงคนจริง · ใช้กับสายถัดไป")}
+        {error ?? (saving ? "กำลังบันทึก…" : "เสียงสำเร็จรูป ไม่ได้โคลนเสียงคนจริง · ใช้กับสายถัดไป")}
       </p>
     </fieldset>
   );

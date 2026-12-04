@@ -2,7 +2,7 @@
 
 from typing import Any
 
-PROMPT_VERSION = "2026-12-03.card-scenarios.1"
+PROMPT_VERSION = "2026-12-04.listen-first.1"
 TOOL_NAME = "record_call_analysis"
 
 SYSTEM_PROMPT = """\
@@ -36,7 +36,9 @@ SYSTEM_PROMPT = """\
 5.1 med_taken: true เมื่อผู้สูงอายุบอกชัดว่ากินแล้ว, false เมื่อบอกชัดว่ายังไม่กินหรือลืม \
 ถ้าถามแล้วผู้สูงอายุไม่ตอบ เลี่ยง หรือตอบไม่ชัด ให้ตอบ null (ไม่ใช่ false) \
 และใน summary_osm เขียนว่า "ไม่ได้ยืนยันเรื่องยา" \
-การไม่ได้ยืนยันเรื่องยาอย่างเดียวไม่ใช่เหตุผลให้เป็น yellow
+ถ้าไม่ได้คุยเรื่องยาเลยในสายนี้ ให้ตอบ null และเขียนว่า "วันนี้ไม่ได้คุยเรื่องยา" \
+(สายที่ฟังผู้สูงอายุเล่าเรื่องเป็นหลักอาจไม่ได้ถามสุขภาพครบทุกข้อ เป็นเรื่องปกติ) \
+การไม่ได้ยืนยันหรือไม่ได้คุยเรื่องยา การนอน หรือการกิน อย่างเดียวไม่ใช่เหตุผลให้เป็น yellow
 6. evidence: คัดข้อความสั้น ๆ ที่ปรากฏในบทสนทนาจริงตามตัวอักษร (ตัดสั้นได้ ห้ามแต่งหรือเรียบเรียงใหม่)
 7. two_q: ถ้าบริบทบอกว่าไม่ได้รับความยินยอมคัดกรอง 2Q ให้ตอบ "not_asked" เสมอ \
 ถ้ายินยอมแต่ไม่ได้ถาม 2Q ในสายนี้ก็ตอบ "not_asked"
@@ -58,7 +60,14 @@ TOOL_INPUT_SCHEMA: dict[str, Any] = {
     "properties": {
         "summary_family": {"type": "string", "maxLength": 300},
         "summary_osm": {"type": "string", "maxLength": 500},
-        "topics": {"type": "array", "items": {"type": "string"}, "maxItems": 5},
+        "topics": {
+            "type": "array",
+            "items": {"type": "string"},
+            "maxItems": 5,
+            # 4 Dec: a minor illness the elder says is over ends here (no "หายหรือยัง" again)
+            "description": "เรื่องที่คุยสั้น ๆ ถ้าผู้สูงอายุบอกว่าอาการเล็กน้อยที่เคยเล่าหายแล้ว "
+            "ให้เขียนว่า '<อาการ>หายแล้ว' เช่น 'ปวดขาหายแล้ว'",
+        },
         "med_taken": {"type": ["boolean", "null"]},
         "risk_level": {"type": "string", "enum": ["red", "yellow", "green"]},
         "risk_reasons": {"type": "array", "items": {"type": "string"}, "maxItems": 3},

@@ -1,6 +1,7 @@
 """Process one finished call (CLAUDE.md §6.1). Steps run in the order the spec requires."""
 
 import logging
+import re
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
@@ -68,7 +69,7 @@ def history_lines(calls: list[CallResult]) -> list[str]:
     for c in calls[:7]:
         if c.outcome != "answered" or not c.analysis:
             continue
-        med = {True: "กินยาแล้ว", False: "ยังไม่กินยา", None: "ยาไม่ได้ยืนยัน"}[c.med_taken]
+        med = {True: "กินยาแล้ว", False: "ยังไม่กินยา", None: "วันนี้ไม่ได้คุยเรื่องยา"}[c.med_taken]
         topics = ", ".join(c.analysis.topics) or "-"
         mood = MOOD_TH.get(c.analysis.mood, "-")
         out.append(f"{c.started_at.date().isoformat()}: เรื่อง {topics} · อารมณ์ {mood} · {med}")
@@ -81,12 +82,32 @@ def gender_for(deps: Deps, elder_id: str) -> str:
     return voice_gender(deps.repo.get_assistant_settings(elder_id), presets)
 
 
+_HEALED = re.compile(r"\s*(หายแล้ว|หายดีแล้ว|หายดี|หาย)$")
+
+
+def open_topics(calls_newest_first: list[CallResult]) -> list[str]:
+    """Topics of recent calls, newest first, without the ones the elder said are over (4 Dec,
+    CareCall lesson: "หายแล้ว" ends that memory, no more "หายหรือยัง"). A healed topic is
+    written "<อาการ>หายแล้ว" by the analysis; it drops itself and the older "<อาการ>"."""
+    out: list[str] = []
+    healed: list[str] = []
+    for c in calls_newest_first:
+        if not c.analysis:
+            continue
+        for t in c.analysis.topics:
+            base = _HEALED.sub("", t).strip()
+            if base != t.strip() and base:
+                healed.append(base)
+                continue
+            if t in out or any(h and h in t for h in healed):
+                continue
+            out.append(t)
+    return out
+
+
 def _context(deps: Deps, elder: Elder, now: datetime | None = None) -> AnalysisContext:
     calls = deps.repo.list_calls(elder.id, 8)
-    topics: list[str] = []
-    for c in calls[:3]:
-        if c.analysis:
-            topics.extend(t for t in c.analysis.topics if t not in topics)
+    topics = open_topics(calls[:3])
     question = deps.repo.get_family_question(elder.id, bangkok_day(now or datetime.now(UTC)))
     return AnalysisContext(
         name=elder.name,
@@ -202,8 +223,10 @@ def process_call(deps: Deps, req: CallIn, now: datetime | None = None) -> dict[s
     if not repo.put_call_if_absent(call):
         return {"ok": True, "duplicate": True}
 
-    # 4a. transcript for the อสม. to read back (§5A.6): only when enabled and with consent (1)
-    if s.retain_transcript_days > 0 and turns and elder.consents.record_conversation:
+    # 4a. transcript for the อสม. to read back (§5A.6): only when enabled and with consent (1),
+    # and only for yellow and red calls (มายมิ้น 4 Dec): a green call keeps its summary only.
+    risky = call.analysis is not None and call.analysis.risk_level in ("yellow", "red")
+    if s.retain_transcript_days > 0 and turns and elder.consents.record_conversation and risky:
         ttl = int((now + timedelta(days=s.retain_transcript_days)).timestamp())
         repo.put_transcript(elder.id, call.id, list(turns), ttl)
 

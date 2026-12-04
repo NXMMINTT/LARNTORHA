@@ -135,6 +135,8 @@ def get_elder_profile() -> str:
         lines.append(f"ครอบครัวตั้งค่า: {elder['family_note']}")
     if elder.get("family_question"):
         lines.append(f"ลูกหลานฝากถามวันนี้: {elder['family_question']}")
+    if elder.get("osm_notice"):
+        lines.append(f"ประกาศวันนี้จาก อสม.: {elder['osm_notice']}")
     if two_q_due():
         lines.append(f"{SCREENING} วันนี้: ถึงกำหนด ถามตามถ้อยคำนี้ทีละข้อ")
         lines += [f"  ข้อ {i}: {q}" for i, q in enumerate(TWO_Q, 1)]

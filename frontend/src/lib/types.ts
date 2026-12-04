@@ -405,6 +405,10 @@ export interface AssistantSettingsData {
   settings: AssistantSettings;
   voices: { key: string; label: string }[];
   dialects: { key: AssistantSettings["dialect"]; label: string }[];
+  /** When น้องหลาน calls by itself (4 Dec). */
+  call_time?: string | null;
+  auto_call?: boolean;
+  call_times?: string[];
 }
 
 // ---------------------------------------------------------------- อสม. tools (§00.7 phase 3)

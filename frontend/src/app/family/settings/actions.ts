@@ -4,7 +4,7 @@
 import { revalidatePath } from "next/cache";
 
 import type { WithdrawState } from "@/components/WithdrawConsent";
-import { ApiError, putAssistantSettings, withdrawConsentFamily } from "@/lib/api";
+import { ApiError, putAssistantSettings, putCallTime, withdrawConsentFamily } from "@/lib/api";
 import type { AssistantSettings } from "@/lib/types";
 
 export type SettingsState = { ok: boolean; message: string; values?: AssistantSettings } | null;
@@ -51,6 +51,41 @@ export async function saveSettingsAction(
   return { ok: true, message: "บันทึกแล้ว ใช้ตั้งแต่สายถัดไป", values };
 }
 
+export type CallTimeState = {
+  ok: boolean;
+  message: string;
+  callTime?: string;
+  autoCall?: boolean;
+} | null;
+
+/** When น้องหลาน calls by itself (4 Dec). The backend checks the time and the guardian link. */
+export async function saveCallTimeAction(
+  _prev: CallTimeState,
+  fd: FormData,
+): Promise<CallTimeState> {
+  const elderId = String(fd.get("elder_id") ?? "");
+  const callTime = String(fd.get("call_time") ?? "");
+  const autoCall = fd.get("auto_call") === "on";
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(elderId) || !/^\d{2}:\d{2}$/.test(callTime)) {
+    return { ok: false, message: "ข้อมูลไม่ถูกต้อง", callTime, autoCall };
+  }
+  try {
+    await putCallTime(elderId, callTime, autoCall);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) {
+      return { ok: false, message: "หมดเวลาเข้าใช้ กรุณาเปิดจากเมนูใน LINE อีกครั้ง", callTime, autoCall };
+    }
+    return { ok: false, message: "ขออภัย บันทึกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง", callTime, autoCall };
+  }
+  revalidatePath("/family/settings");
+  return {
+    ok: true,
+    message: autoCall ? `บันทึกแล้ว น้องหลานจะโทรทุกวันเวลา ${callTime} น.` : "บันทึกแล้ว ปิดโทรอัตโนมัติ",
+    callTime,
+    autoCall,
+  };
+}
+
 /** Consent (1) withdrawn by the guardian (the page asked twice). The backend checks the link. */
 export async function withdrawConsentFamilyAction(elderId: string): Promise<WithdrawState> {
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(elderId)) return { ok: false, message: "ข้อมูลไม่ถูกต้อง" };
@@ -58,7 +93,10 @@ export async function withdrawConsentFamilyAction(elderId: string): Promise<With
     const r = await withdrawConsentFamily(elderId);
     revalidatePath("/family/settings");
     if (!r.ok) {
-      return { ok: false, message: "ถอนแล้ว น้องหลานหยุดโทรแล้ว แต่ลบข้อมูลบางส่วนไม่สำเร็จ กรุณากดยืนยันอีกครั้ง" };
+      return {
+        ok: false,
+        message: "ถอนแล้ว น้องหลานหยุดโทรแล้ว แต่ลบข้อมูลบางส่วนไม่สำเร็จ กรุณากดยืนยันอีกครั้ง",
+      };
     }
     return { ok: true, message: "ถอนความยินยอมแล้ว", at: r.withdrawn_at };
   } catch (e) {

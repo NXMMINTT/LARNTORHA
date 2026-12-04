@@ -132,7 +132,8 @@ def test_warm_gives_the_intro_and_gender_and_the_agent_gets_the_voice(make: Any)
     r = c.post(
         "/v1/demo/live/warm", headers=H, json={"call_id": "call_gender01", "elder_id": ELDER}
     )
-    assert r.json()["gender"] == "female" and r.json()["intro"].startswith("สวัสดีค่ะ หนู")
+    assert r.json()["gender"] == "female" and r.json()["intro"].startswith("สวัสดีค่ะ")
+    assert " หนู" in r.json()["intro"] and r.json()["intro"].endswith("ค่ะ")
     turn(c, HELLO)
     assert json.loads(rt.calls[-1]["payload"])["profile"]["voice"] == "female"
 

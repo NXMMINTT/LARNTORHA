@@ -26,6 +26,8 @@ def build_agent(voice: str = DEFAULT_VOICE, quiet: bool = False, messages: list 
         # The system prompt + tools (~6.5k tokens) are the same every turn: caching them is the
         # biggest cost lever (docs/COST.md). "auto" places the cache points.
         cache_config=CacheConfig(strategy="auto"),
+        # No max_tokens cap (4 Dec): 400 stopped tool rounds half way (MaxTokensReachedException in
+        # eval_health). Replies stay ~1 sentence through the prompt and the backend's listening rules.
     )
     quiet_kwargs = {"callback_handler": None} if quiet else {}  # quiet: the scenario runner prints its own report
     return Agent(

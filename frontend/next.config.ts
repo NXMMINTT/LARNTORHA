@@ -38,6 +38,9 @@ const nextConfig: NextConfig = {
     const backend = process.env.BACKEND_URL || "http://127.0.0.1:8000";
     return [
       { source: "/v1/line/webhook", destination: `${backend}/v1/line/webhook` },
+      // EventBridge Scheduler tick of calls by themselves (infra/deploy/autocall.yaml); the backend
+      // checks the CALLS_API_TOKEN.
+      { source: "/v1/calls/auto/tick", destination: `${backend}/v1/calls/auto/tick` },
       { source: "/static/cards/:path*", destination: `${backend}/static/cards/:path*` },
     ];
   },

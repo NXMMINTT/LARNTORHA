@@ -6,6 +6,7 @@ Everything after that is the same pipeline as /call: the turns, the voice, the r
 the call, the summary at hang-up. Needs the internal token (Next.js only), rate limited per elder.
 """
 
+import logging
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
@@ -17,6 +18,9 @@ from app.auth import issue_elder_session, verify_elder_session
 from app.domain.models import Elder, TranscriptTurn
 from app.routers import demo
 from app.routers.common import DepsDep, client_ip, require_internal
+from app.services import auto_call
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/v1/elder", dependencies=[Depends(require_internal)])
 
@@ -98,7 +102,12 @@ class WarmIn(BaseModel):
 
 @router.post("/live/warm")
 def live_warm(body: WarmIn, elder: ElderDep, deps: DepsDep) -> dict[str, str]:
-    """The LINE call page is open and ringing: wake the session, fetch memory, get the intro."""
+    """The LINE call page is open and ringing: wake the session, fetch memory, get the intro.
+    The elder tapped "รับสาย" on the card: no more automatic rings today (4 Dec)."""
+    try:
+        auto_call.mark_answered(deps, elder.id)
+    except Exception as e:  # never in the way of the call
+        log.warning("auto_call_mark_failed error=%s", type(e).__name__)
     return demo.warm_call(deps, elder, body.call_id)
 
 
