@@ -19,6 +19,17 @@ from app.domain.models import CallResult, TranscriptTurn
 
 WINDOW = timedelta(days=30)
 RULES: dict[str, tuple[str, str]] = {
+    # Life stories first (5 Dec, CareCall "the art of talking"): what the elder did in her life,
+    # only when she said it herself; the next call may open with it.
+    "children_school": (
+        r"(?:ส่งลูกเรียน|เลี้ยงลูก|ลูก\S{0,8}เรียนจบ)",
+        "เล่าเรื่องเลี้ยงลูกและส่งลูกเรียน",
+    ),
+    "farming": (r"(?:ทำนา|ทำไร่|ทำสวนยาง|เลี้ยงวัว|เลี้ยงควาย|ปลูกข้าว)", "เล่าเรื่องทำนาทำไร่"),
+    "past_work": (
+        r"(?:เคยเป็นครู|เป็นครูมา|ค้าขาย|ขายของ|ขายผัก|ปลูกขาย|เย็บผ้า|ตัดผ้า|ทำงานโรงงาน)",
+        "เล่าเรื่องงานที่เคยทำ",
+    ),
     "water_spinach": (r"(?:ปลูก|รดน้ำ)ผักบุ้ง", "เล่าเรื่องปลูกหรือดูแลผักบุ้ง"),
     "gardening": (r"(?:ปลูกผัก|รดน้ำผัก|ทำสวน|ดูแลสวน|ปลูกต้นไม้)", "เล่าเรื่องทำสวนหรือดูแลต้นไม้"),
     "home_cooking": (r"(?:ทำกับข้าว|ทำอาหาร|ทำขนม|ต้มแกง)", "เล่าเรื่องทำอาหารที่บ้าน"),

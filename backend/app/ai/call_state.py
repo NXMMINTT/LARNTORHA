@@ -114,12 +114,68 @@ def short_address(full: str | None) -> str | None:
     return None
 
 
+def tidy(text: str, st: "CallState", full: str | None) -> str:
+    """What น้องหลาน says is always: without a medicine name, with the right name for the phase."""
+    return fix_name(strip_med_names(text), st, full)
+
+
 def fix_name(text: str, st: "CallState", full: str | None) -> str:
     """Between the greeting and the goodbye the full name becomes the short form."""
     short = short_address(full)
     if not full or not short or st.phase in ("greeting", "closing"):
         return text
     return re.sub(r"(คุณ)?" + re.escape(full.strip()), short, text)
+
+
+# Praise (5 Dec, CareCall "the art of talking"): from the heart and specific, at most once in any
+# 3 replies, never bare ("เก่งมากเลยครับ" alone).
+_PRAISE = re.compile(r"เก่ง|เยี่ยม|สุดยอด|ขยัน|ภูมิใจ|นับถือ|ยอดเยี่ยม")
+PRAISE_WINDOW = 3
+# The elder tells she is unwell (not a danger word: those are red, red_flags.py): sympathy first,
+# then a gentle question ("ได้ไปให้หมอที่อนามัยดูหรือยังครับ"); asking about it follows her lead.
+_AILMENT = re.compile(r"ปวด|เจ็บ|เมื่อย|ไม่สบาย|บ่สบาย|ไข้|ไอ|เวียน|นอนไม่หลับ|ท้องผูก|ท้องเสีย|เหนื่อย|ชา|บวม")
+_NOT_AILMENT = re.compile(r"(ไม่|บ่)(ได้|ค่อย)?(ปวด|เจ็บ|เมื่อย|เป็นอะไร)|หายแล้ว|หายดี")
+
+# A tag question that confirms a feeling ("…คงภูมิใจใช่ไหมครับ", "…เนอะ"): a reflection, not the
+# hand-back question of the reply.
+_TAG_Q = re.compile(r"(ใช่ไหม|ใช่มั้ย|เนอะ|เนาะ|นะ|ล่ะ)\s*(ครับ|คะ|ค่ะ|จ๊ะ)?\s*[?]?\s*$")
+# A list of danger symptoms asked at once ("เวียนหัวมาก ปวดหัวรุนแรง หรือแขนขาอ่อนแรงไหม"): feels
+# like a check; only when the elder said one of them herself (danger words are red in code anyway).
+_DANGER_TERMS = ("เวียนหัว", "ปวดหัว", "อ่อนแรง", "พูดไม่ชัด", "เจ็บหน้าอก", "แน่นหน้าอก", "หายใจ")
+_GOODBYE = re.compile(r"โทรมาใหม่|โทรมาคุยใหม่")
+# The end of "พรุ่งนี้…โทรมาใหม่นะครับ" inside a sentence: anything glued after it is cut.
+_GOODBYE_END = re.compile(r"โทรมา(คุย)?ใหม่\S{0,4}?(นะครับ|นะคะ|ครับ|ค่ะ|คะ)")
+# Medicine names (§00.2): น้องหลาน says only "ยา", even after the elder named it ("ยาเบาหวาน").
+_MED_NAME = re.compile(
+    r"ยา(ความดัน|เบาหวาน|หัวใจ|ไขมัน|คอเลสเตอรอล|ไทรอยด์|พารา\S*|แก้ปวด|นอนหลับ|ลดน้ำตาล|ลดความดัน|"
+    r"ละลายลิ่มเลือด|ขยายหลอดเลือด|ขับปัสสาวะ|โรคกระเพาะ|ลดกรด|แก้อักเสบ|ฆ่าเชื้อ|ปฏิชีวนะ)"
+)
+# Comforting words that may read as "no need to see a doctor" (agent prompt, safety): never said.
+_FALSE_COMFORT = re.compile(r"ไม่เป็นไร|สบายใจได้|ไม่ต้องห่วง|ไม่ต้องกังวล|ปลอดภัยแล้ว")
+# A reminder to take the medicine ("อย่าลืมกินยานะครับ"): once per call.
+_MED_REMIND = re.compile(r"(อย่าลืม|ลืม|ต้อง|ควร)?(กิน|ทาน)ยา")
+
+
+def strip_med_names(text: str) -> str:
+    """ "อย่าลืมกินยาเบาหวานนะครับ" -> "อย่าลืมกินยานะครับ"."""
+    return _MED_NAME.sub("ยา", text)
+
+
+# She has not seen a doctor and will wait ("ยังไม่ได้ไป", "รอให้หายเอง"): one gentle nudge.
+_NO_DOCTOR = re.compile(r"ยังไม่ได้ไป|ไม่ได้ไปหาหมอ|ยังไม่ไป|รอให้(มัน)?หายเอง|เดี๋ยว(ก็)?หาย|ไม่อยากไปหาหมอ")
+
+
+def asks_something(sentence: str) -> bool:
+    """A real question to hand the topic back ("…ปลูกกินเอง หรือปลูกขายด้วยครับ"), not a tag
+    question that only confirms a feeling ("…คงภูมิใจใช่ไหมครับ")."""
+    asking = is_question(sentence) or _ANY_QUESTION.search(sentence) or "หรือ" in sentence
+    return bool(asking) and not is_tag_question(sentence)
+
+
+def is_tag_question(sentence: str) -> bool:
+    return bool(_TAG_Q.search(sentence.strip())) and not re.search(
+        r"(อะไร|ยังไง|ไหน|ใคร|กี่|เมื่อไร|หรือ)", sentence
+    )
 
 
 _SAD = re.compile(
@@ -263,6 +319,10 @@ class CallState:
     hold_question: bool = False  # the elder only said "อืม": no new question this time
     asked_back: bool = False  # the elder asked น้องหลาน something
     elder_text: str = ""  # everything the elder said in this call, without spaces
+    praised_recently: bool = False  # praise in one of น้องหลาน's last 2 replies
+    ailment: bool = False  # the elder's last turn tells she is unwell (no danger word needed)
+    no_doctor: bool = False  # unwell earlier in the call, and she has not seen a doctor yet
+    med_reminded: bool = False  # น้องหลาน already reminded her to take the medicine
 
     def unknown(self) -> list[Item]:
         return [i for i in ITEMS if not self.known[i] and i not in self.refused]
@@ -286,6 +346,8 @@ def state(history: Sequence[Any]) -> CallState:
     asked: dict[Item, int] = dict.fromkeys(ITEMS, 0)
     refused: set[Item] = set()
     ack_history: list[set[str]] = []
+    praise_history: list[bool] = []
+    med_reminded = False
     health_asks = 0
     elder_turns = 0
     ai_turns = 0
@@ -297,6 +359,11 @@ def state(history: Sequence[Any]) -> CallState:
         if speaker == "ai":
             ai_turns += 1
             ack_history.append(ack_words(text))
+            praise_history.append(bool(_PRAISE.search(text)))
+            med_reminded = med_reminded or any(
+                _MED_REMIND.search(x) and not is_question(x) and not _ANY_QUESTION.search(x)
+                for x in sentences(text)
+            )
             last_asked = []
             last_ai_health = False
             for s in sentences(text):
@@ -363,6 +430,12 @@ def state(history: Sequence[Any]) -> CallState:
         hold_question=hold,
         asked_back=bool(said) and bool(_ASKS_BACK.search(said.strip())) and not hold,
         elder_text=_compact(" ".join(blocks)),
+        praised_recently=any(praise_history[-(PRAISE_WINDOW - 1) :]),
+        med_reminded=med_reminded,
+        no_doctor=bool(said)
+        and bool(_NO_DOCTOR.search(said))
+        and any(_AILMENT.search(b) for b in blocks),
+        ailment=bool(said) and bool(_AILMENT.search(said)) and not _NOT_AILMENT.search(said),
     )
 
 
@@ -390,9 +463,17 @@ def note(st: CallState, me: str = "ผม", r: str = "ครับ", full: str |
     if st.phase == "greeting":
         parts.append("ช่วงทักทาย: เปิดเรื่องคุยเบา ๆ จากเรื่องที่จำได้ถ้ามี ห้ามถามเรื่องสุขภาพหรือยา")
     elif st.phase == "chat":
-        parts.append("ช่วงคุยเล่น: คุยต่อจากเรื่องที่ผู้สูงอายุเล่า ห้ามถามเรื่องสุขภาพ การกิน การนอน หรือยาในรอบนี้")
+        parts.append(
+            "ช่วงคุยเล่น: อยากรู้เรื่องชีวิตของผู้สูงอายุ ถามต่อจากที่เล่า 1 ชั้นก่อนเปลี่ยนเรื่อง "
+            "(เช่น ทำมากี่ปี ปลูกขายไหม ลูกหลาน ของที่ภูมิใจ) ห้ามถามเรื่องสุขภาพ การกิน การนอน หรือยาในรอบนี้"
+        )
     elif st.phase == "health_weave":
-        if st.may_ask_health() and unknown:
+        if st.may_ask_health() and st.health_asks == 0 and not st.known["symptom"]:
+            parts.append(
+                f"ช่วงแทรกเรื่องสุขภาพ: ถ้าเข้ากับเรื่องที่คุยอยู่ ถามแบบเปิดก่อน เช่น 'ช่วงนี้ร่างกายเป็นยังไงบ้าง{q}' "
+                "แล้วฟังว่าเล่าอะไร ห้ามถามเป็นข้อ ๆ"
+            )
+        elif st.may_ask_health() and unknown:
             parts.append(
                 "ช่วงแทรกเรื่องสุขภาพ: ถ้าเข้ากับเรื่องที่คุยอยู่ ถามได้ 1 ข้อจากที่ยังไม่รู้ ("
                 + ", ".join(unknown)
@@ -402,7 +483,10 @@ def note(st: CallState, me: str = "ผม", r: str = "ครับ", full: str |
             parts.append("ช่วงคุยต่อ: รอบนี้ห้ามถามเรื่องสุขภาพหรือยา คุยต่อจากเรื่องที่เล่า")
     else:
         parts.append(
-            f"ช่วงลา: ลาอย่างอบอุ่น เอ่ยถึงเรื่องดี ๆ 1 เรื่องที่ผู้สูงอายุเล่าวันนี้ ด้วยคำของผู้สูงอายุเอง "
+            f"ช่วงลา: ลาอย่างห่วงใย ขึ้นต้นด้วยเรื่องดี ๆ 1 เรื่องที่ผู้สูงอายุเล่าวันนี้ด้วยคำของผู้สูงอายุเอง "
+            f"(ห้ามขึ้นต้นแค่ 'ได้เลย{r}') "
+            f"(เลือกเรื่องที่ผู้สูงอายุภูมิใจหรือเล่ามากที่สุด) + ห่วงใย 1 อย่างจากที่คุยกัน "
+            f"(เช่น ก้มเงยระวังเข่าด้วย{na}) "
             f"ห้ามเติมรายละเอียด แล้วพูดว่า 'พรุ่งนี้{me}โทรมาใหม่{na}' ห้ามถามอะไรเพิ่ม"
         )
     short = short_address(full)
@@ -422,6 +506,22 @@ def note(st: CallState, me: str = "ผม", r: str = "ครับ", full: str |
         parts.append("ผู้สูงอายุเงียบไป ชวนคุยเบา ๆ ต่อจากเรื่องเดิม ห้ามถามเรื่องสุขภาพ")
     if st.sad:
         parts.append("ผู้สูงอายุไม่สบายใจ รับความรู้สึกก่อน ห้ามตอบร่าเริงหรือใช้คำดีใจ")
+    if st.ailment:
+        parts.append(
+            "ผู้สูงอายุบอกว่าไม่สบาย: เห็นใจ 1 ประโยคก่อน แล้วแนะนำเบา ๆ เป็นคำถาม "
+            "ห้ามไล่ถามอาการอันตรายเป็นชุดถ้าผู้สูงอายุไม่ได้พูดถึงอาการเหล่านั้น "
+            f"(เช่น 'ได้ไปให้หมอที่อนามัยดูหรือยัง{q}') ห้ามบอกชื่อยา ห้ามวินิจฉัย"
+        )
+    if st.no_doctor:
+        parts.append(
+            "ผู้สูงอายุยังไม่ได้ไปหาหมอ ห้ามเห็นด้วยว่ารอให้หายเอง ชวนเบา ๆ 1 ครั้ง "
+            f"(เช่น 'ถ้ายังไม่ดีขึ้น ลองให้หมอที่อนามัยหรือ อสม. ดูสักหน่อย{na}') แล้วคุยเรื่องอื่นต่อ "
+            "ห้ามชมว่าอดทนหรือใจสู้กับอาการปวด"
+        )
+    if st.praised_recently:
+        parts.append("รอบนี้ห้ามชม (เพิ่งชมไป)")
+    else:
+        parts.append("ถ้าจะชม ชมจากใจและเจาะจงจากรายละเอียดที่ผู้สูงอายุเล่าจริง ห้ามชมลอย ๆ")
     if st.hold_question:
         parts.append(
             "ผู้สูงอายุตอบแค่ 'อืม' รอบนี้ห้ามถามคำถามใหม่ พูดสั้น ๆ อบอุ่นต่อจากเรื่องเดิม "
@@ -448,6 +548,11 @@ def note(st: CallState, me: str = "ผม", r: str = "ครับ", full: str |
 def keep(sentence: str, st: CallState, first: bool) -> bool:
     """Whether one sentence of the model's reply may be spoken in this state. Safety lines and
     danger-symptom questions always pass (callers never send 1669/1323 here)."""
+    if _FALSE_COMFORT.search(sentence):
+        return False  # "ไม่ต้องกังวล" may sound like "no need to see a doctor"
+    terms = [t for t in _DANGER_TERMS if t in sentence]
+    if len(terms) >= 2 and not any(t in st.elder_text for t in terms):
+        return False  # a danger checklist the elder gave no reason for (she said nothing like it)
     if DANGER_ASK.search(sentence):
         return True
     if st.hold_question and (is_question(sentence) or _ANY_QUESTION.search(sentence)):
@@ -458,9 +563,19 @@ def keep(sentence: str, st: CallState, first: bool) -> bool:
             return False
         if any(st.known[i] or i in st.refused for i in items):
             return False
+        # the open question first ("ช่วงนี้ร่างกายเป็นยังไงบ้าง"), then the checklist comes from what
+        # she tells: one more direct question at most, and only about medicine
+        if st.health_asks >= 1 and (items != ["medicine"] or st.asked["medicine"]):
+            return False
     if st.sad and _HAPPY.search(sentence):
         return False
+    if _PRAISE.search(sentence) and not st.sad:
+        bare = len(_compact(_ENDINGS.sub("", sentence.strip()))) <= 14
+        if st.praised_recently or bare:
+            return False  # praise at most once in 3 replies, and never bare
     asking = is_question(sentence) or _ANY_QUESTION.search(sentence) or "หรือ" in sentence
+    if not asking and st.med_reminded and _MED_REMIND.search(sentence):
+        return False  # the medicine reminder is said once per call
     if not asking:
         compact = _compact(sentence)
         if any(d in compact and d not in st.elder_text for d in EMBELLISH):
@@ -474,7 +589,11 @@ def health_items(sentence: str, st: CallState) -> list[Item]:
     """The health items a sentence asks about in this state. A mood reflection after the elder
     said she is sad ("…คงไม่ค่อยมีใครคุยด้วยใช่ไหมคะ") follows her lead: not a health question."""
     items = asked_items(sentence)
-    return [i for i in items if i != "mood"] if st.sad else items
+    if st.sad:
+        items = [i for i in items if i != "mood"]
+    if st.ailment:  # she said she is unwell: asking about it is listening, not checking
+        items = [i for i in items if i != "symptom"]
+    return items
 
 
 def filter_reply(text: str, st: CallState) -> tuple[str, bool]:
@@ -490,13 +609,44 @@ def filter_reply(text: str, st: CallState) -> tuple[str, bool]:
             ok = health <= 1
         if not ok:
             dropped = True
-            if is_question(s):
-                break
+            if is_question(s) and not is_tag_question(s):
+                break  # what came after a dropped question led up to it
             continue
         kept.append(s)
     if st.phase != "closing" and len(kept) > MAX_SENTENCES:
-        # the first sentence, then the hand-back: the first question after it, else the second
+        # the first sentence, then the hand-back: a real question after it (not a tag question
+        # like "…ใช่ไหมครับ"), else the second sentence
         rest = kept[1:]
-        second = next((x for x in rest if is_question(x)), rest[0])
+        second = next((x for x in rest if asks_something(x)), rest[0])
         kept, dropped = [kept[0], second], True
+    if st.phase == "closing":
+        kept, cut = closing_lines(kept)
+        dropped = dropped or cut
     return " ".join(kept), dropped
+
+
+def goodbye_cut(sentence: str) -> tuple[str, bool]:
+    """(the sentence up to "…โทรมาใหม่นะครับ", whether it is the goodbye line)."""
+    end = _GOODBYE_END.search(sentence)
+    if end:
+        return sentence[: end.end()].strip(), True
+    return sentence, bool(_GOODBYE.search(sentence))
+
+
+def closing_lines(kept: list[str]) -> tuple[list[str], bool]:
+    """The goodbye: up to and including "พรุ่งนี้…โทรมาใหม่" once, at most 3 sentences (a good thing
+    she told, one caring wish, tomorrow)."""
+    out: list[str] = []
+    for x in kept:
+        if x in out:
+            continue
+        end = _GOODBYE_END.search(x)
+        if end:
+            out.append(x[: end.end()].strip())
+            break
+        out.append(x)
+        if _GOODBYE.search(x):
+            break
+    if len(out) > 3:
+        out = [out[0], out[-2], out[-1]]
+    return out, out != kept

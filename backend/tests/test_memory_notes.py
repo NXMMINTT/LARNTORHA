@@ -222,3 +222,20 @@ def test_demo_reset_forgets_rolling_notes(env: dict[str, Any]) -> None:  # noqa:
     elder = deps.repo.get_elder("eld_somsri")
     assert elder is not None
     assert recall(deps, elder, "call-new") == {"stories": []}
+
+
+def test_life_stories_are_topics_for_the_next_call() -> None:
+    """5 Dec: what the elder did in her life, only when she said it herself."""
+    import re as _re
+
+    from app.ai.memory_notes import RULES
+
+    def topic(line: str) -> str | None:
+        for name, (pattern, _) in RULES.items():
+            if _re.search(pattern, line.replace(" ", "")):
+                return name
+        return None
+
+    assert topic("ขายด้วย ส่งลูกเรียนจบมาได้ก็เพราะผักนี่แหละ") == "children_school"
+    assert topic("ทำนามาทั้งชีวิต สี่สิบปีแล้ว") == "farming"
+    assert topic("เมื่อก่อนเคยเป็นครูอยู่โรงเรียนวัด") == "past_work"

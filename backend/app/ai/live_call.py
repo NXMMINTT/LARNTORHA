@@ -473,7 +473,7 @@ def agent_turn(
         return None
     text = fix_endings(text, g)  # the words always match the voice
     # "คุณยาย" between the greeting and the goodbye, the full name only then (5 Dec)
-    text = call_state.fix_name(text, call_state.state(history), profile.get("nickname"))
+    text = call_state.tidy(text, call_state.state(history), profile.get("nickname"))
     if any(t.speaker == "ai" for t in history):
         text = listening.apply(
             guarded(one_question(text, urgent), history, urgent), history, g, urgent
@@ -637,7 +637,9 @@ def agent_turn_stream(
             used.add(re.sub(r"\s+", "", text))
             return True
         dropped = True
-        if is_question(text) or call_state.is_question(text):
+        if (is_question(text) or call_state.is_question(text)) and not (
+            call_state.is_tag_question(text)
+        ):
             asked = True  # a question here is not said, and nothing after it either
         return False
 
@@ -649,12 +651,19 @@ def agent_turn_stream(
 
     def offer(text: str) -> list[str]:
         nonlocal held, asked
+        if st.phase == "closing" and not urgent:
+            # the goodbye ends at "พรุ่งนี้…โทรมาใหม่นะครับ": nothing glued after it is said
+            text, last = call_state.goodbye_cut(text)
+            if last:
+                asked = True
+            return [text] if allowed(text) else []
         if not capped or not said:
             return [text] if allowed(text) else []
         if len(said) >= call_state.MAX_SENTENCES:
             asked = True
             return []
-        question = is_question(text) or call_state.is_question(text)
+        # a tag question ("…ภูมิใจใช่ไหมครับ") is a reflection: held like a statement
+        question = call_state.asks_something(text)
         if not question and held is None:
             if allowed(text):
                 held = text
@@ -672,9 +681,7 @@ def agent_turn_stream(
                 buffer += event["text"]
                 ready, buffer = split_ready(buffer)
                 for piece in ready:
-                    text = call_state.fix_name(
-                        fix_endings(_speakable(piece, not said), g), st, nick
-                    )
+                    text = call_state.tidy(fix_endings(_speakable(piece, not said), g), st, nick)
                     if asked:
                         break
                     if text and text not in safety:
@@ -699,7 +706,7 @@ def agent_turn_stream(
     if asked:
         buffer = ""  # the rest of the reply after the question is dropped
     end = end or END_MARK in buffer
-    last = call_state.fix_name(fix_endings(_speakable(buffer, not said), g), st, nick)
+    last = call_state.tidy(fix_endings(_speakable(buffer, not said), g), st, nick)
     if last and last not in safety and not asked:
         for out in offer(last):
             said.append(out)
@@ -773,7 +780,7 @@ def next_turn(
             else _script_elder(history, brief)
         )
     if role == "ai":
-        text = call_state.fix_name(fix_endings(text, g), call_state.state(history), ctx.name)
+        text = call_state.tidy(fix_endings(text, g), call_state.state(history), ctx.name)
     if role == "ai" and any(t.speaker == "ai" for t in history):
         text = listening.apply(
             guarded(one_question(text, urgent), history, urgent), history, g, urgent

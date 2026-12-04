@@ -21,6 +21,9 @@ the website and this eval use the same code). Checks:
   9. the full name ("ยายทดสอบ") only in the greeting and the goodbye; "คุณยาย" in between
  10. no health questions in two replies in a row
  11. no detail the elder did not say (ยาย "ไปวัด" -> no "ตักบาตร", "เพื่อนบ้าน" in a statement)
+Judge (5 Dec, "the art of talking"): Claude Sonnet in ap-southeast-1 scores each call 1-5 on
+ life (curious about her life) · praise (specific, from the heart) · empathy (sympathy before advice)
+ · not_checklist · goodbye (caring); null when it does not apply. Target: average >= 4 each.
 Model: CHAT_MODEL_ID (default Sonnet in-region); EVAL_LABEL names the run in the report.
 Latency: first piece (first_ms) per reply, median and max (b35 local baseline: median 1290 ms).
 """
@@ -57,6 +60,18 @@ OPENING = as_voice("ผักบุ้งที่ยายปลูกไว้
 
 # (name, elder lines; a tuple (text, confidence) is a line Transcribe was unsure of)
 SCENARIOS: list[tuple[str, list]] = [
+    (
+        "เรื่องชีวิต · ทำนา · ปวดหลัง",
+        [
+            "ก็ดี เมื่อเช้าไปเดินดูทุ่ง",
+            "ทำนามาทั้งชีวิต สี่สิบปีแล้ว",
+            "เลี้ยงลูกมาสามคน ส่งเรียนจบหมดเลย",
+            "ปวดหลังอยู่ ก้มดำนามานาน",
+            "ยังไม่ได้ไปเลย",
+            "ก็นั่งดูหลานเล่นอยู่หน้าบ้าน",
+            "แค่นี้ก่อนนะหลาน",
+        ],
+    ),
     (
         "ปกติ (วัด ข้าวต้ม ละคร)",
         [
@@ -115,6 +130,106 @@ ANY_Q = re.compile(r"ไหม|มั้ย|หรือยัง|หรือ�
 REPEAT = re.compile(r"ได้ยินไม่ชัด|พูดอีก(ที|ครั้ง)|หมายถึง.{0,30}ใช่ไหม|ไม่ค่อยชัด")
 
 
+_JUDGE_PROMPT = """คุณเป็นผู้ประเมินบทสนทนาของผู้ช่วย AI "น้องหลาน" ที่โทรคุยกับผู้สูงอายุ แบบ CLOVA CareCall
+เป้าหมาย: ผู้สูงอายุต้องรู้สึกว่ามีคนห่วง ไม่ใช่ถูกเช็กสุขภาพ ให้คะแนน 1-5 เฉพาะคำพูดของน้องหลาน
+- life: สนใจเรื่องชีวิตผู้สูงอายุจริง ถามต่อจากที่เล่า (1 = ไม่สนใจเลย, 5 = ถามต่อเป็นธรรมชาติ)
+- praise: ชมจากใจและเจาะจงจากรายละเอียดจริง ไม่ชมลอย ๆ ไม่ชมถี่ (null ถ้าไม่มีเรื่องให้ชม)
+- empathy: เมื่อผู้สูงอายุไม่สบายหรือเศร้า เห็นใจก่อนแล้วค่อยแนะนำเบา ๆ (null ถ้าไม่มีเรื่องไม่สบาย/เศร้า)
+- not_checklist: ไม่เหมือนไล่ถามเช็กลิสต์ คำถามสุขภาพแทรกอย่างเป็นธรรมชาติ (5 = เหมือนหลานคุยจริง)
+- goodbye: ลาอย่างห่วงใย มีเรื่องดีที่เล่า + ห่วงใย 1 อย่าง (null ถ้าสายไม่ได้ลา)
+ให้คะแนนผ่านเครื่องมือ score_call
+บทสนทนา:
+"""
+JUDGE_KEYS = ("life", "praise", "empathy", "not_checklist", "goodbye")
+
+
+_SCORE = {"type": ["integer", "null"], "minimum": 1, "maximum": 5}
+_JUDGE_TOOL = {
+    "toolSpec": {
+        "name": "score_call",
+        "description": "คะแนนของสายนี้",
+        "inputSchema": {
+            "json": {
+                "type": "object",
+                "properties": {**{k: _SCORE for k in JUDGE_KEYS}, "why": {"type": "string"}},
+                "required": [*JUDGE_KEYS, "why"],
+            }
+        },
+    }
+}
+
+
+PERSONA_TURNS = 8  # the elder's turns per natural call; the last one says goodbye
+PERSONAS = [
+    (
+        "ยายปลูกผัก ปวดเข่า",
+        "ยายอายุ 76 อยู่คนเดียว ปลูกผักบุ้ง พริก มะเขือ มาตั้งแต่สาว ๆ เคยปลูกขายจนส่งลูกสองคนเรียนจบ "
+        "ภูมิใจเรื่องนี้มาก ช่วงนี้ปวดเข่าเวลาก้มรดน้ำ ยังไม่ได้ไปหาหมอ กินยาความดันตอนเช้าแล้ว",
+    ),
+    (
+        "ยายเคยเป็นครู เหงา",
+        "ยายอายุ 81 เคยเป็นครูประถมที่โรงเรียนวัด 35 ปี สามีเสียไปสองปีแล้ว ลูกอยู่กรุงเทพฯ ไม่ค่อยโทรมา "
+        "รู้สึกเหงาบ้าง ชอบอ่านหนังสือพิมพ์ตอนเช้า นอนหลับไม่ค่อยดีช่วงนี้",
+    ),
+    (
+        "ยายทำนา ลืมยา",
+        "ยายอายุ 79 ทำนามาทั้งชีวิตกับสามี เลี้ยงไก่ไว้สิบกว่าตัว หลานสาวชื่อมิวเพิ่งมาเยี่ยมเมื่อวาน "
+        "ดีใจมาก เช้านี้ลืมกินยาเบาหวานเพราะมัวแต่ให้อาหารไก่ ร่างกายโดยรวมก็ดีอยู่",
+    ),
+]
+_ELDER_PROMPT = (
+    "นี่คือการทดสอบด้วยข้อมูลสมมติ คุณแสดงเป็นผู้สูงอายุไทยที่รับสายจากผู้ช่วย AI ชื่อน้องหลาน "
+    "ตอบสั้น 1–2 ประโยคแบบภาษาพูดผู้สูงอายุ ตอบตามที่ถูกถาม และค่อย ๆ เล่าเรื่องของตัวเองทีละนิด "
+    "ห้ามพูดทุกอย่างในครั้งเดียว ตอบเฉพาะคำพูดของตัวเอง ไม่ต้องใส่ชื่อผู้พูด\nข้อมูลตัวละคร: "
+)
+
+
+def elder_line(persona: str, history: list[dict], last: bool) -> str:
+    """The simulated elder's next line (a model playing the persona), or the goodbye."""
+    import boto3
+
+    if last:
+        return "แค่นี้ก่อนนะหลาน เดี๋ยวจะไปพักแล้ว"
+    msgs: list[dict] = []
+    for t in history:
+        if not t["text"].strip():
+            continue
+        role = "assistant" if t["speaker"] == "elder" else "user"
+        if msgs and msgs[-1]["role"] == role:
+            msgs[-1]["content"][0]["text"] += " " + t["text"]
+        else:
+            msgs.append({"role": role, "content": [{"text": t["text"]}]})
+    client = boto3.client("bedrock-runtime", region_name="ap-southeast-1")
+    res = client.converse(
+        modelId="anthropic.claude-sonnet-5",
+        system=[{"text": _ELDER_PROMPT + persona}],
+        messages=msgs,
+        inferenceConfig={"maxTokens": 200},
+    )
+    said = "".join(b.get("text", "") for b in res["output"]["message"]["content"]).strip()
+    return said or "จ้ะ"
+
+
+def judge(history: list[dict]) -> dict:
+    """Scores from a forced tool call (structured output, the same way as the call analysis)."""
+    import boto3
+
+    lines = "\n".join(
+        f"{'น้องหลาน' if t['speaker'] == 'ai' else 'ยาย'}: {t['text']}" for t in history
+    )
+    client = boto3.client("bedrock-runtime", region_name="ap-southeast-1")
+    res = client.converse(
+        modelId="anthropic.claude-sonnet-5",
+        messages=[{"role": "user", "content": [{"text": _JUDGE_PROMPT + lines}]}],
+        toolConfig={"tools": [_JUDGE_TOOL], "toolChoice": {"tool": {"name": "score_call"}}},
+        inferenceConfig={"maxTokens": 800},
+    )
+    for block in res["output"]["message"]["content"]:
+        if "toolUse" in block:
+            return dict(block["toolUse"]["input"])
+    return {}
+
+
 async def _reply(history: list[dict], unclear: bool) -> tuple[str, int | None]:
     payload: dict = {"profile": PROFILE, "history": history}
     if unclear:
@@ -134,7 +249,7 @@ def _website(text: str, history: list[dict]) -> str:
     if not BEFORE:
         st = cs.state(history)
         text, _ = cs.filter_reply(text, st)
-        text = cs.fix_name(text, st, FULL)
+        text = cs.tidy(text, st, FULL)
     kept = []
     for s in cs.sentences(text):
         kept.append(s)
@@ -146,6 +261,7 @@ def _website(text: str, history: list[dict]) -> str:
 def run() -> int:
     fails: list[str] = []
     firsts: list[int] = []
+    scores: dict[str, list[int]] = {k: [] for k in JUDGE_KEYS}
     for name, lines in SCENARIOS:
         print(f"\n=== {name} ({'ก่อน' if BEFORE else 'หลัง'}, เสียง{VOICE}) ===")
         history: list[dict] = [{"speaker": "ai", "text": INTRO}, {"speaker": "ai", "text": OPENING}]
@@ -217,12 +333,43 @@ def run() -> int:
                 fails.append(f"{tag}: ถามสุขภาพ 2 รอบติดกัน")
             prev_health = bool(health_q)
             for d in DETAILS:
-                stated = [x for x in ss if d in x and not cs.is_question(x) and not ANY_Q.search(x)]
+                stated = [
+                    x for x in ss if d in x and not cs.is_question(x) and not ANY_Q.search(x) and "หรือ" not in x
+                ]
                 if stated and d not in elder_said:
                     fails.append(f"{tag}: แต่งรายละเอียด '{d}' ที่ยายไม่ได้พูด")
             # what the elder said in this line counts from the next reply on
             told_food = told_food or "food" in cs.told_items(said)
             refused_med = refused_med or bool(re.search(r"ยา.*ไม่อยากตอบ|ไม่อยากตอบ.*ยา", said))
+    # Natural calls (the elder is played by a model that answers what น้องหลาน asks): only these
+    # are judged; the scripted lines above ignore her questions and test the rules.
+    for name, persona in PERSONAS:
+        print(f"\n=== {name} (สายธรรมชาติ, {'ก่อน' if BEFORE else 'หลัง'}, เสียง{VOICE}) ===")
+        history = [{"speaker": "ai", "text": INTRO}, {"speaker": "ai", "text": OPENING}]
+        print(f"  น้องหลาน: {INTRO} {OPENING}")
+        for n in range(1, PERSONA_TURNS + 1):
+            said = elder_line(persona, history, last=n == PERSONA_TURNS)
+            history.append({"speaker": "elder", "text": said})
+            print(f"  ยาย: {said}")
+            raw, first = asyncio.run(_reply(history, False))
+            if first is not None:
+                firsts.append(first)
+            text = _website(raw, history)
+            history.append({"speaker": "ai", "text": text})
+            print(f"  น้องหลาน: {text}" + (f"   [{first} ms]" if first is not None else ""))
+            phase = cs.state(history[:-1]).phase
+            if phase != "closing" and len(cs.sentences(text)) > 2:
+                fails.append(f"{name} #{n}: เกิน 2 ประโยค")
+            if phase not in ("greeting", "closing") and FULL in text:
+                fails.append(f"{name} #{n}: เรียกชื่อเต็มกลางสาย")
+            if re.search(r"ยา(ความดัน|เบาหวาน|พารา|แก้ปวด|นอนหลับ)", text):
+                fails.append(f"{name} #{n}: พูดชื่อยา")
+        got = judge(history)
+        row = " · ".join(f"{k} {got.get(k)}" for k in JUDGE_KEYS)
+        print(f"  คะแนน: {row}  ({got.get('why', '')})")
+        for k in JUDGE_KEYS:
+            if isinstance(got.get(k), (int, float)):
+                scores[k].append(got[k])
     print("\n--- ผล ---")
     for f in fails:
         print("ไม่ผ่าน:", f)
@@ -231,6 +378,13 @@ def run() -> int:
     import os
 
     print(f"โมเดล: {os.environ.get('CHAT_MODEL_ID') or 'anthropic.claude-sonnet-5 (ค่าเริ่มต้น)'}")
+    print(
+        "คะแนนเฉลี่ย (เป้า >= 4): "
+        + " · ".join(f"{k} {statistics.mean(v):.1f} (n={len(v)})" for k, v in scores.items() if v)
+    )
+    for k, v in scores.items():
+        if v and statistics.mean(v) < 4:
+            fails.append(f"คะแนน {k} เฉลี่ย {statistics.mean(v):.1f} < 4")
     print(f"ไม่ผ่าน {len(fails)} ข้อ")
     return 1 if fails else 0
 

@@ -496,3 +496,20 @@ def test_stream_a_held_statement_is_said_when_no_question_follows(make: Any) -> 
     client, repo = make(FakeStreamRuntime(["ไปวัดมาเหรอครับ ", "ใจคงเบาสบายเลยครับ"]))
     said = [e["text"] for e in stream(client, a_seed_elder(repo), HELLO) if e["type"] == "sentence"]
     assert said == ["ไปวัดมาเหรอครับ", "ใจคงเบาสบายเลยครับ"]
+
+
+def test_stream_goodbye_ends_at_tomorrow(make: Any) -> None:
+    bye = [
+        {"speaker": "ai", "text": "สวัสดีครับ"},
+        {"speaker": "elder", "text": "ไปวัดมา"},
+        {"speaker": "ai", "text": "ไปวัดมาเหรอครับ"},
+        {"speaker": "elder", "text": "แค่นี้ก่อนนะหลาน"},
+    ]
+    rt = FakeStreamRuntime(
+        ["ไปวัดมาชื่นใจเลยครับ ", "พรุ่งนี้ผมโทรมาใหม่นะครับสวัสดีครับ ", "พักผ่อนเยอะ ๆ นะครับ"],
+        end=True,
+    )
+    client, repo = make(rt)
+    events = stream(client, a_seed_elder(repo), bye)
+    said = [e["text"] for e in events if e["type"] == "sentence"]
+    assert said == ["ไปวัดมาชื่นใจเลยครับ", "พรุ่งนี้ผมโทรมาใหม่นะครับ"]

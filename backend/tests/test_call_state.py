@@ -275,8 +275,11 @@ def test_a_normal_reply_is_at_most_two_sentences() -> None:
     kept, dropped = cs.filter_reply(text, st)
     assert dropped and len(cs.sentences(kept)) == 2
     bye = cs.state(h(INTRO, ("elder", "ไปวัดมา"), ("ai", "อ๋อครับ"), ("elder", "แค่นี้ก่อนนะ")))
-    goodbye = "ไปวัดมาชื่นใจเลยครับ พรุ่งนี้ผมโทรมาใหม่นะครับ สวัสดีครับยาย"
-    assert cs.filter_reply(goodbye, bye)[0] == goodbye  # the goodbye may be longer
+    goodbye = "ไปวัดมาชื่นใจเลยครับ ระวังหลังด้วยนะครับ พรุ่งนี้ผมโทรมาใหม่นะครับ"
+    assert cs.filter_reply(goodbye, bye)[0] == goodbye  # the goodbye may have 3 sentences
+    # it ends at "โทรมาใหม่", said once (round 3: a doubled goodbye sounded odd)
+    long = goodbye + " สวัสดีครับยาย พรุ่งนี้ผมโทรมาใหม่นะครับ"
+    assert cs.filter_reply(long, bye)[0] == goodbye
 
 
 def test_a_statement_with_a_made_up_detail_is_dropped() -> None:
@@ -287,3 +290,106 @@ def test_a_statement_with_a_made_up_detail_is_dropped() -> None:
     assert cs.keep("ไปทำบุญหรือไปไหว้พระครับ", asked, False)  # asking is fine
     told = cs.state(h(INTRO, ("elder", "ไปทำบุญตักบาตรมา")))
     assert cs.keep("ทำบุญตักบาตรแต่เช้า ชื่นใจเลยครับ", told, True)
+
+
+# ------------------------------------------------------- 5 Dec, round 3 (the art of talking)
+
+
+def test_praise_is_specific_and_at_most_once_in_three_replies() -> None:
+    told = cs.state(h(INTRO, ("elder", "ทำนามาสี่สิบปี")))
+    assert not cs.keep("เก่งมากเลยครับ", told, True)  # bare praise
+    assert cs.keep("ทำนามาสี่สิบปี คงเหนื่อยมาก เก่งมากเลยครับ", told, True)
+    after = cs.state(
+        h(
+            INTRO,
+            ("elder", "ทำนามาสี่สิบปี"),
+            ("ai", "ทำนามาสี่สิบปี คงเหนื่อยมาก เก่งมากเลยครับ"),
+            ("elder", "ส่งลูกเรียนจบด้วย"),
+        )
+    )
+    assert after.praised_recently and "ห้ามชม" in cs.note(after)
+    assert cs.filter_reply("ส่งลูกเรียนจบด้วย เก่งจริง ๆ ครับ", after)[0] == ""
+
+
+def test_first_health_question_is_open() -> None:
+    st = cs.state(
+        h(
+            INTRO,
+            ("elder", "ก็ดี"),
+            ("ai", "อ๋อครับ"),
+            ("elder", "ทำนามา"),
+            ("ai", "ทำนามานานไหมครับ"),
+            ("elder", "สี่สิบปี"),
+        )
+    )
+    assert st.phase == "health_weave" and st.health_asks == 0
+    assert "ช่วงนี้ร่างกายเป็นยังไงบ้าง" in cs.note(st)
+
+
+def test_an_ailment_gets_sympathy_and_a_gentle_question() -> None:
+    st = cs.state(h(INTRO, ("elder", "ก็ดี"), ("ai", "อ๋อครับ"), ("elder", "ปวดเข่าอยู่ ก้ม ๆ เงย ๆ มาก")))
+    assert st.ailment and "เห็นใจ 1 ประโยคก่อน" in cs.note(st)
+    reply = "ปวดเข่าแบบนี้คงลำบากเลยนะครับ ได้ไปให้หมอที่อนามัยดูหรือยังครับ"
+    assert cs.filter_reply(reply, st)[0] == reply  # follows her lead, even in the chat phase
+    assert not cs.state(h(INTRO, ("elder", "ไม่ปวดแล้ว หายแล้ว"))).ailment
+
+
+def test_goodbye_note_is_caring() -> None:
+    bye = cs.state(h(INTRO, ("elder", "ปลูกผัก"), ("ai", "อ๋อครับ"), ("elder", "แค่นี้ก่อนนะ")))
+    assert "ห่วงใย 1 อย่าง" in cs.note(bye)
+
+
+def test_round3_hand_back_skips_a_tag_question_and_no_danger_checklist() -> None:
+    st = cs.state(h(INTRO, ("elder", "ก็ดี"), ("ai", "อ๋อครับ"), ("elder", "ทำนามาสี่สิบปีแล้ว")))
+    reply = "ทำนามาสี่สิบปีเลยนะครับ คงภูมิใจใช่ไหมครับ ตอนนั้นปลูกไว้กินเอง หรือปลูกขายด้วยครับ"
+    assert cs.filter_reply(reply, st)[0] == ("ทำนามาสี่สิบปีเลยนะครับ ตอนนั้นปลูกไว้กินเอง หรือปลูกขายด้วยครับ")
+    pain = cs.state(h(INTRO, ("elder", "ปวดหลังอยู่"), ("ai", "ได้ไปหาหมอหรือยังครับ"), ("elder", "ยัง")))
+    assert not cs.keep("มีเวียนหัวมาก ปวดหัวรุนแรง หรือแขนขาอ่อนแรงไหมครับ", pain, False)
+    dizzy = cs.state(h(INTRO, ("elder", "เวียนหัว ปวดหัวด้วย")))
+    assert cs.keep("มีเวียนหัวมาก ปวดหัวรุนแรง หรือแขนขาอ่อนแรงไหมครับ", dizzy, False)
+
+
+def test_round3_after_the_open_question_only_medicine_may_follow() -> None:
+    hist = h(
+        INTRO,
+        ("elder", "ก็ดี"),
+        ("ai", "อ๋อครับ"),
+        ("elder", "ทำนา"),
+        ("ai", "ทำนามานานไหมครับ"),
+        ("elder", "สี่สิบปี"),
+        ("ai", "สี่สิบปีเลยนะครับ ช่วงนี้ร่างกายเป็นยังไงบ้างครับ"),
+        ("elder", "ก็ดี"),
+        ("ai", "ดีแล้วครับ ตอนนี้ปลูกอะไรอยู่ครับ"),
+        ("elder", "ปลูกผัก"),
+    )
+    st = cs.state(hist)
+    assert st.health_asks == 1 and st.may_ask_health()
+    assert not cs.keep("เมื่อคืนหลับสบายไหมครับ", st, False)
+    assert cs.keep("ปลูกผักทั้งวันแบบนี้ ยาหลังอาหารเรียบร้อยไหมครับ", st, False)
+
+
+def test_round3_no_doctor_gets_one_gentle_nudge_and_goodbye_is_cut() -> None:
+    st = cs.state(
+        h(
+            INTRO,
+            ("elder", "ปวดเข่าอยู่"),
+            ("ai", "ได้ไปให้หมอดูหรือยังคะ"),
+            ("elder", "ยังเลย รอให้มันหายเอง"),
+        )
+    )
+    assert st.no_doctor and "ห้ามเห็นด้วยว่ารอให้หายเอง" in cs.note(st)
+    assert not cs.state(h(INTRO, ("elder", "ยังไม่ได้ไปตลาดเลย"))).no_doctor  # not about an ailment
+    line = "พรุ่งนี้หนูโทรมาใหม่นะคะสวัสดีค่ะคุณยาย พักผ่อนเยอะ ๆ นะคะ"
+    assert cs.goodbye_cut(line) == ("พรุ่งนี้หนูโทรมาใหม่นะคะ", True)
+    assert cs.goodbye_cut("ระวังเข่าด้วยนะครับ") == ("ระวังเข่าด้วยนะครับ", False)
+
+
+def test_round3_no_medicine_names_no_false_comfort_one_reminder() -> None:
+    assert cs.strip_med_names("อย่าลืมกินยาเบาหวานมื้อเย็นนะครับ") == "อย่าลืมกินยามื้อเย็นนะครับ"
+    st = cs.state(h(INTRO, ("elder", "มีหลานคอยเตือน")))
+    assert not cs.keep("มีหลานคอยเตือนก็อุ่นใจ ไม่ต้องกังวลไปคนเดียวนะครับ", st, True)
+    reminded = cs.state(
+        h(INTRO, ("elder", "ลืมกินยา"), ("ai", "ยุ่งทั้งเช้าเลยนะครับ อย่าลืมกินยานะครับ"), ("elder", "จ้ะ"))
+    )
+    assert reminded.med_reminded
+    assert not cs.keep("อย่าลืมกินยาด้วยนะครับ", reminded, False)
