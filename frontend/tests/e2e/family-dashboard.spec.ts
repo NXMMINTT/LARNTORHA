@@ -47,7 +47,10 @@ test("family dashboard: today, 7 days, actions, no screening or medicine names",
   for (const name of ["น้องหลานจำอะไรได้บ้าง", "ตั้งค่าการแจ้งเตือนและน้องหลาน", "โทรหายายสำลี"]) {
     await expect(page.getByRole("link", { name })).toBeVisible();
   }
-  await expect(page.getByRole("link", { name: "โทรหายายสำลี" })).toHaveAttribute("href", /^tel:0\d+/);
+  await expect(page.getByRole("link", { name: "โทรหายายสำลี" })).toHaveAttribute(
+    "href",
+    /^tel:0\d+/,
+  );
   // a dot opens that day's summary
   const dots = page.locator("main ol").first().getByRole("link");
   await dots.first().click();
@@ -68,6 +71,45 @@ test("family dashboard: today, 7 days, actions, no screening or medicine names",
     expect(body).not.toContain(banned);
   }
   // fits a 360 px phone
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+test("family daily: one elder, menu tabs, 7 days, family-safe", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(!SECRET, "needs E2E_SESSION_SECRET");
+  await page.setViewportSize({ width: 360, height: 780 });
+  await signIn(context, baseURL!);
+  await page.goto("/family");
+  // 5 Dec: two menu tabs on the phone — today's overview and the daily summary
+  const menu = page.getByRole("navigation", { name: "เมนูครอบครัว" }).first();
+  await expect(menu.getByRole("link", { name: "ภาพรวมวันนี้" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await menu.getByRole("link", { name: "สรุปรายวัน" }).click();
+  await expect(page).toHaveURL(/\/family\/daily\?elder=/);
+  await expect(page.getByRole("heading", { name: "สรุปรายวัน", level: 1 })).toBeVisible();
+  await expect(page.getByText(/ยายสำลี · น้องหลานโทรทุก/)).toBeVisible();
+  const days = page.getByRole("navigation", { name: "เลือกวัน" }).locator("ol li");
+  await expect(days).toHaveCount(7);
+  await days.first().getByRole("link").click();
+  await expect(page).toHaveURL(/date=\d{4}-\d{2}-\d{2}/);
+  const body = (await page.locator("main").innerText()) ?? "";
+  for (const banned of [
+    "2Q",
+    "9Q",
+    "ซึมเศร้า",
+    "คะแนน",
+    "ยาความดัน",
+    "ยาเบาหวาน",
+    "ยายสมศรี",
+    "จากบทสนทนา",
+  ]) {
+    expect(body).not.toContain(banned);
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
 

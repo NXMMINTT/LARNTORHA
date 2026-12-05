@@ -115,3 +115,50 @@ def elder_view(repo: Repo, elder: Elder, now: datetime | None = None) -> dict[st
 
 def family_dashboard(repo: Repo, line_user_id: str) -> dict[str, Any]:
     return {"elders": [elder_view(repo, e) for e in linked_elders(repo, line_user_id)]}
+
+
+def _shift(day: str, n: int) -> str:
+    return (datetime.fromisoformat(day) + timedelta(days=n)).date().isoformat()
+
+
+def family_daily(
+    repo: Repo,
+    line_user_id: str,
+    date: str | None,
+    elder_id: str | None = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """ "สรุปรายวัน" for the family: ONE linked elder (?elder=, else the first), a 7-day strip
+    around the chosen day (the most serious call of each day) and every call of that day.
+    Same filter as the family dashboard (_entry): never 2Q/9Q, reasons, evidence, the อสม.
+    summary, mood, the transcript or medicine names."""
+    now = now or datetime.now(UTC)
+    today = bangkok_date(now)
+    day = date if date is not None and date <= today else today
+    end = min(_shift(day, 3), today)
+    week = [_shift(end, i - 6) for i in range(7)]
+    linked = linked_elders(repo, line_user_id)
+    elder = next((e for e in linked if e.id == elder_id), linked[0] if linked else None)
+    out: dict[str, Any] = {
+        "date": day,
+        "today": today,
+        "elders": [{"id": e.id, "name": e.name} for e in linked],
+        "elder": None,
+        "week": [{"date": d, "level": "none"} for d in week],
+        "calls": [],
+    }
+    if elder is None:
+        return out
+    worst: dict[str, DayLevel] = {}
+    calls: list[dict[str, Any]] = []
+    for c in repo.list_calls(elder.id, 200):  # newest first
+        k = bangkok_date(c.started_at)
+        lv = _level(c)
+        if k not in worst or LEVEL_RANK[lv] > LEVEL_RANK[worst[k]]:
+            worst[k] = lv
+        if k == day:
+            calls.append(_entry(c, elder))
+    out["elder"] = {"id": elder.id, "name": elder.name, "call_time": elder.call_time}
+    out["week"] = [{"date": d, "level": worst.get(d, "none")} for d in week]
+    out["calls"] = calls
+    return out

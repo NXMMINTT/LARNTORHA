@@ -18,6 +18,7 @@ import type {
   DemoCallResult,
   DemoScenario,
   LiveTurn,
+  FamilyDaily,
   FamilyDashboard,
   ElderDaily,
   LoginResult,
@@ -375,6 +376,14 @@ export const familyLogin = (idToken: string) =>
 
 export const getFamilyDashboard = () =>
   call<FamilyDashboard>("GET", "/v1/family/dashboard", { auth: "family" });
+
+export const getFamilyDaily = (elderId?: string, date?: string) => {
+  const q = new URLSearchParams();
+  if (elderId) q.set("elder", elderId);
+  if (date) q.set("date", date);
+  const qs = q.toString();
+  return call<FamilyDaily>("GET", `/v1/family/daily${qs ? `?${qs}` : ""}`, { auth: "family" });
+};
 
 // The family's question of the day (§00.7 ElderMate): asked naturally in the next call.
 export const getFamilyQuestion = (elderId: string) =>

@@ -776,6 +776,45 @@ def test_family_dashboard_is_family_safe(fam: dict[str, Any]) -> None:
     assert other.phone not in dump and other.name not in dump
 
 
+def test_family_daily_is_one_elder_and_family_safe(fam: dict[str, Any]) -> None:
+    c = fam["client"]
+    link_guardian(fam["repo"], "eld_somsri")  # this LINE now has two elders
+    session = fam_login(c, "tok-family").json()["session"]
+    auth = {**H, "Authorization": f"Bearer {session}"}
+    d = c.get("/v1/family/daily?elder=eld_samlee", headers=auth).json()
+    assert d["date"] == d["today"] and len(d["week"]) == 7
+    assert d["week"][-1]["date"] == d["today"]  # never past today
+    assert d["elder"]["name"] == "ยายสำลี"
+    assert {e["name"] for e in d["elders"]} == {"ยายสำลี", "ยายสมศรี"}  # only to switch
+    # only this elder's calls: no summary of the other one
+    somsri = c.get("/v1/family/daily?elder=eld_somsri", headers=auth).json()
+    assert somsri["elder"]["name"] == "ยายสมศรี"
+    dump = json.dumps(d, ensure_ascii=False)
+    for x in somsri["calls"]:
+        if x.get("summary"):
+            assert x["summary"] not in dump
+    assert not any(w in dump for w in BANNED)
+    for banned_key in ("evidence", "risk_reasons", "summary_osm", "mood", "reasons", "transcript"):
+        assert f'"{banned_key}"' not in dump
+    elder = fam["repo"].get_elder("eld_samlee")
+    assert not any(m.name in dump for m in elder.medications)
+    assert elder.phone not in dump
+    # an elder of another family is never shown: falls back to their own
+    other = c.get("/v1/family/daily?elder=eld_somchai", headers=auth).json()
+    assert other["elder"]["name"] in ("ยายสำลี", "ยายสมศรี") and "ตาสมชาย" not in json.dumps(
+        other, ensure_ascii=False
+    )
+    # a past day: the strip contains it and every call listed is of that day
+    past = d["week"][0]["date"]
+    p = c.get(f"/v1/family/daily?elder=eld_samlee&date={past}", headers=auth).json()
+    assert p["date"] == past and past in [w["date"] for w in p["week"]]
+    assert all(x["date"] == past for x in p["calls"])
+    assert c.get("/v1/family/daily?date=2999-01-01", headers=auth).json()["date"] == d["today"]
+    assert c.get("/v1/family/daily?date=nope", headers=auth).status_code == 422
+    assert c.get("/v1/family/daily?date=2026-13-45", headers=auth).status_code == 422
+    assert c.get("/v1/family/daily", headers=login(c)).status_code == 401
+
+
 def test_family_dashboard_rejects_osm_session(fam: dict[str, Any]) -> None:
     c = fam["client"]
     osm_headers = login(c)

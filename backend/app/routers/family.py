@@ -7,7 +7,7 @@ guardian. The session carries only that userId; the backend finds the elders its
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from app.ai.memory import CHRONIC, FAMILY_HIDDEN, MemoryRecord, usable
@@ -20,7 +20,7 @@ from app.routers.common import DepsDep, client_ip, require_internal
 from app.services import auto_call
 from app.services.calls import bangkok_day
 from app.services.consent import withdraw_record_consent
-from app.services.family import family_dashboard, linked_elders
+from app.services.family import family_daily, family_dashboard, linked_elders
 from app.services.registration import CALL_TIMES
 
 router = APIRouter(prefix="/v1/family", dependencies=[Depends(require_internal)])
@@ -54,6 +54,21 @@ def login(body: FamilyLoginIn, request: Request, deps: DepsDep) -> dict[str, str
 @router.get("/dashboard")
 def dashboard(deps: DepsDep, user: Annotated[str, Depends(current_line_user)]) -> dict[str, Any]:
     return family_dashboard(deps.repo, user)
+
+
+@router.get("/daily")
+def daily(
+    deps: DepsDep,
+    user: Annotated[str, Depends(current_line_user)],
+    date: Annotated[str | None, Query(pattern=r"^\d{4}-\d{2}-\d{2}$")] = None,
+    elder: Annotated[str | None, Query(max_length=64)] = None,
+) -> dict[str, Any]:
+    try:
+        if date is not None:
+            datetime.fromisoformat(date)
+    except ValueError as e:
+        raise HTTPException(422, "invalid_date") from e
+    return family_daily(deps.repo, user, date, elder)
 
 
 @router.get("/memories")

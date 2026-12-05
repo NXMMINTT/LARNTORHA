@@ -305,6 +305,16 @@ export interface FamilyDashboard {
   elders: FamilyElder[];
 }
 
+/** GET /v1/family/daily — "สรุปรายวัน" of ONE elder for the family (same filter as FamilyDay). */
+export interface FamilyDaily {
+  date: string; // the chosen day, YYYY-MM-DD (Asia/Bangkok)
+  today: string;
+  elders: { id: string; name: string }[]; // the family's linked elders, only to switch
+  elder: { id: string; name: string; call_time: string } | null;
+  week: { date: string; level: FamilyLevel | "none" }[]; // 7 days, oldest first
+  calls: FamilyDay[]; // calls of that day, newest first
+}
+
 /** POST /v1/demo/live/turn — next line of the /demo live call. */
 export interface LiveTurn {
   speaker: "ai" | "elder";

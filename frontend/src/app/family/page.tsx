@@ -11,6 +11,7 @@ import {
   Bot,
   Brain,
   CalendarClock,
+  CalendarDays,
   ChevronRight,
   MessageCircleHeart,
   Phone,
@@ -28,13 +29,19 @@ import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { STATUS_META, StatusDot, Tag } from "@/components/Badge";
-import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
 import { ElderAvatar } from "@/components/console/ElderAvatar";
+import { FamilyShell } from "@/components/family/FamilyShell";
 import { ApiError, getFamilyDashboard, getFamilyQuestion } from "@/lib/api";
 import { FAMILY_COOKIE, PLANS } from "@/lib/constants";
 import { jakarta, sarabun } from "@/lib/fonts";
 import { formatThaiDate, formatThaiTime, formatThaiWeekday } from "@/lib/format";
-import type { ElderStatus, FamilyDashboard, FamilyDay, FamilyElder, FamilyLevel } from "@/lib/types";
+import type {
+  ElderStatus,
+  FamilyDashboard,
+  FamilyDay,
+  FamilyElder,
+  FamilyLevel,
+} from "@/lib/types";
 
 import { AskQuestion } from "./AskQuestion";
 import { FamilyLiffLogin } from "./FamilyLiffLogin";
@@ -52,7 +59,7 @@ const LEVEL: Record<Level, { label: string; status: ElderStatus }> = {
 };
 const DAY_LEVELS = ["red", "followup", "unreachable", "green"] as const;
 // Family pages a LINE link may open through the LIFF endpoint (liff.state), never anything else
-const LIFF_PAGES = ["/settings", "/memories"];
+const LIFF_PAGES = ["/settings", "/memories", "/daily"];
 const DAY_LABEL: Record<(typeof DAY_LEVELS)[number], string> = {
   red: "เร่งด่วน",
   followup: "ควรติดตาม",
@@ -118,47 +125,47 @@ export default async function FamilyPage({
     <div
       className={`theme-console ${jakarta.variable} ${sarabun.variable} flex min-h-screen flex-col bg-white text-ink antialiased`}
     >
-      <SiteHeader />
-      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
-        {data && data.elders.length > 1 && (
-          <nav aria-label="เลือกผู้สูงอายุ" className="flex flex-wrap gap-2">
-            {data.elders.map((e) => {
-              const on = e.elder.id === picked?.elder.id;
-              return (
-                <Link
-                  key={e.elder.id}
-                  href={`/family?elder=${encodeURIComponent(e.elder.id)}`}
-                  aria-current={on ? "page" : undefined}
-                  className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-[16px] font-semibold ${
-                    on ? "border-brand-600 bg-brand-600 text-white" : "border-line bg-white text-ink"
-                  }`}
-                >
-                  {e.elder.name}
-                </Link>
-              );
-            })}
-          </nav>
-        )}
-        {data && picked ? (
-          <ElderView data={picked} day={sp.day} question={question} />
-        ) : (
-          <>
-            <h1 className="m-0 text-2xl font-bold text-ink sm:text-3xl">
-              ข้อมูลผู้สูงอายุของครอบครัว
-            </h1>
-            {data ? (
-              <p className="m-0 rounded-2xl bg-slate-50 p-5">ยังไม่มีผู้สูงอายุที่เชื่อมกับ LINE นี้</p>
-            ) : liffId ? (
-              <FamilyLiffLogin liffId={liffId} />
-            ) : (
-              <p className="m-0 rounded-2xl bg-slate-100 p-4 text-ink-muted">
-                หน้านี้เปิดได้จากเมนู &quot;ข้อมูลผู้สูงอายุ&quot; ใน LINE หลานโทรหาเท่านั้น
-              </p>
-            )}
-          </>
-        )}
-      </main>
-      <SiteFooter />
+      <FamilyShell nav={Boolean(data && picked)} elderId={picked?.elder.id}>
+        <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
+          {data && data.elders.length > 1 && (
+            <nav aria-label="เลือกผู้สูงอายุ" className="flex flex-wrap gap-2">
+              {data.elders.map((e) => {
+                const on = e.elder.id === picked?.elder.id;
+                return (
+                  <Link
+                    key={e.elder.id}
+                    href={`/family?elder=${encodeURIComponent(e.elder.id)}`}
+                    aria-current={on ? "page" : undefined}
+                    className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-[16px] font-semibold ${
+                      on
+                        ? "border-brand-600 bg-brand-600 text-white"
+                        : "border-line bg-white text-ink"
+                    }`}
+                  >
+                    {e.elder.name}
+                  </Link>
+                );
+              })}
+            </nav>
+          )}
+          {data && picked ? (
+            <ElderView data={picked} day={sp.day} question={question} />
+          ) : (
+            <>
+              <h1 className="m-0 text-2xl font-bold text-ink sm:text-3xl">ข้อมูลผู้สูงอายุของครอบครัว</h1>
+              {data ? (
+                <p className="m-0 rounded-2xl bg-slate-50 p-5">ยังไม่มีผู้สูงอายุที่เชื่อมกับ LINE นี้</p>
+              ) : liffId ? (
+                <FamilyLiffLogin liffId={liffId} />
+              ) : (
+                <p className="m-0 rounded-2xl bg-slate-100 p-4 text-ink-muted">
+                  หน้านี้เปิดได้จากเมนู &quot;ข้อมูลผู้สูงอายุ&quot; ใน LINE หลานโทรหาเท่านั้น
+                </p>
+              )}
+            </>
+          )}
+        </main>
+      </FamilyShell>
     </div>
   );
 }
@@ -248,8 +255,7 @@ function ElderView({
           className="flex flex-col gap-3 rounded-2xl bg-danger-bg p-5 text-red-900 sm:flex-row sm:items-center"
         >
           <p className="m-0 flex-1 font-semibold">
-            ผู้ช่วย AI แนะนำให้โทร 1669 แล้ว ระบบไม่สามารถเรียกรถพยาบาลหรือยืนยันอาการได้
-            กรุณาติดต่อทันที
+            ผู้ช่วย AI แนะนำให้โทร 1669 แล้ว ระบบไม่สามารถเรียกรถพยาบาลหรือยืนยันอาการได้ กรุณาติดต่อทันที
           </p>
           <div className="flex flex-wrap gap-2">
             <a
@@ -336,7 +342,11 @@ function ElderView({
       {/* ---------------------------------------------------------- main grid */}
       <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-12">
         <div className="flex min-w-0 flex-col gap-8 lg:col-span-8">
-          <section id="today" aria-labelledby="latest-title" className={`${section} flex scroll-mt-4 flex-col gap-4 pt-5`}>
+          <section
+            id="today"
+            aria-labelledby="latest-title"
+            className={`${section} flex scroll-mt-4 flex-col gap-4 pt-5`}
+          >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
               <h2 id="latest-title" className="m-0 text-lg font-bold text-ink">
                 {isLatest || !shown ? "สรุปสายล่าสุด" : "สรุปสายวันที่เลือก"}
@@ -353,9 +363,7 @@ function ElderView({
             {shown ? (
               <DayBody d={shown} />
             ) : (
-              <p className="m-0 text-ink-muted">
-                ยังไม่มีสาย น้องหลานโทรตามเวลา {elder.call_time} น.
-              </p>
+              <p className="m-0 text-ink-muted">ยังไม่มีสาย น้องหลานโทรตามเวลา {elder.call_time} น.</p>
             )}
           </section>
 
@@ -410,6 +418,7 @@ function ElderView({
 
           <SideCard icon={Users} title="สำหรับครอบครัว">
             <ul className="m-0 list-none divide-y divide-line overflow-hidden rounded-2xl border border-line p-0">
+              <Action href={`/family/daily?${q}`} icon={CalendarDays} label="สรุปรายวัน" />
               <Action href={`/family/memories?${q}`} icon={Brain} label="น้องหลานจำอะไรได้บ้าง" />
               <Action
                 href={`/family/settings?${q}`}
@@ -429,7 +438,9 @@ function ElderView({
               />
               <Row label="อสม. ที่ดูแล" value={osm ? `${osm.name} ${osm.tambon}` : "ไม่มี อสม. ประจำ"} />
             </ul>
-            <p className="m-0 text-xs text-ink-muted">น้องหลานถามว่ากินยาแล้วหรือยัง ไม่แนะนำยาหรือขนาดยา</p>
+            <p className="m-0 text-xs text-ink-muted">
+              น้องหลานถามว่ากินยาแล้วหรือยัง ไม่แนะนำยาหรือขนาดยา
+            </p>
           </SideCard>
 
           <div className="flex flex-col gap-2 rounded-3xl bg-danger-bg p-5 text-red-900">
@@ -454,7 +465,15 @@ function Big({ children }: { children: ReactNode }) {
   return <p className="m-0 text-4xl font-extrabold leading-none text-ink">{children}</p>;
 }
 
-function StatTile({ icon: I, label, children }: { icon: LucideIcon; label: string; children: ReactNode }) {
+function StatTile({
+  icon: I,
+  label,
+  children,
+}: {
+  icon: LucideIcon;
+  label: string;
+  children: ReactNode;
+}) {
   return (
     <div className="flex flex-col gap-3 bg-white p-5">
       <span className="flex items-center justify-between gap-2">
@@ -468,7 +487,15 @@ function StatTile({ icon: I, label, children }: { icon: LucideIcon; label: strin
   );
 }
 
-function SideCard({ icon: I, title, children }: { icon: LucideIcon; title: string; children: ReactNode }) {
+function SideCard({
+  icon: I,
+  title,
+  children,
+}: {
+  icon: LucideIcon;
+  title: string;
+  children: ReactNode;
+}) {
   return (
     <section className={`${section} flex flex-col gap-3 pt-5`}>
       <h2 className="m-0 flex items-center gap-2 text-lg font-bold text-ink">
@@ -527,11 +554,16 @@ function TrendStrip({ data, q, shown }: { data: FamilyElder; q: string; shown: s
           const inner = (
             <>
               {isCall(d) ? (
-                <span className={`rounded-full ${selected ? "ring-4 ring-brand-600/30 ring-offset-2" : ""}`}>
+                <span
+                  className={`rounded-full ${selected ? "ring-4 ring-brand-600/30 ring-offset-2" : ""}`}
+                >
                   <StatusDot status={status} size="size-9" iconSize="size-4" />
                 </span>
               ) : (
-                <span aria-hidden className="block size-9 rounded-full border-2 border-dashed border-line" />
+                <span
+                  aria-hidden
+                  className="block size-9 rounded-full border-2 border-dashed border-line"
+                />
               )}
               <span aria-hidden className="text-center text-xs leading-tight text-ink-muted">
                 {shortWeekday.format(when)}
@@ -542,7 +574,11 @@ function TrendStrip({ data, q, shown }: { data: FamilyElder; q: string; shown: s
             </>
           );
           return (
-            <li key={d.date} title={`${formatThaiDate(d.date)}: ${label}`} className="flex justify-center">
+            <li
+              key={d.date}
+              title={`${formatThaiDate(d.date)}: ${label}`}
+              className="flex justify-center"
+            >
               {isCall(d) ? (
                 <Link
                   href={`/family?${q}&day=${d.date}#today`}
@@ -584,7 +620,10 @@ function Action({ href, icon: I, label }: { href: string; icon: LucideIcon; labe
       >
         <I aria-hidden className="size-5 shrink-0 text-brand-600" />
         <span className="flex-1">{label}</span>
-        <ChevronRight aria-hidden className="size-4 shrink-0 text-ink/30 transition group-hover:translate-x-0.5" />
+        <ChevronRight
+          aria-hidden
+          className="size-4 shrink-0 text-ink/30 transition group-hover:translate-x-0.5"
+        />
       </a>
     </li>
   );
