@@ -19,6 +19,10 @@ def h(*lines: tuple[str, str] | tuple[str, str, float]) -> list[TranscriptTurn]:
     return out
 
 
+# The story ends: two short answers in a row (5 Dec, round 5); health questions may come after.
+END = (("ai", "อ๋อครับ"), ("elder", "อืม"), ("ai", "ไม่รีบนะครับ"), ("elder", "ก็งั้นแหละ"))
+
+
 def test_phases_greeting_chat_health_closing() -> None:
     assert cs.state(h(INTRO)).phase == "greeting"
     one = h(INTRO, ("elder", "งามแล้วจ้ะ"))
@@ -26,7 +30,8 @@ def test_phases_greeting_chat_health_closing() -> None:
     two = [*one, *h(("ai", "งามแล้วเหรอครับ"), ("elder", "เมื่อเช้าไปวัดมา"))]
     assert cs.state(two).phase == "chat"  # the reply to the elder's 2nd turn is still chat
     three = [*two, *h(("ai", "ไปวัดมาเหรอครับ"), ("elder", "ไปทำบุญ"))]
-    assert cs.state(three).phase == "health_weave"
+    assert cs.state(three).phase == "chat"  # she is still telling (5 Dec, round 5)
+    assert cs.state([*three, *h(*END)]).phase == "health_weave"
     bye = [*three, *h(("ai", "ทำบุญตอนเช้าชื่นใจเลยครับ"), ("elder", "แค่นี้ก่อนนะหลาน"))]
     assert cs.state(bye).phase == "closing"
     long = list(three)
@@ -51,6 +56,7 @@ def test_told_items_are_known_and_not_asked_again() -> None:
         ("elder", "เช้านี้ทำข้าวต้มปลากิน"),
         ("ai", "ข้าวต้มปลาร้อน ๆ ชื่นใจเลยครับ"),
         ("elder", "แล้วก็ไปรดน้ำผัก"),
+        *END,
     )
     st = cs.state(hist)
     assert st.phase == "health_weave" and st.known["food"]
@@ -75,10 +81,12 @@ def test_at_most_one_health_question_per_reply_and_two_per_call() -> None:
         ("elder", "ไปตลาด"),
         ("ai", "ไปตลาดเหรอครับ"),
         ("elder", "ซื้อปลามา"),
+        *END,
     )
     st = cs.state(base)
-    kept, _ = cs.filter_reply("ซื้อปลามาทำอะไรครับ เมื่อคืนหลับสบายไหมครับ กินยาแล้วหรือยังครับ", st)
-    assert kept == "ซื้อปลามาทำอะไรครับ เมื่อคืนหลับสบายไหมครับ"
+    # (2 short answers in END: time to bridge, so the first question names a new topic)
+    kept, _ = cs.filter_reply("ปกติชอบทำกับข้าวอะไรครับ เมื่อคืนหลับสบายไหมครับ กินยาแล้วหรือยังครับ", st)
+    assert kept == "ปกติชอบทำกับข้าวอะไรครับ เมื่อคืนหลับสบายไหมครับ"
     asked_twice = [
         *base,
         *h(("ai", "เมื่อคืนหลับสบายไหมครับ"), ("elder", "หลับดี"), ("ai", "ปวดขาไหมครับ")),
@@ -204,6 +212,7 @@ def test_a_bridge_question_counts_by_its_question_clause() -> None:
         ("elder", "เช้านี้ทำข้าวต้มปลากิน"),
         ("ai", "ข้าวต้มปลาร้อน ๆ ชื่นใจเลยครับ"),
         ("elder", "แล้วก็ไปรดน้ำผัก"),
+        *END,
     )
     st = cs.state(hist)
     assert st.known["food"]
@@ -232,7 +241,8 @@ def test_asked_back_is_answered_as_an_ai() -> None:
 
 
 def test_two_short_sentences_is_the_default_shape() -> None:
-    assert "ตอบ 2 ประโยคสั้น" in cs.note(cs.state(h(INTRO, ("elder", "ไปวัดมา"))))
+    n = cs.note(cs.state(h(INTRO, ("elder", "ไปวัดมา"))))
+    assert "ตอบ 1–2 ประโยคสั้น" in n and "ไม่ต้องจบด้วยคำถามทุกรอบ" in n
 
 
 def test_full_name_only_in_greeting_and_goodbye() -> None:
@@ -322,10 +332,11 @@ def test_first_health_question_is_open() -> None:
             ("elder", "สี่สิบปี"),
             ("ai", "สี่สิบปีเลยเหรอครับ ปลูกข้าวพันธุ์อะไรครับ"),
             ("elder", "ข้าวหอมมะลิ"),
+            *END,
         )
     )
     assert st.phase == "health_weave" and st.health_asks == 0
-    assert "ช่วงนี้ร่างกายเป็นยังไงบ้าง" in cs.note(st)
+    assert "ร่างกายไหวไหม" in cs.note(st)
 
 
 def test_an_ailment_gets_sympathy_and_a_gentle_question() -> None:
@@ -364,6 +375,8 @@ def test_round3_after_the_open_question_only_medicine_may_follow() -> None:
         ("ai", "ดีแล้วครับ ตอนนี้ปลูกอะไรอยู่ครับ"),
         ("elder", "ปลูกผัก"),
     )
+    assert not cs.state(hist).may_ask_health()  # she is telling about the vegetables now
+    hist = [*hist, *h(*END)]
     st = cs.state(hist)
     assert st.health_asks == 1 and st.may_ask_health()
     assert not cs.keep("เมื่อคืนหลับสบายไหมครับ", st, False)
@@ -426,7 +439,9 @@ def test_b39_closing_only_when_she_wants_or_after_four_minutes() -> None:
 def test_b39_parrot_and_hand_back_and_criticism() -> None:
     st = cs.state(h(INTRO, ("elder", "ช่วงนี้ก็นอน นอนอยู่บ้านเลี้ยงควายจูงหลาน")))
     issues = cs.style_issues("นอนอยู่บ้านเลี้ยงควายจูงหลานไปด้วยเลยนะครับ", st)
-    assert any("ทวนคำ" in i for i in issues) and any("คำถามหรือคำชวน" in i for i in issues)
+    assert any("ทวนคำ" in i for i in issues)
+    # 5 Dec: a reply need not end with a question (no forced hand-back)
+    assert not any("คำถามหรือคำชวน" in i for i in issues)
     assert not cs.style_issues("เลี้ยงควายด้วยเหรอครับ น่าสนุกจัง มีกี่ตัวครับ", st)
     crit = cs.state(
         h(INTRO, ("elder", "เลี้ยงควาย"), ("ai", "กินยาแล้วหรือยังครับ"), ("elder", "เอไอตอบห้วนไหม"))
@@ -437,7 +452,7 @@ def test_b39_parrot_and_hand_back_and_criticism() -> None:
 def test_b39_good_short_answer_gets_glad_and_a_hand_back() -> None:
     st = cs.state(h(INTRO, ("elder", "สุขภาพดี")))
     assert st.good_news and "ดีใจด้วยแบบเจาะจง" in cs.note(st)
-    assert cs.needs_hand_back("อ๋อ ดีครับ", st)
+    assert not hasattr(cs, "needs_hand_back")  # 5 Dec: no forced hand-back any more
     assert not cs.keep("อ๋อ อย่างนี้นี่เองค่ะ", st, True)
 
 
@@ -546,3 +561,160 @@ def test_no_goodbye_right_after_she_asks_something() -> None:
         late += h(("ai", "อือครับ"), ("elder", "ไปตลาดมา"))
     late += h(("elder", "อยากรู้อะไรล่ะ"))
     assert cs.state(late).phase == "closing"
+
+
+# ---------------------------------------------------------------- 5 Dec, round 5: the story ladder
+
+KANOM = (
+    ("ai", "ตอนนี้คุณยายทำอะไรอยู่ครับ"),
+    ("elder", "ทำขนมอยู่"),
+    ("ai", "ทำขนมด้วยเหรอครับ ทำขนมอะไรครับ"),
+    ("elder", "ขนมชั้น"),
+    ("ai", "ขนมชั้นต้องค่อยๆ หยอดทีละชั้นเลยนี่ครับ ทำไว้ให้ใครกินครับ"),
+    ("elder", "ให้หลานมันชอบ"),
+)
+
+
+def test_two_follow_ups_then_a_bridge() -> None:
+    one = cs.state(h(INTRO, *KANOM[:2]))
+    assert (one.topic, one.follow_ups, one.next_step, one.telling) == ("ทำขนม", 0, "what", True)
+    assert one.phase == "chat"
+    two = cs.state(h(INTRO, *KANOM[:4]))
+    assert two.follow_ups == 1 and two.telling and two.next_step == "how"
+    note = cs.note(two, full="ยายสำลี")
+    assert "เรื่อง: ทำขนม, ถามต่อแล้ว 1/2" in note and "ขนมชั้น" in note
+    assert len(note) < 1500  # the agent keeps the first 1500 characters
+    three = cs.state(h(INTRO, *KANOM))  # "ทำขนมอะไร", "ให้ใครกิน": 2 follow-ups
+    assert three.follow_ups == 2 and three.switch_topic and not three.telling
+    bridge = cs.note(three)
+    # a health question is due: the bridge goes to health, with a word from the old topic
+    assert three.may_ask_health() and "เปลี่ยนไปเรื่องสุขภาพแบบสะพาน" in bridge
+    assert "ห้ามถามลึกในเรื่องเดิมเพิ่ม" in bridge
+    # no health question now (asked already): a nearby topic not talked about yet
+    three.health_asks, three.phase = 1, "chat"
+    other = cs.topic_note(three)
+    assert "แบบสะพาน" in other and "ตื่นมาทำอะไร" in other
+    assert "อาหารและกับข้าว" not in other  # ขนม is food: already talked about
+    assert "กิจวัตรประจำวัน" in other
+    # her answer to the bridge starts a new topic
+    new = cs.state(
+        h(
+            INTRO,
+            *KANOM,
+            ("ai", "ทำขนมเก่งแบบนี้ ปกติทำกับข้าวเองทุกวันไหมครับ"),
+            ("elder", "ทำเองทุกวัน แกงส้มบ้าง"),
+        )
+    )
+    assert (new.topics, new.follow_ups, new.telling) == (2, 0, True)
+
+
+def test_no_health_question_while_she_tells() -> None:
+    st = cs.state(h(INTRO, *KANOM[:4]))
+    assert not st.may_ask_health()
+    assert cs.filter_reply("ขนมชั้นสวยเลยครับ วันนี้กินยาแล้วหรือยังครับ", st)[0] == "ขนมชั้นสวยเลยครับ"
+    # a feeling question about her story is listening, not a mood check
+    assert cs.health_items("ทำขนมให้หลานแล้วรู้สึกยังไงบ้างครับ", st) == []
+    assert cs.health_items("ช่วงนี้เหงาไหมครับ", st) == ["mood"]
+
+
+def test_two_short_answers_also_switch_the_topic() -> None:
+    one_short = cs.state(h(INTRO, *KANOM[:2], ("ai", "ทำขนมเหรอครับ"), ("elder", "ก็งั้นแหละ")))
+    assert one_short.telling and not one_short.switch_topic
+    two = cs.state(
+        h(
+            INTRO,
+            *KANOM[:2],
+            ("ai", "ทำขนมเหรอครับ"),
+            ("elder", "อืม"),
+            ("ai", "ไม่รีบนะครับ"),
+            ("elder", "ไม่รู้สิ"),
+        )
+    )
+    assert two.switch_topic and not two.telling
+
+
+def test_she_opens_a_new_topic_herself() -> None:
+    st = cs.state(
+        h(INTRO, *KANOM[:4], ("ai", "ขนมชั้นสวยเลยครับ"), ("elder", "อ้อ จริงๆ เมื่อวานไปตลาดมา"))
+    )
+    assert st.topics == 2 and st.follow_ups == 0 and st.telling
+
+
+def test_example_words_are_never_said_unless_she_said_them() -> None:
+    st = cs.state(h(("ai", "สวัสดีครับยาย ผมน้องหลาน ผู้ช่วย AI ครับ"), ("elder", "ไปตลาดมา")))
+    assert not cs.keep("ไปตลาดแบบนี้ ซื้อผักบุ้งมาด้วยไหมครับ", st, False)
+    assert not cs.keep("ที่บ้านเลี้ยงควายด้วยไหมครับ", st, False)
+    told = cs.state(h(("ai", "สวัสดีครับยาย ผมน้องหลาน ผู้ช่วย AI ครับ"), ("elder", "เลี้ยงควายอยู่")))
+    assert cs.keep("มีควายกี่ตัวครับ", told, False)
+
+
+def test_a_reply_takes_her_words() -> None:
+    assert cs.uses_her_words("ขนมชั้นต้องค่อยๆ หยอดทีละชั้นเลยนี่ครับ ทำไว้ให้ใครกินครับ", "ขนมชั้น")
+    assert cs.uses_her_words("หลานคงรอกินแน่เลยครับ คุณยายหัดทำมาจากใครครับ", "ให้หลานมันชอบ")
+    assert not cs.uses_her_words("น่าสนใจจังครับ ช่วงนี้ทำอะไรบ้างครับ", "แม่สอนตั้งแต่เด็ก")
+    assert cs.uses_her_words("ไม่รีบนะครับ", "อืม")  # nothing to take from "อืม"
+
+
+def test_greeting_note_opens_with_what_she_is_doing() -> None:
+    assert "ตอนนี้ทำอะไรอยู่คะ" in cs.note(cs.state(h(INTRO)), "หนู", "ค่ะ")
+
+
+def test_question_words_and_real_yes_no_questions_hand_back() -> None:
+    assert cs.hands_back("น่ารักจังเลยครับ คุณตาเริ่มเลี้ยงควายมาตั้งแต่เมื่อไหร่ครับ")
+    assert cs.hands_back("ทุกเช้าคุณยายต้องไปเก็บไข่ก่อนออกไปตลาดเลยใช่ไหมครับ")
+    assert cs.is_tag_question("ทำนามาสี่สิบปี คงภูมิใจใช่ไหมครับ")
+
+
+def test_she_asks_what_to_tell_and_it_offers_a_topic_itself() -> None:
+    """5 Dec: "เล่าเรื่องอะไรดี อยากรู้อะไรล่ะ" -> น้องหลาน picks one topic and asks one thing."""
+    st = cs.state(h(INTRO, ("elder", "ก็อยู่บ้านเฉย ๆ"), ("ai", "ครับ"), ("elder", "เล่าเรื่องอะไรดีล่ะ")))
+    assert st.wants_topic and not st.asked_back and st.phase != "closing"
+    n = cs.note(st, full="ยายมาลี")
+    assert "เลือกเรื่องเอง" in n and "อยากฟังเรื่องตอนคุณยายยังหนุ่มยังสาวครับ ตอนนั้นอยู่ที่ไหนครับ" in n
+    assert "ส่งกลับไปเรื่องที่คุยอยู่" not in n
+    assert cs.state(h(INTRO, ("elder", "อยากรู้อะไรล่ะหลาน"))).wants_topic
+    # a topic already talked about is not offered again
+    old = cs.state(
+        h(INTRO, ("elder", "สมัยสาว ๆ ยายทำนา"), ("ai", "ครับ"), ("elder", "จะให้เล่าอะไรอีก"))
+    )
+    assert "ยังหนุ่มยังสาว" not in cs.offer_line(old)
+
+
+def test_her_answer_to_the_offer_starts_a_new_topic() -> None:
+    st = cs.state(
+        h(
+            INTRO,
+            ("elder", "ทำขนมอยู่"),
+            ("ai", "ทำขนมอะไรครับ"),
+            ("elder", "เล่าเรื่องอะไรดี"),
+            ("ai", "อยากฟังเรื่องตอนคุณยายยังสาวครับ ตอนนั้นอยู่ที่ไหนครับ"),
+            ("elder", "ตอนสาว ๆ อยู่อุบล ทำนากับพ่อ"),
+        )
+    )
+    assert st.topics == 2 and st.follow_ups == 0 and st.telling
+
+
+def test_the_stock_invitation_is_never_said() -> None:
+    st = cs.state(h(INTRO, ("elder", "ไปวัดมา")))
+    assert not cs.keep("เล่าให้ผมฟังอีกหน่อยได้ไหมครับ", st, False)
+    assert not cs.keep("ไม่รีบนะคะ เล่าให้หนูฟังได้เรื่อย ๆ เลยค่ะ", st, False)
+
+
+def test_a_word_from_her_own_memory_is_not_an_example_leak() -> None:
+    hist = h(("ai", "สวัสดีครับยาย ผมน้องหลาน ผู้ช่วย AI ครับ"), ("elder", "ไปตลาดมา"))
+    assert not cs.keep("ครั้งก่อนเล่าว่าปลูกผักบุ้ง งามหรือยังครับ", cs.state(hist), False)
+    mine = cs.state(hist, "เรื่องที่จำได้: ปลูกผักบุ้งที่สวน")
+    assert cs.keep("ครั้งก่อนเล่าว่าปลูกผักบุ้ง งามหรือยังครับ", mine, False)
+
+
+def test_no_third_question_on_the_same_topic() -> None:
+    """5 Dec round 6: after 2 follow-ups a question that still digs into the topic is redone."""
+    three = cs.state(h(INTRO, *KANOM))
+    assert three.switch_topic
+    three.health_asks, three.phase = 1, "chat"  # no health question due: a topic bridge
+    deeper = "ขนมชั้นต้องใช้เวลาทำนานแค่ไหนครับ"
+    assert cs.digs_deeper(deeper, three) and not cs.soft_ok(deeper, three, False)
+    assert any("ครบ 2 ข้อแล้ว" in i for i in cs.style_issues(f"น่าทานจังครับ {deeper}", three))
+    for bridge in ("ทำขนมเก่งแบบนี้ ปกติตื่นมาทำอะไรเป็นอย่างแรกครับ", "ว่าง ๆ ชอบทำอะไรที่สุดครับ"):
+        assert not cs.digs_deeper(bridge, three)
+    assert not cs.digs_deeper("หลานคงชอบมากเลยครับ", three)  # no question: fine

@@ -202,8 +202,6 @@ LINES: dict[Gender, dict[str, str]] = {
         "fall_check": "ล้มเหรอครับ ตอนนี้เจ็บตรงไหนไหมครับ ลุกเองได้ไหม หัวกระแทกหรือเปล่าครับ",
         "repeat": "ขอโทษครับ ผมได้ยินไม่ชัด {elder}พูดอีกทีได้ไหมครับ",
         "confirm": "เมื่อกี้ผมได้ยินไม่ค่อยชัด {elder}บอกว่า{what}ใช่ไหมครับ",
-        "hand_back": "เล่าให้ผมฟังอีกหน่อยได้ไหมครับ",
-        "invite": "ไม่รีบนะครับ เล่าให้ผมฟังได้เรื่อย ๆ เลยครับ",
         "slipped": "ขอโทษครับ เมื่อกี้ผมหลุดไปนิดนึง {elder}เล่าต่อได้เลยครับ",
     },
     "female": {
@@ -220,8 +218,6 @@ LINES: dict[Gender, dict[str, str]] = {
         "fall_check": "ล้มเหรอคะ ตอนนี้เจ็บตรงไหนไหมคะ ลุกเองได้ไหม หัวกระแทกหรือเปล่าคะ",
         "repeat": "ขอโทษค่ะ หนูได้ยินไม่ชัด {elder}พูดอีกทีได้ไหมคะ",
         "confirm": "เมื่อกี้หนูได้ยินไม่ค่อยชัด {elder}บอกว่า{what}ใช่ไหมคะ",
-        "hand_back": "เล่าให้หนูฟังอีกหน่อยได้ไหมคะ",
-        "invite": "ไม่รีบนะคะ เล่าให้หนูฟังได้เรื่อย ๆ เลยค่ะ",
         "slipped": "ขอโทษค่ะ เมื่อกี้หนูหลุดไปนิดนึง {elder}เล่าต่อได้เลยค่ะ",
     },
 }
@@ -316,7 +312,8 @@ def with_urgent(text: str, urgent: str | None, self_harm: bool, gender: object =
 # while it plays: the second piece must not greet or introduce itself again.
 INTRO_DONE = (
     "[ระบบ] น้องหลานทักทายและบอกแล้วว่าเป็นผู้ช่วย AI ห้ามทักทายหรือแนะนำตัวซ้ำ "
-    "พูดต่ออีก 1 ประโยคสั้น ๆ: เรียกชื่อแล้วเปิดเรื่องคุย ถ้ามีเรื่องที่จำได้ให้ถามต่อจากเรื่องนั้น"
+    "พูดต่ออีก 1 ประโยคสั้น ๆ: เรียกชื่อแล้วเปิดเรื่องคุย ถ้ามีเรื่องที่จำได้ให้ถามต่อจากเรื่องนั้น "
+    "ถ้าไม่มี ถามว่าตอนนี้ทำอะไรอยู่ หรือวันนี้ทำอะไรมาบ้าง"
 )
 
 
@@ -513,7 +510,7 @@ def agent_turn(
     if not text:
         return None
     text = fix_endings(text, g)  # the words always match the voice
-    st = call_state.state(history)
+    st = call_state.state(history, profile.get("last_story"))
     # "คุณยาย" between the greeting and the goodbye, the full name only then (5 Dec)
     text = call_state.tidy(text, st, profile.get("nickname"))
     end = end or reply.end
@@ -534,21 +531,21 @@ def settle(
 ) -> tuple[str, bool]:
     """A whole reply under the rules (b39 test, ตาทองดี: cutting left only echoes). The code
     cuts only made-up facts and banned sentences; a reply with a style problem (health asked too
-    early, more than 2 sentences, an echo of her words, a goodbye before its time, no hand-back)
-    is regenerated once with notes. Only if that one breaks a rule too are the style rules cut,
-    and a fixed hand-back is added when nothing hands the talk back."""
+    early, more than 2 sentences, an echo of her words, a goodbye before its time)
+    is regenerated once with notes. Only if that one breaks a rule too are the style rules cut.
+    No fixed line is added: a reply need not end with a question (5 Dec)."""
     g = as_gender(profile.get("voice"))
-    st = call_state.state(history)
+    st = call_state.state(history, profile.get("last_story"))
     nick = profile.get("nickname")
     if urgent:
-        return guarded(one_question(text, urgent), history, urgent), end
+        return guarded(one_question(text, urgent), history, urgent, profile.get("last_story")), end
     if st.phase != "closing":
         end = False  # น้องหลาน does not hang up by itself (b39 test)
     first, _ = call_state.filter_reply(call_state.one_ask(text), st, strict=False)
     issues = call_state.style_issues(first, st)
-    if not issues:
+    if not issues and first:
         return first, end
-    if runtime is not None:
+    if runtime is not None and issues:
         try:
             note = "แก้คำตอบ: " + " · ".join(issues)
             again = runtime.turn(elder_id, profile, list(history), extra_note=note)
@@ -565,10 +562,6 @@ def settle(
     kept = " ".join(x for x in call_state.sentences(kept) if closing or not _GOODBYE_LINE.search(x))
     if not kept:
         kept = listening.reflection(history, g)  # acknowledge first, never a bare question
-    if call_state.needs_hand_back(kept, st):
-        extra = line("invite" if st.hold_question else "hand_back", g)
-        # 2 sentences at most: the first one, then the hand-back
-        kept = f"{call_state.sentences(kept)[0]} {extra}"
     return kept, end
 
 
@@ -627,44 +620,16 @@ def sentences(text: str) -> list[str]:
     return [*ready, rest.strip()] if rest.strip() else ready
 
 
-def hand_back(
-    runtime: AgentRuntime,
-    elder_id: str,
-    profile: dict[str, Any],
-    history: Sequence[TranscriptTurn],
-    said: list[str],
+def guarded(
+    text: str, history: Sequence[TranscriptTurn], urgent: str | None, memory: str | None = None
 ) -> str:
-    """b39 test: a normal reply that does not hand the talk back ("อ๋อ อย่างนี้นี่เองค่ะ") gets one
-    regeneration with a note; what is added is its hand-back (or the whole reply if nothing was
-    said yet). If that fails too, a fixed hand-back line."""
-    g = as_gender(profile.get("voice"))
-    st = call_state.state(history)
-    try:
-        reply = runtime.turn(elder_id, profile, list(history), extra_note=call_state.HAND_BACK_NOTE)
-        text, _ = _clean(reply.text)
-        text = call_state.tidy(fix_endings(text, g), st, profile.get("nickname"))
-        kept, _ = call_state.filter_reply(text, st)
-        fresh = [x for x in call_state.sentences(kept) if x not in said]
-        if not said and call_state.hands_back(" ".join(fresh)):
-            return " ".join(fresh)
-        back = next((x for x in fresh if call_state.hands_back(x)), None)
-        if back:
-            return back
-    except Exception as e:  # the fixed line below keeps the talk going
-        log.warning("live_call_hand_back_failed error=%s", type(e).__name__)
-    fixed = line("invite" if st.hold_question else "hand_back", g)
-    # nothing said yet: acknowledge first, never a bare question
-    return fixed if said else f"{listening.reflection(history, g)} {fixed}"
-
-
-def guarded(text: str, history: Sequence[TranscriptTurn], urgent: str | None) -> str:
     """The call-state rules on a whole reply (5 Dec): no health question in the greeting, the
     chat or the goodbye, none about what is known or brushed off, at most one per reply. Empty
     when nothing may be said (listening.apply then gives a short reflection). Never after an
     urgent word."""
     if urgent:
         return text
-    kept, _ = call_state.filter_reply(text, call_state.state(history))
+    kept, _ = call_state.filter_reply(text, call_state.state(history, memory))
     return kept
 
 
@@ -730,7 +695,7 @@ def agent_turn_stream(
     # Listen first (4 Dec): no question while the elder keeps telling, no happy word after a sad
     # line, no acknowledgement twice. Never after an urgent word.
     # The call state (5 Dec): phase, checklist, refused topics, recent acknowledgements.
-    st = call_state.state(history)
+    st = call_state.state(history, profile.get("last_story"))
     nick = profile.get("nickname")
     # b39 test: questions are not cut while she tells (that left only echoes); the prompt and
     # the note keep the listening, the goodbye has no question
@@ -763,9 +728,10 @@ def agent_turn_stream(
             asked = True  # a question here is not said, and nothing after it either
         return False
 
-    # 2 sentences at most (5 Dec): the first, then the hand-back. The second statement waits until
-    # it is clear whether a question follows ("ผมเป็น AI ครับ / ไม่ได้กินข้าวครับ / แล้ว…ไหมครับ":
-    # say the first and the question). The first sentence is never held back.
+    # 2 sentences at most (5 Dec): the first, then a question or a second statement. The second
+    # statement waits until it is clear whether a question follows
+    # ("ผมเป็น AI ครับ / ไม่ได้กินข้าวครับ / แล้ว…ไหมครับ": say the first and the question).
+    # The first sentence is never held back.
     capped = not urgent and st.phase != "closing"
     said_goodbye: list[bool] = []  # the goodbye line was said: the call may end
     held: str | None = None
@@ -833,22 +799,9 @@ def agent_turn_stream(
         for out in offer(last):
             said.append(out)
             yield {"type": "sentence", "text": out}
-    must_hand_back = (
-        not urgent
-        and not no_q
-        and st.phase != "closing"
-        and (said or dropped or finished)
-        and call_state.needs_hand_back(" ".join([*said, held or ""]), st)
-    )
-    if held is not None and len(said) < call_state.MAX_SENTENCES and not must_hand_back:
-        said.append(held)  # no question came after it: the held statement is the hand-back
+    if held is not None and len(said) < call_state.MAX_SENTENCES:
+        said.append(held)  # no question came after it: the held statement is said
         yield {"type": "sentence", "text": held}
-    if must_hand_back:  # the hand-back is said instead of the held statement (2 sentences)
-        # b39 test: a normal reply must hand the talk back; one regeneration (the first
-        # sentence, if any, is already playing), else a fixed hand-back line.
-        for piece in sentences(hand_back(runtime, elder_id, profile, history, said)):
-            said.append(piece)
-            yield {"type": "sentence", "text": piece}
     if not said and not safety and (dropped or (finished and not end)):
         # Everything the model wrote broke a listening rule, or it only called a tool and said
         # nothing (4 Dec eval): a short reflection at once instead of a slow fallback.
@@ -920,8 +873,8 @@ def next_turn(
     if role == "ai":
         text = call_state.tidy(fix_endings(text, g), call_state.state(history), ctx.name)
     if role == "ai" and any(t.speaker == "ai" for t in history):
-        # the same rules as the hosted agent (no regeneration here: the strict rules and a fixed
-        # hand-back; b39 test: the Converse fallback spoke after AgentCore conflicts)
+        # the same rules as the hosted agent (no regeneration here: the strict rules;
+        # b39 test: the Converse fallback spoke after AgentCore conflicts)
         text, end = settle(None, "", {"voice": g, "nickname": ctx.name}, history, text, end, urgent)
     if role == "ai":
         text = with_urgent(text, urgent, self_harm, g)

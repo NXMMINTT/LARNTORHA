@@ -32,11 +32,11 @@ _CLOSING = re.compile(
 )
 # The elder asks น้องหลาน something.
 _ASKS_BACK = re.compile(
-    r"(ไหม|มั้ย|หรือยัง|หรือเปล่า|รึเปล่า|บ้าง|อะไร|ยังไง|ทำไม|เมื่อไร|ที่ไหน|ใคร|เหรอ|หรอ)\s*(จ๊ะ|จ้ะ|ล่ะ|นะ)?\s*\??\s*$|\?"
+    r"(ไหม|มั้ย|หรือยัง|หรือเปล่า|รึเปล่า|บ้าง|อะไร|ยังไง|ทำไม|เมื่อไ(?:ร|หร่)|ที่ไหน|ใคร|เหรอ|หรอ)\s*(จ๊ะ|จ้ะ|ล่ะ|นะ)?\s*\??\s*$|\?"
 )
 # A question in น้องหลาน's own line (same endings as live_call.is_question, anywhere in a sentence).
 _AI_ASKS = re.compile(
-    r"(ไหม|มั้ย|หรือยัง|หรือเปล่า|รึเปล่า|บ้าง|อะไร|ยังไง|เมื่อไร|ที่ไหน)\s*(ครับ|คะ)?\s*[?]?\s*$|\?\s*$"
+    r"(ไหม|มั้ย|หรือยัง|หรือเปล่า|รึเปล่า|บ้าง|อะไร|ยังไง|เมื่อไ(?:ร|หร่)|ที่ไหน)\s*(ครับ|คะ)?\s*[?]?\s*$|\?\s*$"
 )
 # Sad, painful or worrying (the same family of words as the page's moodOf "bad").
 NEGATIVE = re.compile(

@@ -9,7 +9,6 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from app.ai import call_state
 from app.ai.agentcore import AgentRuntime, build_profile, session_id, two_q_due
 from app.ai.fake import FakeAnalyzer
 from app.config import Settings
@@ -511,9 +510,8 @@ def test_stream_says_two_sentences_the_first_and_the_hand_back(make: Any) -> Non
 def test_stream_a_held_statement_is_said_when_no_question_follows(make: Any) -> None:
     client, repo = make(FakeStreamRuntime(["ไปวัดมาเหรอครับ ", "ใจคงเบาสบายเลยครับ"]))
     said = [e["text"] for e in stream(client, a_seed_elder(repo), HELLO) if e["type"] == "sentence"]
-    # b39: no question came, so the hand-back is said instead of the held statement (2 sentences)
-    assert said[0] == "ไปวัดมาเหรอครับ" and len(said) == 2
-    assert call_state.hands_back(said[1])
+    # 5 Dec: no question came, so the held statement is said; no fixed line is added
+    assert said == ["ไปวัดมาเหรอครับ", "ใจคงเบาสบายเลยครับ"]
 
 
 def test_stream_goodbye_ends_at_tomorrow(make: Any) -> None:

@@ -117,7 +117,6 @@ def test_stream_urgent_keeps_1669_and_the_question() -> None:
 def test_stream_only_a_tool_call_says_a_reflection_not_the_slow_fallback() -> None:
     # 4 Dec eval: the agent recorded the medicine answer and said nothing
     said = _spoken([], [OPEN, elder("หลานจะมาเยี่ยมวันอาทิตย์นี้ ยายรอเลย")])
-    # b39: never a reply without a hand-back; the runtime cannot regenerate here, so the fixed line
-    # an acknowledgement first (never a bare question), then the fixed hand-back
-    assert said[-1] == "เล่าให้ผมฟังอีกหน่อยได้ไหมครับ" and len(said) == 2
-    assert not listening.asks(said[0])
+    # an acknowledgement only (never a bare question); 5 Dec: no fixed hand-back line after it
+    assert len(said) == 1 and not listening.asks(said[0])
+    assert "เล่าให้ผมฟังอีกหน่อย" not in said[0]

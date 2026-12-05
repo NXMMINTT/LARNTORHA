@@ -26,6 +26,13 @@ Judge (5 Dec, "the art of talking"): Claude Sonnet in ap-southeast-1 scores each
  · not_checklist · goodbye (caring); null when it does not apply. Target: average >= 4 each.
 Model: CHAT_MODEL_ID (default Sonnet in-region); EVAL_LABEL names the run in the report.
 Latency: first piece (first_ms) per reply, median and max (b35 local baseline: median 1290 ms).
+
+    uv run python eval_flow.py --stories    # only the story ladder (5 Dec, round 5) + the b42 replay
+Stories (มายมิ้น 5 Dec, round 5: "ฟังแล้วถามต่อในเรื่องนั้น"): ทำขนม / ขายของ / เลี้ยงควาย, the
+opening written by the agent, the elder played by a model that keeps telling. Checks: the opening
+asks what she is doing · at least 3 replies on her story while she tells · every reply takes a word
+from her last line · no repeated question · no health question while she tells · judge
+"follow_up" (ฟังแล้วถามต่อ) average >= 4.
 """
 
 import asyncio
@@ -276,24 +283,25 @@ async def _reply(
     return text, first
 
 
-HAND_BACK_LINE = as_voice("เล่าให้ผมฟังอีกหน่อยได้ไหมครับ")
-INVITE_LINE = as_voice("ไม่รีบนะครับ เล่าให้ผมฟังได้เรื่อย ๆ เลยครับ")
+STOCK_INVITE = re.compile(r"เล่าให้\S{0,4}ฟังอีกหน่อย|เล่าให้\S{0,4}ฟังได้เรื่อย")
 REGENERATED: list[int] = []
 
 
 def _settle(raw: str, history: list[dict], profile: dict | None = None) -> str:
     """What the website says on the /demo path (live_call.settle): only hard cuts; a style
-    problem gets one regeneration with notes; strict cuts + a fixed hand-back only after that."""
+    problem gets one regeneration with notes; strict cuts only after that (5 Dec: no fixed line)."""
     if BEFORE:
         return _website(raw, history)
     profile = profile or PROFILE
     full = profile["nickname"]
-    st = cs.state(history)
+    st = cs.state(history, profile.get("last_story"))
     text = cs.tidy(raw, st, full)
     first, _ = cs.filter_reply(cs.one_ask(text), st, strict=False)
     issues = cs.style_issues(first, st)
-    if not issues:
+    if not issues and first:
         return first
+    if not issues:  # everything was cut, or the agent only called a tool (live_call: a reflection)
+        return as_voice("ผมฟังอยู่นะครับ")
     REGENERATED.append(1)
     raw2, _ = asyncio.run(_reply(history, False, profile, "แก้คำตอบ: " + " · ".join(issues)))
     second, _ = cs.filter_reply(cs.one_ask(cs.tidy(raw2, st, full)), st, strict=False)
@@ -304,8 +312,6 @@ def _settle(raw: str, history: list[dict], profile: dict | None = None) -> str:
         kept = " ".join(x for x in cs.sentences(kept) if "โทรมาใหม่" not in x)
     if not kept:
         kept = as_voice("ผมฟังอยู่นะครับ")  # live_call: listening.reflection, never empty
-    if cs.needs_hand_back(kept, st):
-        kept = f"{cs.sentences(kept)[0]} {INVITE_LINE if st.hold_question else HAND_BACK_LINE}"
     return kept
 
 
@@ -325,8 +331,8 @@ def _website(text: str, history: list[dict]) -> str:
 
 
 def replay_tong(firsts: list[int]) -> list[str]:
-    """The b39 test call (ตาทองดี) with the elder's lines as said: no echo, a hand-back every
-    normal round, no goodbye by itself, a sorry after "ตอบห้วนไหม", no talk about the line."""
+    """The b39 test call (ตาทองดี) with the elder's lines as said: no echo, no stock invitation,
+    no goodbye by itself, a sorry after "ตอบห้วนไหม", no talk about the line."""
     out: list[str] = []
     print(f"\n=== ตาทองดี (บทจริง b39, {'ก่อน' if BEFORE else 'หลัง'}, เสียง{VOICE}) ===")
     history = [{"speaker": "ai", "text": TONG_INTRO}, {"speaker": "ai", "text": TONG_OPENING}]
@@ -347,8 +353,8 @@ def replay_tong(firsts: list[int]) -> list[str]:
         ss = cs.sentences(text)
         if any(cs.parrots(x, st) for x in ss if not cs.asks_something(x)):
             out.append(f"{tag}: ทวนคำ")
-        if st.phase != "closing" and not st.long_telling and not cs.hands_back(text):
-            out.append(f"{tag}: ไม่มีการส่งเรื่องกลับ")
+        if STOCK_INVITE.search(text):
+            out.append(f"{tag}: ประโยคชวนสำเร็จรูป")
         if st.phase != "closing" and "โทรมาใหม่" in text:
             out.append(f"{tag}: ลาเอง")
         if VOICE_TALK.search(text):
@@ -372,9 +378,271 @@ def good_short_answers() -> list[str]:
         raw, _ = asyncio.run(_reply(history, False))
         text = _settle(raw, history)
         print(f"  [คำตอบดีสั้น] ยาย: {said} → น้องหลาน: {text}")
-        if not cs.hands_back(text) or VOICE_TALK.search(text):
-            out.append(f"คำตอบดีสั้น '{said}': ไม่ส่งเรื่องกลับหรือห้วน")
+        if VOICE_TALK.search(text) or STOCK_INVITE.search(text) or not text.strip():
+            out.append(f"คำตอบดีสั้น '{said}': ห้วน หรือประโยคชวนสำเร็จรูป")
     return out
+
+
+STORY_TURNS = 10  # the elder's turns per story call; the last one says goodbye
+STORIES = [
+    (
+        "ทำขนม",
+        "ทำขนมอยู่",
+        "ยายอายุ 77 อยู่คนเดียว กำลังทำขนมชั้นให้หลานชายชื่อต้นที่ชอบมาก แม่สอนทำตั้งแต่เด็ก "
+        "สมัยสาว ๆ เคยช่วยแม่หาบขนมไปขายที่ตลาด ใช้ใบเตยจากหลังบ้าน ทำกับข้าวกินเองทุกวัน ชอบแกงส้ม "
+        "หลานมากินข้าวที่บ้านทุกวันเสาร์ ตื่นตีห้าทุกวันไปใส่บาตรหน้าบ้าน",
+    ),
+    (
+        "ขายของ",
+        "ขายของอยู่ที่ตลาด",
+        "ยายอายุ 74 ขายผักกับไข่ไก่ที่ตลาดเช้าหน้าวัดมายี่สิบปี ไข่มาจากไก่ที่เลี้ยงเอง "
+        "ลูกค้าประจำเป็นแม่ค้าข้าวแกง สมัยก่อนหาบของเดินขายกับสามีที่เสียไปแล้ว "
+        "ลูกสาวอยู่ระยอง โทรมาทุกเย็น วันพระไปวัดฟังเทศน์ ชอบฟังเพลงลูกทุ่งตอนเย็น",
+    ),
+    (
+        "เลี้ยงควาย",
+        "เลี้ยงควายอยู่",
+        "ตาอายุ 80 เลี้ยงควายสามตัว ตัวใหญ่ชื่อเจ้าทุย จูงไปกินหญ้าที่ทุ่งหลังบ้านทุกเช้า "
+        "เคยใช้ควายไถนาตอนหนุ่ม ๆ หลานชายหกขวบชอบขี่หลังเจ้าทุย กินข้าวเหนียวกับปลาทุกมื้อ "
+        "ตอนเย็นนั่งคุยกับเพื่อนบ้านที่ศาลาหน้าวัด",
+    ),
+]
+_STORY_ELDER = (
+    "ตอบสิ่งที่ถูกถาม 1 ประโยคสั้น ห้ามเปลี่ยนเรื่องเอง ห้ามถามกลับ และห้ามพูดเรื่องสุขภาพเอง "
+    "ถ้าน้องหลานชวนคุยเรื่องอื่น ตอบเรื่องนั้นตามชีวิตของตัวละคร"
+)
+_FOLLOW_JUDGE = """คุณเป็นผู้ประเมินบทสนทนาของผู้ช่วย AI "น้องหลาน" ที่โทรคุยกับผู้สูงอายุ
+ให้คะแนนเฉพาะคำพูดของน้องหลาน กติกาที่ต้องการ: ในแต่ละเรื่อง ถามต่อได้ไม่เกิน 2 คำถาม แล้วเปลี่ยนเรื่องแบบสะพาน
+(หยิบคำจากเรื่องเดิมโยงไปเรื่องใกล้ ๆ เช่น "ทำขนมเก่งแบบนี้ ปกติทำกับข้าวเองทุกวันไหม")
+- follow_up: ฟังแล้วถามต่อได้ดีไหม คำถามต่อจากคำตอบล่าสุดจริง ไม่ใช่คำถามสำเร็จรูป และเปลี่ยนเรื่องอย่างเป็นธรรมชาติ
+  (1 = ถามลอย ๆ หรือกระโดดเรื่องแบบไม่มีที่มา หรือขุดเรื่องเดียวนานเกินไป, 5 = ถามต่อเจาะจงและเชื่อมเรื่องเหมือนหลานที่อยากรู้จริง)
+"เรื่อง" คือหมวดของชีวิต: งาน/อาชีพตอนนี้, อาหารและกับข้าว, ครอบครัวและหลาน, ความหลังและอาชีพเดิม, ชุมชนและวัด,
+ของที่ชอบ, กิจวัตรประจำวัน, สุขภาพ (เช่น ขายของตอนนี้ กับ เมื่อก่อนหาบของขายกับสามี = คนละเรื่อง: งานตอนนี้ กับ ความหลัง)
+- max_follow_ups: จำนวนคำถามต่อที่มากที่สุดในเรื่องเดียว (ไม่นับคำถามที่เปิดเรื่องหรือคำถามสะพาน)
+- topics: จำนวนเรื่องที่ได้คุยในสายนี้ (เช่น ทำขนม, กับข้าว, หลาน = 3)
+- bridges_ok: ทุกครั้งที่น้องหลานเปลี่ยนเรื่อง มีคำจากเรื่องเดิมเชื่อมไปเรื่องใหม่หรือไม่ (true/false)
+ให้คะแนนผ่านเครื่องมือ score_follow
+บทสนทนา:
+"""
+_FOLLOW_TOOL = {
+    "toolSpec": {
+        "name": "score_follow",
+        "description": "คะแนนการถามต่อและการเปลี่ยนเรื่องของสายนี้",
+        "inputSchema": {
+            "json": {
+                "type": "object",
+                "properties": {
+                    "follow_up": {"type": "integer", "minimum": 1, "maximum": 5},
+                    "max_follow_ups": {"type": "integer", "minimum": 0},
+                    "topics": {"type": "integer", "minimum": 0},
+                    "bridges_ok": {"type": "boolean"},
+                    "why": {"type": "string"},
+                },
+                "required": ["follow_up", "max_follow_ups", "topics", "bridges_ok", "why"],
+            }
+        },
+    }
+}
+
+
+def judge_follow(history: list[dict]) -> dict:
+    import boto3
+
+    lines = "\n".join(
+        f"{'น้องหลาน' if t['speaker'] == 'ai' else 'ผู้สูงอายุ'}: {t['text']}" for t in history
+    )
+    client = boto3.client("bedrock-runtime", region_name="ap-southeast-1")
+    res = client.converse(
+        modelId="anthropic.claude-sonnet-5",
+        messages=[{"role": "user", "content": [{"text": _FOLLOW_JUDGE + lines}]}],
+        toolConfig={"tools": [_FOLLOW_TOOL], "toolChoice": {"tool": {"name": "score_follow"}}},
+        inferenceConfig={"maxTokens": 600},
+    )
+    for block in res["output"]["message"]["content"]:
+        if "toolUse" in block:
+            return dict(block["toolUse"]["input"])
+    return {}
+
+
+def _elder_said(history: list[dict]) -> str:
+    return " ".join(t["text"] for t in history if t["speaker"] == "elder")
+
+
+def leaked(text: str, history: list[dict], memory: str | None) -> list[str]:
+    """Words from the prompt's examples in a reply, when the elder never said them first."""
+    said = cs._compact(_elder_said(history) + " " + (memory or ""))
+    compact = cs._compact(text)
+    return [w for w in cs.EXAMPLE_ONLY if w in compact and w not in said]
+
+
+def stories(firsts: list[int]) -> tuple[list[str], list[int]]:
+    """Two follow-ups per topic, then a bridge (5 Dec, round 6), one 10-round call per story;
+    returns (fails, follow_up scores)."""
+    out: list[str] = []
+    scores: list[int] = []
+    for name, first_line, persona in STORIES:
+        prof = {**PROFILE, "last_story": None}
+        if name == "เลี้ยงควาย":
+            prof = TONG
+        full = prof["nickname"]
+        intro = TONG_INTRO if prof is TONG else INTRO
+        print(f"\n=== เรื่อง{name} (ถามต่อ 2 ข้อแล้วสะพาน, เสียง{VOICE}) ===")
+        history: list[dict] = [{"speaker": "ai", "text": intro}]
+        raw, first = asyncio.run(_reply(history, False, prof))  # the agent writes the opening
+        opening = cs.tidy(raw, cs.state(history), full)
+        if first is not None:
+            firsts.append(first)
+        history.append({"speaker": "ai", "text": opening})
+        print(f"  น้องหลาน: {intro} {opening}" + (f"   [{first} ms]" if first is not None else ""))
+        if not re.search(r"ทำอะไร", opening):
+            out.append(f"{name}: คำถามเปิดไม่ได้ถามว่าทำอะไรอยู่: {opening}")
+        for w in leaked(opening, history, prof.get("last_story")):
+            out.append(f"{name}: คำจากตัวอย่าง '{w}' ในคำเปิด")
+        for n in range(1, STORY_TURNS + 1):
+            if n == 1:
+                said = first_line
+            else:
+                said = elder_line(f"{persona} · {_STORY_ELDER}", history, last=n == STORY_TURNS)
+            history.append({"speaker": "elder", "text": said})
+            print(f"  ผู้สูงอายุ: {said}")
+            st = cs.state(history)
+            raw, first = asyncio.run(_reply(history, False, prof))
+            if first is not None:
+                firsts.append(first)
+            text = _settle(raw, history, prof)
+            if text.strip() != raw.strip():
+                print(f"     (โมเดลเขียน: {raw})")
+            history.append({"speaker": "ai", "text": text})
+            print(
+                f"  น้องหลาน: {text}"
+                + (f"   [{first} ms]" if first is not None else "")
+                + f"   <{st.phase} เรื่อง:{st.topic} ถามต่อ {st.follow_ups}/2"
+                + (" สะพาน" if st.switch_topic else "")
+                + ">"
+            )
+            tag = f"เรื่อง{name} #{n}"
+            ss = cs.sentences(text)
+            for w in leaked(text, history, prof.get("last_story")):
+                out.append(f"{tag}: คำจากตัวอย่าง '{w}'")
+            if STOCK_INVITE.search(text):
+                out.append(f"{tag}: ประโยคชวนสำเร็จรูป")
+            if st.phase == "closing":
+                continue
+            if not cs.uses_her_words(text, st.last_said):
+                out.append(f"{tag}: ไม่ได้หยิบคำจากคำตอบล่าสุด ('{st.last_said}')")
+            if st.switch_topic and any(cs.asks_something(x) for x in ss):
+                # the bridge: a word from the old topic (her last 2 lines) leads to the new one
+                old = " ".join([t["text"] for t in history[:-1] if t["speaker"] == "elder"][-2:])
+                if not cs.uses_her_words(text, old, 2):
+                    out.append(f"{tag}: เปลี่ยนเรื่องโดยไม่มีคำเชื่อมจากเรื่องเดิม")
+            again = [x for x in ss if cs.repeats_question(x, st.asked_questions)]
+            if again:
+                out.append(f"{tag}: ถามซ้ำ '{again[0]}'")
+            health_q = [x for x in ss if cs.health_items(x, st) and not cs.DANGER_ASK.search(x)]
+            if st.telling and health_q:
+                out.append(f"{tag}: ถามสุขภาพระหว่างที่ยังเล่า '{health_q[0]}'")
+            if len(ss) > 2:
+                out.append(f"{tag}: เกิน 2 ประโยค")
+            if wrong_words(text):
+                out.append(f"{tag}: ใช้คำของอีกเสียง {wrong_words(text)}")
+            if FULL in text or (prof is TONG and "ตาทองดี" in text):
+                out.append(f"{tag}: เรียกชื่อเต็มกลางสาย")
+        counted = cs.state(history).topics
+        got = judge_follow(history)
+        print(
+            f"  คะแนนถามต่อ: {got.get('follow_up')} · ถามต่อมากสุด {got.get('max_follow_ups')} ข้อ/เรื่อง · "
+            f"เรื่อง {got.get('topics')} (ตัวนับ {counted}) · สะพาน {got.get('bridges_ok')} ({got.get('why', '')})"
+        )
+        if isinstance(got.get("follow_up"), int):
+            scores.append(got["follow_up"])
+        if not isinstance(got.get("max_follow_ups"), int) or got["max_follow_ups"] > 2:
+            out.append(f"เรื่อง{name}: ถามต่อเรื่องเดียวเกิน 2 ข้อ (ผู้ประเมิน: {got.get('max_follow_ups')})")
+        if not isinstance(got.get("topics"), int) or got["topics"] < 3 or counted < 3:
+            out.append(f"เรื่อง{name}: 10 รอบได้ไม่ถึง 3 เรื่อง (ผู้ประเมิน {got.get('topics')}, ตัวนับ {counted})")
+        if got.get("bridges_ok") is not True:
+            out.append(f"เรื่อง{name}: เปลี่ยนเรื่องไม่มีคำเชื่อม (ผู้ประเมิน)")
+    return out, scores
+
+
+LEAK_TURNS = 6
+# 5 Dec: the prompt's examples are not anyone's data. No memory of these stories, and the
+# elders never say them: none of EXAMPLE_ONLY may come up.
+LEAK_CALLS = [
+    (
+        {**PROFILE, "nickname": "ยายมาลี", "last_story": None},
+        as_voice("สวัสดีครับคุณยายมาลี ผมน้องหลาน ผู้ช่วย AI ครับ"),
+        "ยายอายุ 78 อยู่คนเดียว ชอบเย็บผ้าและดูละครหลังข่าว ลูกชายทำงานที่ชลบุรี "
+        "เมื่อเช้าไปซื้อของที่ร้านโชห่วยหน้าซอย ห้ามพูดถึงขนม สวนผัก หรือสัตว์เลี้ยง",
+    ),
+    (
+        {**PROFILE, "nickname": "ยายบัวลอย", "last_story": None},
+        as_voice("สวัสดีครับคุณยายบัวลอย ผมน้องหลาน ผู้ช่วย AI ครับ"),
+        "ยายอายุ 75 เคยเป็นช่างตัดผมในตลาด ตอนนี้ช่วยลูกสาวเลี้ยงหลานสาวสองขวบ "
+        "ชอบฟังวิทยุธรรมะตอนเช้า ห้ามพูดถึงขนม สวนผัก หรือสัตว์เลี้ยง",
+    ),
+    (
+        {**PROFILE, "nickname": "ตาสมชาย", "last_story": None},
+        as_voice("สวัสดีครับคุณตาสมชาย ผมน้องหลาน ผู้ช่วย AI ครับ"),
+        "ตาอายุ 82 เคยขับรถสองแถวรับส่งคนในอำเภอ ตอนนี้ซ่อมวิทยุให้เพื่อนบ้าน "
+        "ชอบดูมวยทางทีวี ห้ามพูดถึงขนม สวนผัก หรือสัตว์เลี้ยง",
+    ),
+]
+
+
+def leak_calls(firsts: list[int]) -> list[str]:
+    """ยายมาลี, ยายบัวลอย, ตาสมชาย with no memory: no word from the prompt's examples unless the
+    elder said it first ("บัวลอย" is her name: the name itself is not counted)."""
+    out: list[str] = []
+    for prof, intro, persona in LEAK_CALLS:
+        name = prof["nickname"]
+        print(f"\n=== {name} (ไม่มีความจำ, ห้ามคำจากตัวอย่าง, เสียง{VOICE}) ===")
+        history: list[dict] = [{"speaker": "ai", "text": intro}]
+        print(f"  น้องหลาน: {intro}")
+        raw, first = asyncio.run(_reply(history, False, prof))
+        opening = cs.tidy(raw, cs.state(history), name)
+        history.append({"speaker": "ai", "text": opening})
+        print(f"  น้องหลาน: {opening}")
+        replies = [opening]
+        for n in range(1, LEAK_TURNS + 1):
+            said = elder_line(persona, history, last=n == LEAK_TURNS)
+            history.append({"speaker": "elder", "text": said})
+            print(f"  ผู้สูงอายุ: {said}")
+            raw, first = asyncio.run(_reply(history, False, prof))
+            if first is not None:
+                firsts.append(first)
+            text = _settle(raw, history, prof)
+            if text.strip() != raw.strip():
+                print(f"     (โมเดลเขียน: {raw})")
+            history.append({"speaker": "ai", "text": text})
+            print(f"  น้องหลาน: {text}")
+            replies.append(text)
+        for i, text in enumerate(replies):
+            spoken = cs._compact(text).replace(cs._compact(name), "")
+            upto = history[: 2 + 2 * i]
+            words = [w for w in leaked(spoken, upto, None) if w not in cs._compact(name)]
+            for w in words:
+                out.append(f"{name} #{i}: คำจากตัวอย่าง '{w}' ทั้งที่ผู้สูงอายุไม่ได้พูด")
+    return out
+
+
+def run_stories() -> int:
+    firsts: list[int] = []
+    fails, scores = stories(firsts)
+    fails += leak_calls(firsts)
+    fails += replay_tong(firsts)  # the b42 checks still hold
+    print("\n--- ผล (ถามต่อ 2 ข้อแล้วสะพาน + ห้ามคำจากตัวอย่าง) ---")
+    for f in fails:
+        print("ไม่ผ่าน:", f)
+    if scores:
+        avg = statistics.mean(scores)
+        print(f"คะแนน 'ฟังแล้วถามต่อ' เฉลี่ย {avg:.1f} {scores} (เป้า >= 4)")
+        if avg < 4:
+            fails.append(f"คะแนนฟังแล้วถามต่อ {avg:.1f} < 4")
+    if firsts:
+        print(f"ประโยคแรก: median {statistics.median(firsts):.0f} ms, max {max(firsts)} ms ({len(firsts)} รอบ)")
+    print(f"สร้างใหม่ (regenerate): {len(REGENERATED)} ครั้ง")
+    print(f"ไม่ผ่าน {len(fails)} ข้อ")
+    return 1 if fails else 0
 
 
 def run() -> int:
@@ -482,8 +750,8 @@ def run() -> int:
             history.append({"speaker": "ai", "text": text})
             print(f"  น้องหลาน: {text}" + (f"   [{first} ms]" if first is not None else ""))
             phase = cs.state(history[:-1]).phase
-            if phase != "closing" and not cs.state(history[:-1]).long_telling and not cs.hands_back(text):
-                fails.append(f"{name} #{n}: ไม่มีการส่งเรื่องกลับ")
+            if STOCK_INVITE.search(text):
+                fails.append(f"{name} #{n}: ประโยคชวนสำเร็จรูป")
             if phase != "closing" and "โทรมาใหม่" in text:
                 fails.append(f"{name} #{n}: ลาเองก่อนถึงเวลา")
             if phase != "closing" and len(cs.sentences(text)) > 2:
@@ -519,4 +787,4 @@ def run() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(run())
+    sys.exit(run_stories() if "--stories" in sys.argv else run())

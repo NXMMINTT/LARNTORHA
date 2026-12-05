@@ -204,8 +204,8 @@ class AgentRuntime:
         history: list[TranscriptTurn],
         extra_note: str | None = None,
     ) -> AgentReply:
-        """extra_note: one more instruction for this reply (the one regeneration when a normal
-        reply did not hand the talk back, live_call.hand_back)."""
+        """extra_note: one more instruction for this reply (the one regeneration when a reply
+        broke a style rule, live_call.settle)."""
         note = state_note(profile, history)
         payload = {
             "action": "live_turn",
