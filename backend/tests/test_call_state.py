@@ -315,11 +315,13 @@ def test_first_health_question_is_open() -> None:
     st = cs.state(
         h(
             INTRO,
-            ("elder", "ก็ดี"),
+            ("elder", "ก็ดี"),  # a status answer, not a life turn (b41)
             ("ai", "อ๋อครับ"),
             ("elder", "ทำนามา"),
             ("ai", "ทำนามานานไหมครับ"),
             ("elder", "สี่สิบปี"),
+            ("ai", "สี่สิบปีเลยเหรอครับ ปลูกข้าวพันธุ์อะไรครับ"),
+            ("elder", "ข้าวหอมมะลิ"),
         )
     )
     assert st.phase == "health_weave" and st.health_asks == 0
@@ -481,3 +483,41 @@ def test_female_reflection_says_naka() -> None:
         r = listening.reflection(hist, "female")
         assert "นะค่ะ" not in r
         hist.append(TranscriptTurn(speaker="ai", text=r))
+
+
+TONG_B41 = [
+    ("ai", "สวัสดีครับคุณตาทองดี ผมน้องหลาน ผู้ช่วย AI ครับ วันนี้เป็นยังไงบ้างครับ"),
+    ("elder", "อือ ฮัลโหล ได้ยินไหม"),
+    ("ai", "ช่วงนี้คุณตาทำอะไรอยู่บ้างครับ"),
+    ("elder", "สบายดี"),
+    ("ai", "สบายดีแบบนี้ผมดีใจด้วยครับ ปกติคุณตาใช้เวลาว่างทำอะไรบ้างครับ"),
+    ("elder", "ช่วงนี้ก็นอน นอนอยู่บ้านเลี้ยงควายจูงหลาน"),
+    ("ai", "เลี้ยงควายพาหลานเที่ยวด้วยเหรอครับ มีควายกี่ตัวครับ"),
+    ("elder", "ใช่เลี้ยงควายแล้วก็ดูหลาน"),
+]
+
+
+def test_status_answer_is_not_a_life_turn_and_knees_are_health() -> None:
+    """b41 replay: "สบายดี" counted as a life story, so "ขาเข่า…ไหวดีไหม" came at round 4."""
+    st = cs.state(TONG_B41)
+    assert st.life_turns == 2 and st.phase == "chat"
+    assert cs.asked_items("เดินตามดูควายทั้งวัน ขาเข่าคุณตายังไหวดีอยู่ไหมครับ") == ["symptom"]
+    assert not cs.soft_ok("เดินตามดูควายทั้งวัน ขาเข่าคุณตายังไหวดีอยู่ไหมครับ", st, first=False)
+    assert cs.style_issues("ดูหลานไปด้วยคงเพลินนะครับ ขาเข่าคุณตายังไหวดีอยู่ไหมครับ", st)
+    for status in ("สบายดี", "ก็ดี", "ปกติดี", "เรื่อยๆ จ้ะ", "อือ สบายดี"):
+        assert not cs._tells_life(status), status
+    assert cs._tells_life("เลี้ยงควายแล้วก็ดูหลาน")
+
+
+def test_no_repeated_question() -> None:
+    """b41 replay: "มีควายกี่ตัวครับ" asked three times in one call."""
+    st = cs.state([*TONG_B41, ("ai", "ดูหลานไปด้วยคงเพลินนะครับ หลานกี่ขวบแล้วครับ"),
+                   ("elder", "แล้วนี่หลานทำอะไรอยู่จ๊ะ")])
+    assert "มีควายกี่ตัว" in st.asked_questions
+    for again in ("มีควายกี่ตัวครับ", "มีควายกี่ตัวครับคุณตา", "คุณตามีควายกี่ตัวครับ", "หลานกี่ขวบแล้วครับคุณตา"):
+        assert cs.repeats_question(again, st.asked_questions), again
+        assert not cs.soft_ok(again, st, first=False), again
+    assert any("ถามซ้ำ" in i for i in cs.style_issues("ผมเป็น AI ครับ มีควายกี่ตัวครับ", st))
+    for fresh in ("ควายชื่ออะไรบ้างครับ", "หลานชอบขี่หลังควายไหมครับ", "แล้วตอนเย็นพาควายไปไหนครับ"):
+        assert not cs.repeats_question(fresh, st.asked_questions), fresh
+    assert "ถามไปแล้ว ห้ามถามซ้ำ" in cs.note(st)

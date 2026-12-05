@@ -22,6 +22,7 @@ Danger words skip all of this (red_flags.py and live_call: 1669 first, safety qu
 dropped). This module has no app imports, so the agent's eval (LarnTorHaCloud) loads this file.
 """
 
+import difflib
 import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
@@ -231,6 +232,11 @@ _SMALL_TALK = re.compile(
 )
 # The elder criticises the talk ("เอไอตอบห้วนไหม", "ถามแต่ยา"): a short sincere sorry, no excuse.
 _CRITIC = re.compile(r"ห้วน|ถามแต่|ถามอยู่นั่น|ไม่ฟัง|ไม่ตั้งใจ|น่าเบื่อ|พูดไม่รู้เรื่อง|ถามซ้ำ|ถามบ่อย")
+# A short how-are-you answer ("สบายดี", "ก็ดี") tells nothing about her life (b41 replay: it
+# counted, so the health questions came one round early).
+_STATUS_ONLY = re.compile(r"(ก็)?(สบายดี|ดี|ปกติ(ดี)?|เรื่อย ?ๆ|เหมือนเดิม|ไม่เป็นไร|บ่เป็นหยัง)(แหละ|อยู่)?")
+_ADDRESS_END = re.compile(r"(คุณ)?(ตา|ยาย)(\S{0,6}ดี|\S{0,6}ลี)?$")
+SAME_QUESTION = 0.7  # how alike two questions of น้องหลาน are before the second is a repeat
 PARROT_CHARS = 12  # the same run of the elder's words (~3+ Thai words, no spaces) said back
 
 _SAD = re.compile(
@@ -253,7 +259,11 @@ _ASKED: dict[Item, re.Pattern[str]] = {
     "medicine": re.compile(
         r"(กิน|ทาน|เรื่อง|ลืม)ยา|ยา(ตาม|ตอน|ประจำ|เช้า|เย็น|ก่อน|หลัง|แล้ว|หรือ|วันนี้|เรียบร้อย|มื้อ)"
     ),
-    "symptom": re.compile(r"ปวด|เจ็บ|ไม่สบาย|เวียน|ป่วย|เมื่อย|แข็งแรง|สุขภาพ|ร่างกาย|ไข้|ไอ"),
+    # b41 replay: "ขาเข่าคุณตายังไหวดีอยู่ไหมครับ" is a health question too
+    "symptom": re.compile(
+        r"ปวด|เจ็บ|ไม่สบาย|เวียน|ป่วย|เมื่อย|แข็งแรง|สุขภาพ|ร่างกาย|ไข้|ไอ|เข่า|แข้ง|"
+        r"ไหว(ดี|อยู่|ไหม|มั้ย|หรือ)|สายตา|ความดัน|น้ำตาล"
+    ),
     "mood": re.compile(r"เหงา|เศร้า|คิดถึง|รู้สึก|สบายใจ|อารมณ์|ความสุข|เบื่อ|กังวล"),
 }
 # Questions about danger symptoms after something worrying: never dropped (safety first).
@@ -388,6 +398,7 @@ class CallState:
     ailment: bool = False  # the elder's last turn tells she is unwell (no danger word needed)
     no_doctor: bool = False  # unwell earlier in the call, and she has not seen a doctor yet
     med_reminded: bool = False  # น้องหลาน already reminded her to take the medicine
+    asked_questions: list[str] = field(default_factory=list)  # cores of its questions so far
 
     def unknown(self) -> list[Item]:
         return [i for i in ITEMS if not self.known[i] and i not in self.refused]
@@ -459,7 +470,7 @@ def state(history: Sequence[Any]) -> CallState:
     said = elder_since_ai(lines)
     silence = bool(lines) and lines[-1][0] == "ai" and elder_turns > 0
     wants_end = bool(_WANTS_END.search(said))
-    life_turns = sum(1 for b in blocks if len(_compact(_SMALL_TALK.sub("", b))) >= 3)
+    life_turns = sum(1 for b in blocks if _tells_life(b))
     if elder_turns == 0:
         phase: Phase = "greeting"
     elif wants_end or (ai_turns >= CLOSE_AI_TURNS and not last_ai_health):
@@ -503,11 +514,50 @@ def state(history: Sequence[Any]) -> CallState:
         elder_text=_compact(" ".join(blocks)),
         praised_recently=any(praise_history[-(PRAISE_WINDOW - 1) :]),
         med_reminded=med_reminded,
+        asked_questions=ai_questions(lines),
         no_doctor=bool(said)
         and bool(_NO_DOCTOR.search(said))
         and any(_AILMENT.search(b) for b in blocks),
         ailment=bool(said) and bool(_AILMENT.search(said)) and not _NOT_AILMENT.search(said),
     )
+
+
+def _tells_life(block: str) -> bool:
+    rest = _compact(_SMALL_TALK.sub("", block))
+    return len(rest) >= 3 and not _STATUS_ONLY.fullmatch(rest)
+
+
+def _question_core(sentence: str) -> str:
+    """ "มีควายกี่ตัวครับคุณตา" -> "มีควายกี่ตัว": what a question asks, without endings or names."""
+    core = _compact(sentence)
+    for _ in range(2):  # "…ครับคุณตา" and "…คุณตาครับ"
+        core = _ADDRESS_END.sub("", core)
+        core = _ENDINGS.sub("", core)
+    return core
+
+
+def ai_questions(history: Sequence[Any]) -> list[str]:
+    """The questions น้องหลาน already asked in this call (their cores), oldest first."""
+    out: list[str] = []
+    for speaker, text in _pairs(history):
+        if speaker == "ai":
+            out.extend(_question_core(x) for x in sentences(text) if asks_something(x))
+    return [q for q in out if q]
+
+
+def repeats_question(sentence: str, asked: Sequence[str]) -> bool:
+    """The same question again ("มีควายกี่ตัวครับ" a third time, b41 replay)."""
+    if not asks_something(sentence) or DANGER_ASK.search(sentence):
+        return False
+    core = _question_core(sentence)
+    if len(core) < 6:
+        return False
+    for q in asked:
+        if len(q) >= 6 and (core in q or q in core):
+            return True
+        if difflib.SequenceMatcher(None, core, q).ratio() >= SAME_QUESTION:
+            return True
+    return False
 
 
 def elder_since_ai(lines: Sequence[tuple[str, str]]) -> str:
@@ -625,6 +675,8 @@ def note(st: CallState, me: str = "ผม", r: str = "ครับ", full: str |
         "ประโยคที่สองส่งเรื่องกลับให้ผู้สูงอายุเล่าต่อ คำถามไม่เกิน 1 ข้อ "
         "ห้ามเติมรายละเอียดที่ผู้สูงอายุไม่ได้เล่า"
     )
+    if st.asked_questions:  # b41 replay: "มีควายกี่ตัว" asked three times
+        parts.append("ถามไปแล้ว ห้ามถามซ้ำ: " + " / ".join(st.asked_questions[-4:]))
     return " · ".join(parts)
 
 
@@ -663,6 +715,8 @@ def soft_ok(sentence: str, st: CallState, first: bool) -> bool:
         return True
     if st.hold_question and (is_question(sentence) or _ANY_QUESTION.search(sentence)):
         return False
+    if repeats_question(sentence, st.asked_questions):
+        return False  # the same question again (b41 replay: "มีควายกี่ตัว" three times)
     items = health_items(sentence, st)
     if items:
         if not st.may_ask_health():
@@ -705,6 +759,9 @@ def style_issues(text: str, st: CallState, urgent: bool = False) -> list[str]:
         )
     if st.phase != "closing" and len(sents) > MAX_SENTENCES:
         issues.append("ตอบเกิน 2 ประโยค")
+    again = [x for x in sents if repeats_question(x, st.asked_questions)]
+    if again:
+        issues.append(f"ห้ามถามซ้ำคำถามที่ถามไปแล้ว ('{again[0]}') ให้ถามเรื่องใหม่ที่ต่อจากที่ผู้สูงอายุเพิ่งพูด")
     if any(parrots(x, st) for x in sents if not asks_something(x)):
         issues.append("ห้ามทวนคำของผู้สูงอายุ ให้ตอบด้วยคำของตัวเองแล้วถามต่อแบบเจาะจง")
     if st.phase != "closing" and any(_GOODBYE.search(x) for x in sents):
