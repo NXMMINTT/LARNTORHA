@@ -158,6 +158,32 @@ _FALSE_COMFORT = re.compile(r"ไม่เป็นไร|สบายใจไ�
 _MED_REMIND = re.compile(r"(อย่าลืม|ลืม|ต้อง|ควร)?(กิน|ทาน)ยา")
 
 
+# "ยา" the medicine, not ยาย / พยายาม / ยาว / ยาก / ยาม / สวนยาง.
+_MED_WORD = re.compile(r"(?<!พ)ยา(?![ยวกมง])")
+# Times and amounts a model likes to add to a medicine line ("กินยาตอนบ่ายโมงด้วยไหม", 5 Dec):
+# never said unless the elder said that word herself, even in a question.
+_MED_DETAIL = re.compile(
+    r"\d+|[๐-๙]+|โมง|ทุ่ม|เที่ยง|เช้า|บ่าย|เย็น|ค่ำ|ก่อนนอน|หลังอาหาร|ก่อนอาหาร|หลังข้าว|ก่อนข้าว|"
+    r"มื้อ|เม็ด|ช้อน|วันละ|ครั้งละ|หนึ่ง|สอง|สาม|สี่|ห้า|หก|เจ็ด|แปด|เก้า|สิบ"
+)
+
+
+# "กินยาเรียบร้อยแล้วนะครับ": a statement that she took it.
+_MED_TAKEN = re.compile(r"(กิน|ทาน)ยา\S{0,12}(แล้ว|เรียบร้อย)")
+
+
+def made_up_med_detail(sentence: str, elder_text: str) -> bool:
+    """A medicine line with a time or amount the elder never said ("ตอนบ่ายโมง"), or saying she
+    took it when she never spoke of medicine ("กินแล้ว" -> "กินยาเรียบร้อยแล้วนะครับ", 5 Dec)."""
+    compact = _compact(sentence)
+    if not _MED_WORD.search(compact):
+        return False
+    asking = is_question(sentence) or bool(_ANY_QUESTION.search(sentence))
+    if not asking and _MED_TAKEN.search(compact) and not _MED_WORD.search(elder_text):
+        return True
+    return any(m.group(0) not in elder_text for m in _MED_DETAIL.finditer(compact))
+
+
 def strip_med_names(text: str) -> str:
     """ "อย่าลืมกินยาเบาหวานนะครับ" -> "อย่าลืมกินยานะครับ"."""
     return _MED_NAME.sub("ยา", text)
@@ -620,6 +646,8 @@ def keep(sentence: str, st: CallState, first: bool, strict: bool = True) -> bool
         compact = _compact(sentence)
         if any(d in compact and d not in st.elder_text for d in EMBELLISH):
             return False  # a detail the elder did not tell (5 Dec)
+    if made_up_med_detail(sentence, st.elder_text):
+        return False  # "กินยาตอนบ่ายโมงด้วยไหม" when she never said a time (5 Dec)
     if any(i in st.refused for i in health_items(sentence, st)) and not DANGER_ASK.search(sentence):
         return False  # she brushed this topic off
     return soft_ok(sentence, st, first) if strict else True

@@ -225,3 +225,15 @@ def test_a_fact_about_not_wanting_money_talk_is_never_a_story() -> None:
         MemoryRecord("2", "ผู้สูงอายุมีแมวชื่อส้ม", "facts", "2026-11-28"),
     ]
     assert pick_for_call(recs) == ["ผู้สูงอายุมีแมวชื่อส้ม"]
+
+
+def test_recall_never_crosses_elders() -> None:
+    """5 Dec: ตาทองดี must never get ยายสำลี's ผักบุ้ง story (one namespace per elder)."""
+    stub = StubMemory()
+    stub.add_record("eld_samlee", "facts", "s1", "ปลูกผักบุ้งหลังบ้าน")
+    stub.add_record("eld_thongdee", "facts", "t1", "เลี้ยงควายสองตัว")
+    store = ElderMemoryStore(stub, MEM)
+    assert store.recall("eld_thongdee", "call_1")["stories"] == ["เลี้ยงควายสองตัว"]
+    assert store.recall("eld_samlee", "call_1")["stories"] == ["ปลูกผักบุ้งหลังบ้าน"]
+    assert store.recall("eld_kham", "call_1") == {"stories": [], "avoid": []}
+    assert [r.text for r in store.records("eld_thongdee")] == ["เลี้ยงควายสองตัว"]

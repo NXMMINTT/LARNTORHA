@@ -131,7 +131,8 @@ def reflection(history: Sequence[TranscriptTurn], gender: object = "male") -> st
     g = as_gender(gender)
     mood = "bad" if negative(elder_since_ai(history)) else "general"
     used = said_before(history)
-    pool = [line.format(**_WORDS[g]) for line in _REFLECT[mood]]
+    # "นะ{r}" is "นะคะ" in the female voice, never "นะค่ะ" (5 Dec replay)
+    pool = [line.format(**_WORDS[g]).replace("นะค่ะ", "นะคะ") for line in _REFLECT[mood]]
     for line in pool:
         if _compact(line) not in used:
             return line

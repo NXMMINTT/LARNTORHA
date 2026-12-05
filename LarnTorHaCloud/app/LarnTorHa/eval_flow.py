@@ -161,7 +161,14 @@ _JUDGE_TOOL = {
 
 
 PERSONA_TURNS = 8  # the elder's turns per natural call; the last one says goodbye
-TONG = {**PROFILE, "nickname": "ตาทองดี"}
+# ตาทองดี has his own memory: never ยายทดสอบ's ผักบุ้ง (5 Dec: the replay copied PROFILE's
+# last_story and medicine times, so น้องหลาน opened with a story he never told).
+TONG = {
+    **PROFILE,
+    "nickname": "ตาทองดี",
+    "medicines": [{"name": "ยาตามตาราง", "when": "20:00"}],
+    "last_story": None,
+}
 TONG_INTRO = as_voice("สวัสดีครับคุณตาทองดี ผมน้องหลาน ผู้ช่วย AI ครับ")
 TONG_OPENING = as_voice("วันนี้เป็นยังไงบ้างครับ")
 # b39 test call (มายมิ้น 5 Dec): the elder's lines as they were said

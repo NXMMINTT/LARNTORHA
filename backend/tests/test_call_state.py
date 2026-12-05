@@ -207,7 +207,7 @@ def test_a_bridge_question_counts_by_its_question_clause() -> None:
     )
     st = cs.state(hist)
     assert st.known["food"]
-    reply = "รดน้ำผักแต่เช้าขยันจังครับ กินข้าวแล้ว ยาหลังอาหารเรียบร้อยไหมครับ"
+    reply = "รดน้ำผักแต่เช้าขยันจังครับ กินข้าวแล้ว ยาเรียบร้อยไหมครับ"
     assert cs.filter_reply(reply, st)[0] == reply
 
 
@@ -365,7 +365,7 @@ def test_round3_after_the_open_question_only_medicine_may_follow() -> None:
     st = cs.state(hist)
     assert st.health_asks == 1 and st.may_ask_health()
     assert not cs.keep("เมื่อคืนหลับสบายไหมครับ", st, False)
-    assert cs.keep("ปลูกผักทั้งวันแบบนี้ ยาหลังอาหารเรียบร้อยไหมครับ", st, False)
+    assert cs.keep("ปลูกผักทั้งวันแบบนี้ ยาเรียบร้อยไหมครับ", st, False)
 
 
 def test_round3_no_doctor_gets_one_gentle_nudge_and_goodbye_is_cut() -> None:
@@ -443,3 +443,41 @@ def test_nowhere_is_not_a_question() -> None:
     assert cs.is_question("ยายไปวัดไหนคะ")
     assert not cs.is_question("ผมเป็น AI ไม่ได้ไปไหนครับ")
     assert not cs.hands_back("ผมเป็น AI ไม่ได้ไปไหนครับ")
+
+
+def test_no_made_up_medicine_time_or_amount() -> None:
+    """5 Dec (ตาทองดี replay): "กินยาตอนบ่ายโมงด้วยไหมครับ" when he never said a time."""
+    st = cs.state([INTRO, ("elder", "สบายดี"), ("ai", "ดีใจด้วยครับ เลี้ยงควายอยู่ไหมครับ"),
+                   ("elder", "เลี้ยงควายแล้วก็ดูหลาน"), ("ai", "หลานซนไหมครับ"), ("elder", "กินแล้ว")])
+    for bad in (
+        "กินมื้อเที่ยงแล้วได้กินยาตอนบ่ายโมงด้วยไหมครับ",
+        "ยาหลังอาหารเรียบร้อยไหมครับ",
+        "อย่าลืมกินยาสองเม็ดนะครับ",
+        "กินยาตอน 8 โมงแล้วใช่ไหมครับ",
+    ):
+        assert cs.made_up_med_detail(bad, st.elder_text), bad
+        assert not cs.keep(bad, st, first=False, strict=False), bad
+    assert not cs.made_up_med_detail("ได้กินยาด้วยไหมครับ", st.elder_text)
+    assert not cs.made_up_med_detail("สวนยางช่วงเช้าเป็นไงบ้างครับ", st.elder_text)  # not medicine
+    assert not cs.made_up_med_detail("คุณยายตื่นเช้าไหมครับ", st.elder_text)
+    told = cs.state([INTRO, ("elder", "เช้านี้กินยาแล้วจ้ะ")])
+    assert not cs.made_up_med_detail("กินยาตอนเช้าแล้ว เก่งมากเลยครับ", told.elder_text)
+
+
+def test_no_made_up_medicine_taken() -> None:
+    """5 Dec replay: "กินแล้ว" (no word about medicine) -> "กินยาเรียบร้อยแล้วนะครับ" is made up."""
+    st = cs.state([INTRO, ("elder", "สบายดี"), ("ai", "มีควายกี่ตัวครับ"), ("elder", "กินแล้ว")])
+    assert not cs.keep("กินยาเรียบร้อยแล้วนะครับ", st, first=True, strict=False)
+    assert cs.keep("แล้ววันนี้ได้กินยาด้วยหรือยังครับ", st, first=True, strict=False)
+    told = cs.state([INTRO, ("elder", "กินยาแล้วจ้ะ")])
+    assert not cs.made_up_med_detail("กินยาเรียบร้อยแล้ว เก่งมากเลยครับ", told.elder_text)
+
+
+def test_female_reflection_says_naka() -> None:
+    from app.ai import listening
+
+    hist = [TranscriptTurn(speaker="elder", text="อืม")]
+    for _ in range(4):
+        r = listening.reflection(hist, "female")
+        assert "นะค่ะ" not in r
+        hist.append(TranscriptTurn(speaker="ai", text=r))
