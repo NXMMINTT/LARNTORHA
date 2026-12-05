@@ -48,6 +48,7 @@ from app.repo.osm_accounts import load_into
 from app.repo.seed import OSM_ID as DEMO_OSM_ID
 from app.repo.seed import link_demo_line, seed
 from app.routers.common import DepsDep, client_key, require_internal
+from app.services import dashboard as dash
 from app.services import usage
 from app.services.alerts import (
     demo_call_id,
@@ -178,8 +179,16 @@ def list_scenarios() -> list[dict[str, Any]]:
     ]
 
 
+def _call_allowed(elder: Elder) -> None:
+    if dash.demo_call_blocked(elder):
+        raise HTTPException(409, "voice_consent_pending")
+
+
 @router.post("/calls")
 def demo_call(body: DemoCallIn, deps: DepsDep) -> dict[str, Any]:
+    elder = deps.repo.get_elder(body.elder_id)
+    if elder is not None:
+        _call_allowed(elder)
     if body.scenario_id is not None:
         sc = scenarios().get(body.scenario_id)
         if sc is None:
@@ -264,6 +273,7 @@ def live_turn(body: LiveTurnIn, deps: DepsDep) -> dict[str, Any]:
     elder = deps.repo.get_elder(body.elder_id)
     if elder is None:
         raise HTTPException(404, "elder_not_found")
+    _call_allowed(elder)
     brief = None
     if body.scenario_id is not None:
         sc = scenarios().get(body.scenario_id)
@@ -358,6 +368,7 @@ def live_warm(body: WarmIn, deps: DepsDep) -> dict[str, str]:
     elder = deps.repo.get_elder(body.elder_id)
     if elder is None:
         raise HTTPException(404, "elder_not_found")
+    _call_allowed(elder)
     return warm_call(deps, elder, body.call_id)
 
 
@@ -401,6 +412,7 @@ def live_turn_stream(body: LiveStreamIn, deps: DepsDep) -> StreamingResponse:
     elder = deps.repo.get_elder(body.elder_id)
     if elder is None:
         raise HTTPException(404, "elder_not_found")
+    _call_allowed(elder)
     alert_if_urgent(deps, elder, body.call_id, body.history)
     ctx, memories = live_context(deps, elder, body.call_id)
     s = deps.settings

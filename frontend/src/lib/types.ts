@@ -41,6 +41,8 @@ export interface DashboardRow {
   age: number;
   phone_masked: string;
   voice_confirmed: boolean;
+  /** the demo's "no call yet" example (ยายคำ): /demo and /call do not call her */
+  call_blocked?: boolean;
   status: ElderStatus;
   reasons: string[];
   med_taken: boolean | null;

@@ -13,7 +13,9 @@ export default async function CallPage({
 }) {
   if (!isDemoMode()) notFound();
   const [{ elder }, data] = await Promise.all([searchParams, getDashboard()]);
-  const elders = data.rows.map((r) => ({ id: r.elder_id, name: r.name }));
+  const elders = data.rows
+    .filter((r) => !r.call_blocked)
+    .map((r) => ({ id: r.elder_id, name: r.name }));
   const initial = elders.find((e) => e.id === elder)?.id ?? elders[0]?.id ?? "";
   return <CallScreen elders={elders} initialElderId={initial} />;
 }

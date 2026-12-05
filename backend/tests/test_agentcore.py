@@ -600,3 +600,15 @@ def test_she_wants_to_hang_up_after_an_error(make: Any, no_wait: None) -> None:
         {"speaker": "elder", "text": "แค่นี้ก่อนนะ"},
     ]
     assert turn(client, a_seed_elder(repo), history)["end"] is True
+
+
+def test_demo_refuses_to_call_the_no_call_yet_example(make: Any) -> None:
+    # ยายคำ (demo, voice consent pending) stays "no call yet": no warm-up, no saved call
+    client, repo = make(FakeRuntime({"ok": True}))
+    r = client.post(
+        "/v1/demo/live/warm", headers=H, json={"elder_id": "eld_kham", "call_id": "call_warm0009"}
+    )
+    assert (r.status_code, r.json()["error"]) == (409, "voice_consent_pending")
+    body = {"elder_id": "eld_kham", "transcript": [{"speaker": "elder", "text": "สบายดี"}]}
+    assert client.post("/v1/demo/calls", headers=H, json=body).status_code == 409
+    assert not repo.list_calls("eld_kham", 5)

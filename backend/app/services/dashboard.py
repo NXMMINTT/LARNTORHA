@@ -8,6 +8,7 @@ from app.domain.line_cards import BKK
 from app.domain.models import CallResult, Elder, Osm
 from app.domain.status import compute_status, dashboard_sort_key, missed_med_streak
 from app.repo.base import Repo
+from app.repo.seed import OSM_ID as DEMO_OSM_ID
 
 
 def mask_phone(phone: str) -> str:
@@ -45,12 +46,20 @@ def _med(c: CallResult | None) -> bool | None:
     return c.med_taken if c is not None and c.outcome == "answered" else None
 
 
+def demo_call_blocked(e: Elder) -> bool:
+    """ยายคำ in the demo account is the "no call yet, voice consent pending" example (§14): the
+    demo does not call her, so no call is saved before her voice consent (5 Dec review).
+    Real and tester elders are never blocked here (their first call is where they confirm)."""
+    return e.osm_id == DEMO_OSM_ID and e.consents.voice_confirmed_at is None
+
+
 def dashboard(repo: Repo, osm_id: str) -> dict[str, Any]:
     elders = visible_elders(repo, osm_id)
     rows: list[dict[str, Any]] = []
     for e in elders:
-        st = compute_status(repo.list_calls(e.id, 14), repo.list_open_tasks(e.id))
+        st = compute_status(repo.list_calls(e.id, 14), repo.list_open_tasks(e.id), keep_red=True)
         c = st.latest_call
+        f = st.followup_call or c  # the call "ติดตามแล้ว" marks (an older red waits for it)
         rows.append(
             {
                 "elder_id": e.id,
@@ -58,16 +67,17 @@ def dashboard(repo: Repo, osm_id: str) -> dict[str, Any]:
                 "age": e.age,
                 "phone_masked": mask_phone(e.phone),
                 "voice_confirmed": e.consents.voice_confirmed_at is not None,
+                "call_blocked": demo_call_blocked(e),
                 "status": st.status,
                 "reasons": st.reasons,
                 "med_taken": _med(c),
-                "latest_call_id": c.id if c else None,
+                "latest_call_id": f.id if f else None,
                 "latest_call_at": c.started_at.isoformat() if c else None,
                 "latest_outcome": c.outcome if c else None,
                 "latest_duration_sec": c.duration_sec if c else None,
                 "latest_mood": c.analysis.mood if c and c.analysis else None,
                 "resolved": st.resolved,
-                "resolve_note": c.resolve_note if c else None,
+                "resolve_note": f.resolve_note if f else None,
                 "family_requested_osm": bool(c and c.family_requested_osm_at),
             }
         )
@@ -298,7 +308,7 @@ def elder_daily(repo: Repo, elder: Elder, days: int, now: datetime | None = None
     # the last `days` calendar days (not the last `days` days that had a call)
     since = bangkok_date(now - timedelta(days=days - 1))
     calls = repo.list_calls(elder.id, 200)
-    st = compute_status(calls[:14], repo.list_open_tasks(elder.id))
+    st = compute_status(calls[:14], repo.list_open_tasks(elder.id), keep_red=True)
     by_day: dict[str, CallResult] = {}
     for c in calls:
         k = bangkok_date(c.started_at)

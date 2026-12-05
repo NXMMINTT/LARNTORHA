@@ -15,7 +15,9 @@ export default async function DemoPage() {
     // An older backend has no /v1/demo/voices: the page still works, without the picker.
     getDemoVoices().catch(() => null),
   ]);
-  const elders = data.rows.map((r) => ({ id: r.elder_id, name: r.name, status: r.status }));
+  const elders = data.rows
+    .filter((r) => !r.call_blocked)
+    .map((r) => ({ id: r.elder_id, name: r.name, status: r.status }));
 
   return (
     <div className="flex w-full flex-col gap-6 px-4 py-6 sm:px-6 lg:px-10 lg:py-8 2xl:px-14">

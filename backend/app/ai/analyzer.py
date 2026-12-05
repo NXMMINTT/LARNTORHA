@@ -133,6 +133,10 @@ _TECH = re.compile(
 _TECH_WORD = re.compile(r"(?<![A-Za-z])(?:asr|stt)(?![A-Za-z])\s*/?\s*", re.I)
 
 
+_TWO_Q_NORMAL = re.compile(r"2Q[^·.]{0,20}?(ปกติ|ผลลบ|ไม่พบ|ตอบไม่ทั้ง|ไม่มีทั้ง)")
+TWO_Q_RECHECK = "ผล 2Q ในสายนี้ไม่ชัด ควรถามซ้ำ"
+
+
 def plain_words(text: str) -> str:
     return _TECH_WORD.sub("", _TECH.sub("", text)).strip()
 
@@ -293,9 +297,16 @@ def merge(
         urgent = rules.urgent_term or (reasons[0] if reasons else None)
 
     two_q = out.two_q
+    osm_extra: str | None = None
     if not ctx.consent_2q and two_q != "not_asked":
         two_q = "not_asked"
         warnings.append("ignored_2q_without_consent")
+    elif two_q == "positive" and _TWO_Q_NORMAL.search(out.summary_osm):
+        # 5 Dec review: "2Q ตอบปกติดีทั้งสองข้อ" with two_q = positive opened a 9Q task. The
+        # result contradicts itself: record no result and ask a person to ask again.
+        two_q = "not_asked"
+        osm_extra = TWO_Q_RECHECK
+        warnings.append("two_q_contradicts_summary")
 
     # The family's texts speak in น้องหลาน's voice: endings follow the voice they picked (2 Dec).
     family = fix_endings(out.summary_family, ctx.gender)
@@ -323,6 +334,8 @@ def merge(
     note = out.change_note.strip() if out.change_note and ctx.history else None
 
     osm = plain_words(out.summary_osm) or out.summary_osm
+    if osm_extra:
+        osm = f"{osm} · {osm_extra}"
     analysis = CallAnalysis(
         summary_family=family,
         summary_osm=(f"{osm} · {listen_note}" if listen_note else osm)[:500],

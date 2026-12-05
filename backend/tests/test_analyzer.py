@@ -215,3 +215,15 @@ def test_fake_analyzer() -> None:
     assert a.risk_level == "yellow"
     red = FakeAnalyzer().analyze(elder_says("หายใจบ่ออก"), CTX).analysis
     assert red.risk_level == "red"
+
+
+def test_two_q_positive_that_the_summary_calls_normal_is_not_a_result() -> None:
+    # 5 Dec review: "2Q ตอบปกติดีทั้งสองข้อ" came back as two_q = positive and opened a 9Q task
+    out = ai_output(two_q="positive", summary_osm="เล่าเรื่องสวน 2Q ตอบปกติดีทั้งสองข้อ")
+    res = run(StubClient(tool_response(out)))
+    assert res.analysis.two_q == "not_asked"
+    assert "ควรถามซ้ำ" in res.analysis.summary_osm
+    assert "two_q_contradicts_summary" in res.warnings
+    # a real positive result stays positive
+    real = ai_output(two_q="positive", summary_osm="2Q ผลบวก ตอบว่ารู้สึกเบื่อ")
+    assert run(StubClient(tool_response(real))).analysis.two_q == "positive"

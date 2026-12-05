@@ -45,3 +45,34 @@ def test_notify_reach_says_who_a_red_card_would_reach() -> None:
     repo2.create_registration(e, _guardian(linked=True))
     assert notify_reach(repo2, e) == "family"
     assert notify_reach(repo2, elder(family_summary=False)) == "none"
+
+
+def test_red_stays_until_the_osm_follows_up() -> None:
+    from app.domain.status import compute_status
+    from tests.factories import analysis, call
+
+    red = call(days_ago=1, id="red", a=analysis("red", urgent_reason="ปากเบี้ยว พูดไม่ชัด"))
+    calm = call(days_ago=0, id="calm")
+    st = compute_status([calm, red], [], keep_red=True)
+    assert st.status == "red" and st.followup_call is red
+    assert "ยังรอ อสม. ติดตาม" in st.reasons[0]
+    assert st.latest_call is calm
+    # cards per call do not hold it (each card says what that call found)
+    assert compute_status([calm, red], []).status == "green"
+    # once the อสม. presses "ติดตามแล้ว" the later call decides again
+    red.resolved_at = NOW
+    assert compute_status([calm, red], [], keep_red=True).status == "green"
+
+
+def test_demo_does_not_call_the_no_call_yet_example() -> None:
+    from app.repo.seed import OSM_ID, seed
+    from app.services.dashboard import dashboard, demo_call_blocked
+
+    repo = MemoryRepo()
+    seed(repo)
+    kham = repo.get_elder("eld_kham")
+    assert kham is not None and demo_call_blocked(kham)
+    somsri = repo.get_elder("eld_somsri")
+    assert somsri is not None and not demo_call_blocked(somsri)
+    rows = {r["elder_id"]: r for r in dashboard(repo, OSM_ID)["rows"]}
+    assert rows["eld_kham"]["call_blocked"] and not rows["eld_somsri"]["call_blocked"]
