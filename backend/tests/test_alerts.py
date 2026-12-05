@@ -154,3 +154,18 @@ def test_one_red_card_per_kind_and_the_after_call_card_names_them_all(env: dict[
     card = json.dumps([m for to, m in line.pushes[before:] if to == "Ufamily"], ensure_ascii=False)
     assert "เรื่องที่พบระหว่างสาย: เจ็บหน้าอก · หายใจไม่ออก" in card
     assert not any(w in card for w in BANNED)
+
+
+def test_urgent_count_counts_people_with_red_cards_not_cards(env: dict[str, Any]) -> None:  # noqa: F811
+    """5 Dec: the overview's "เร่งด่วน" = red now OR a red card in the last 24 h, one per person
+    (two cards for the same elder count once); `red` stays the status count."""
+    c, repo_ = env["client"], env["repo"]
+    link_guardian(repo_, "eld_somsri")
+    link_osm(repo_)
+    before = c.get("/v1/osm/dashboard", headers=login(c)).json()["counts"]
+    assert before["urgent"] == before["red"]
+    turn(c, "หายใจไม่ออก", "call_alert_u1234567")
+    turn(c, "ล้มหัวฟาด ลุกไม่ได้", "call_alert_u2234567")
+    after = c.get("/v1/osm/dashboard", headers=login(c)).json()["counts"]
+    assert after["red"] == before["red"]  # the call is not saved yet: no red status
+    assert after["urgent"] == before["urgent"] + 1  # one person, two cards

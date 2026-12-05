@@ -207,7 +207,7 @@ export default async function DashboardPage() {
           href="/dashboard/elders?f=red"
           icon={STATUS_META.red.icon}
           label="เร่งด่วน"
-          value={c.red}
+          value={c.urgent ?? c.red}
           note="แนะนำโทร 1669"
           tone="bg-danger-bg text-danger"
           accent="text-danger"

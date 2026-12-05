@@ -58,6 +58,8 @@ export interface DashboardRow {
 
 export interface DashboardCounts {
   red: number;
+  /** red now or a red card during a call in the last 24 h (people, not cards) */
+  urgent?: number;
   yellow: number;
   unreachable: number;
   green: number;

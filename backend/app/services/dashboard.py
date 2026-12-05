@@ -98,11 +98,17 @@ def dashboard(repo: Repo, osm_id: str) -> dict[str, Any]:
     def count(s: str) -> int:
         return sum(1 for r in rows if r["status"] == s)
 
+    alerts = live_alerts(repo, elders)
+    # "เร่งด่วน" on the overview = people who are red now OR had a red card during a call in the
+    # last 24 h (a call still running has no saved result yet, so its elder is not "red" in rows).
+    # `red` stays the status count so the distribution bar still adds up to everyone.
+    urgent = {r["elder_id"] for r in rows if r["status"] == "red"} | {a["elder_id"] for a in alerts}
     return {
         "rows": rows,
         **overview(repo, elders),
         "counts": {
             "red": count("red"),
+            "urgent": len(urgent),
             "yellow": count("yellow"),
             "unreachable": count("unreachable"),
             "green": count("green"),
@@ -110,7 +116,7 @@ def dashboard(repo: Repo, osm_id: str) -> dict[str, Any]:
             "tasks_open": len(tasks),
         },
         "tasks": tasks,
-        "alerts": live_alerts(repo, elders),
+        "alerts": alerts,
         "generated_at": datetime.now(UTC).isoformat(),
     }
 
