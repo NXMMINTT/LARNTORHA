@@ -137,6 +137,9 @@ def get_elder_profile() -> str:
         lines.append(f"ลูกหลานฝากถามวันนี้: {elder['family_question']}")
     if elder.get("osm_notice"):
         lines.append(f"ประกาศวันนี้จาก อสม.: {elder['osm_notice']}")
+    # 5 Dec: who a red card reaches, so the call never says "ส่งข่าวแล้ว" when nobody gets it
+    reach = {"both": "ลูกหลานและ อสม.", "family": "ลูกหลาน", "osm": "อสม."}.get(elder.get("notify") or "")
+    lines.append(f"แจ้งเหตุได้ถึง: {reach or 'ยังไม่มีใคร'}")
     if elder.get("topic_ideas"):
         # 5 Dec: topics not talked about in the last 7 calls (festival of the month first)
         lines.append("เรื่องชวนคุยวันนี้ (ใช้ตอนเปลี่ยนเรื่องแบบสะพาน หรือเมื่อผู้สูงอายุให้เลือกเรื่อง ทีละเรื่อง): "

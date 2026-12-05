@@ -1,11 +1,13 @@
 // /family/daily — "สรุปรายวัน" for the family (ลูกหลาน), opened from /family or LINE (LIFF).
 // ONE elder only (user decision 2026-12-05): the family's own elder, ?elder=<id> when several
-// are linked. Same look as the อสม. page /dashboard/digest: a 7-day strip with the day's colour
-// under every date, the chosen day's tiles, then each call of that day. Family-safe only
+// are linked. Phone-first (5 Dec, after the first version looked odd in LINE): who it is, a
+// week strip (month on top, a coloured dot under each day), then ONE card for the chosen day —
+// date + status, time / length / medicine, the family summary — and other calls of that day. Family-safe only
 // (CLAUDE.md §0, §8, §00.2): status, the family summary, "วันนี้เล่าว่า…", medicine taken or
 // not — never 2Q/9Q, reasons, quotes, mood or medicine names.
 import {
   ArrowRight,
+  Bot,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
@@ -53,6 +55,22 @@ const asDate = (day: string) => new Date(`${day}T12:00:00Z`);
 const WEEKDAY = ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."];
 const dayNum = new Intl.DateTimeFormat("th-TH", { day: "numeric", timeZone: "Asia/Bangkok" });
 const monthShort = new Intl.DateTimeFormat("th-TH", { month: "short", timeZone: "Asia/Bangkok" });
+const monthYear = new Intl.DateTimeFormat("th-TH", {
+  month: "long",
+  year: "numeric",
+  timeZone: "Asia/Bangkok",
+});
+const monthYearShort = new Intl.DateTimeFormat("th-TH", {
+  month: "short",
+  year: "numeric",
+  timeZone: "Asia/Bangkok",
+});
+
+/** "ธันวาคม 2569", or "พ.ย. – ธ.ค. 2569" when the week crosses a month. */
+function weekLabel(first: string, last: string): string {
+  if (first.slice(0, 7) === last.slice(0, 7)) return monthYear.format(asDate(last));
+  return `${monthShort.format(asDate(first))} – ${monthYearShort.format(asDate(last))}`;
+}
 
 function med(d: FamilyDay): string {
   if (d.level === "unreachable") return "—";
@@ -106,11 +124,15 @@ function Daily({ data, elder }: { data: FamilyDaily; elder: NonNullable<FamilyDa
   const { date: day, today, calls } = data;
   const e = `elder=${encodeURIComponent(elder.id)}`;
   const href = (d: string) => `/family/daily?${e}&date=${d}`;
-  // the day's status = its most serious call (same rule as the 7-day strip)
+  // the day's status = its most serious call (same rule as the week strip)
   const level: Level = data.week.find((w) => w.date === day)?.level ?? "none";
   const main = calls.find((c) => c.level === level) ?? calls[0] ?? null;
+  const others = calls.filter((c) => c !== main);
   const recent = day >= shift(today, -6); // /family shows the last 7 days
   const weekCount = (l: Level) => data.week.filter((w) => w.level === l).length;
+  const look = STATUS_LOOK[LEVEL[level].status];
+  const LevelIcon = STATUS_META[LEVEL[level].status].icon;
+  const nextWeek = shift(day, 7) > today ? today : shift(day, 7);
 
   return (
     <>
@@ -134,17 +156,17 @@ function Daily({ data, elder }: { data: FamilyDaily; elder: NonNullable<FamilyDa
         </nav>
       )}
 
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-4">
-          <ElderAvatar name={elder.name} status={LEVEL[level].status} className="size-16" />
-          <div className="flex flex-col gap-1">
-            <h1 className="m-0 text-2xl font-bold text-ink sm:text-3xl">สรุปรายวัน</h1>
-            <p className="m-0 text-[16px] text-ink-muted">
-              {elder.name} · น้องหลานโทรทุก {elder.call_time} น.
-            </p>
-          </div>
+      {/* ------------------------------------------------------------ who */}
+      <div className="flex items-center gap-3">
+        <ElderAvatar name={elder.name} status={LEVEL[level].status} className="size-12 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <h1 className="m-0 text-[20px] font-bold leading-tight text-ink">
+            สรุปรายวัน · {elder.name}
+          </h1>
+          <p className="m-0 text-[15px] text-ink-muted">น้องหลานโทรทุก {elder.call_time} น.</p>
         </div>
-        <form action="/family/daily" className="flex items-center gap-2">
+        {/* picking any date: laptop only, the week strip is enough on a phone */}
+        <form action="/family/daily" className="hidden items-center gap-2 sm:flex">
           <input type="hidden" name="elder" value={elder.id} />
           <label htmlFor="family-date" className="sr-only">
             เลือกวันที่
@@ -155,6 +177,7 @@ function Daily({ data, elder }: { data: FamilyDaily; elder: NonNullable<FamilyDa
               className="pointer-events-none absolute left-3 top-1/2 size-[18px] -translate-y-1/2 text-ink-muted"
             />
             <input
+              key={day}
               id="family-date"
               type="date"
               name="date"
@@ -170,187 +193,172 @@ function Daily({ data, elder }: { data: FamilyDaily; elder: NonNullable<FamilyDa
             ดู
           </button>
         </form>
-      </header>
+      </div>
 
-      {/* ------------------------------------------------------------ 7-day strip */}
-      <div className="flex flex-col gap-2">
-        <nav aria-label="เลือกวัน" className="flex items-stretch gap-2">
+      {/* ------------------------------------------------------------ week */}
+      <section aria-label="เลือกวัน" className="rounded-3xl border border-slate-200 px-2 pt-2 pb-3">
+        <div className="flex items-center justify-between">
           <Link
-            href={href(shift(day, -1))}
-            aria-label="วันก่อนหน้า"
-            className="flex w-11 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:bg-slate-100 hover:text-ink"
+            href={href(shift(day, -7))}
+            aria-label="สัปดาห์ก่อน"
+            className="flex size-11 items-center justify-center rounded-full text-ink-muted hover:bg-slate-100 hover:text-ink"
           >
             <ChevronLeft aria-hidden className="size-5" />
           </Link>
-          <ol className="m-0 grid flex-1 list-none grid-cols-7 gap-1 p-0 sm:gap-2">
-            {data.week.map((w) => {
-              const on = w.date === day;
-              return (
-                <li key={w.date}>
-                  <Link
-                    href={href(w.date)}
-                    aria-current={on ? "date" : undefined}
-                    aria-label={`${formatThaiWeekday(asDate(w.date))} ${formatThaiDate(asDate(w.date))} ${LEVEL[w.level].label}`}
-                    className={`flex flex-col items-center gap-1.5 rounded-xl px-1 pt-2 pb-2.5 transition ${on ? "bg-ink text-white" : "text-ink hover:bg-slate-100"}`}
-                  >
-                    <span className={`text-[13px] ${on ? "text-white/75" : "text-ink-muted"}`}>
-                      {w.date === today ? "วันนี้" : WEEKDAY[asDate(w.date).getUTCDay()]}
-                    </span>
-                    <span className="text-[20px] font-bold leading-none tabular-nums">
-                      {dayNum.format(asDate(w.date))}
-                    </span>
-                    <span className={`text-[12px] ${on ? "text-white/75" : "text-ink-muted"}`}>
-                      {monthShort.format(asDate(w.date))}
-                    </span>
-                    <span
-                      aria-hidden
-                      className={`block h-1.5 w-full max-w-10 rounded-full ${w.level === "none" ? "bg-slate-100" : STATUS_LOOK[LEVEL[w.level].status].dot}`}
-                    />
-                  </Link>
-                </li>
-              );
-            })}
-          </ol>
+          <span className="text-[16px] font-bold text-ink">
+            {weekLabel(data.week[0].date, data.week[6].date)}
+          </span>
           {day < today ? (
             <Link
-              href={href(shift(day, 1))}
-              aria-label="วันถัดไป"
-              className="flex w-11 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:bg-slate-100 hover:text-ink"
+              href={href(nextWeek)}
+              aria-label="สัปดาห์ถัดไป"
+              className="flex size-11 items-center justify-center rounded-full text-ink-muted hover:bg-slate-100 hover:text-ink"
             >
               <ChevronRight aria-hidden className="size-5" />
             </Link>
           ) : (
-            <span className="w-11 shrink-0" />
+            <span className="size-11" />
           )}
-        </nav>
-        <p className="m-0 text-center text-[14px] text-ink-muted">
+        </div>
+        <ol className="m-0 grid list-none grid-cols-7 p-0">
+          {data.week.map((w) => {
+            const on = w.date === day;
+            const isToday = w.date === today;
+            return (
+              <li key={w.date}>
+                <Link
+                  href={href(w.date)}
+                  aria-current={on ? "date" : undefined}
+                  aria-label={`${formatThaiWeekday(asDate(w.date))} ${formatThaiDate(asDate(w.date))} ${LEVEL[w.level].label}`}
+                  className="flex flex-col items-center gap-1 py-1"
+                >
+                  <span
+                    className={`text-[13px] ${isToday ? "font-bold text-brand-600" : "text-ink-muted"}`}
+                  >
+                    {isToday ? "วันนี้" : WEEKDAY[asDate(w.date).getUTCDay()]}
+                  </span>
+                  <span
+                    className={`flex size-10 items-center justify-center rounded-full text-[17px] font-bold tabular-nums transition ${on ? "bg-ink text-white" : "text-ink hover:bg-slate-100"}`}
+                  >
+                    {dayNum.format(asDate(w.date))}
+                  </span>
+                  <span
+                    aria-hidden
+                    className={`size-2 rounded-full ${w.level === "none" ? "bg-slate-200" : STATUS_LOOK[LEVEL[w.level].status].dot}`}
+                  />
+                </Link>
+              </li>
+            );
+          })}
+        </ol>
+        <p className="m-0 mt-2 text-center text-[13px] text-ink-muted">
           7 วันนี้:{" "}
           {WEEK_ORDER.filter((l) => weekCount(l) > 0)
             .map((l) => `${LEVEL[l].label} ${weekCount(l)} วัน`)
             .join(" · ")}
         </p>
-      </div>
-
-      {/* ------------------------------------------------------------ the day */}
-      <section aria-labelledby="family-day" className="flex flex-col gap-4">
-        <h2 id="family-day" className="m-0 text-[20px] font-bold text-ink">
-          {formatThaiWeekday(asDate(day))} {formatThaiDate(asDate(day))}
-          {day === today && <span className="font-normal text-ink-muted"> · วันนี้</span>}
-        </h2>
-
-        <div className="grid grid-cols-2 gap-px border-y border-slate-200 bg-slate-200 sm:grid-cols-4">
-          <StatusTile level={level} />
-          <Tile
-            icon={Clock}
-            label="เวลาโทร"
-            value={main ? `${formatThaiTime(main.started_at)} น.` : "—"}
-          />
-          <Tile icon={Timer} label="คุยนาน" value={main ? minutes(main) : "—"} />
-          <Tile icon={Pill} label="ยา" value={main ? med(main) : "—"} />
-        </div>
       </section>
 
-      {/* ------------------------------------------------------------ the calls */}
-      <section aria-labelledby="family-calls" className="flex flex-col gap-3">
-        <h2 id="family-calls" className="m-0 text-[17px] font-bold text-ink">
-          {day === today ? "สายของวันนี้" : "สายของวันนั้น"}
-          {calls.length > 1 && (
-            <span className="font-normal text-ink-muted"> · {calls.length} สาย</span>
-          )}
-        </h2>
-        {calls.length === 0 ? (
-          <div className="flex items-center gap-5 border-y border-slate-200 py-6">
+      {/* ------------------------------------------------------------ the day */}
+      <article
+        aria-labelledby="family-day"
+        className="overflow-hidden rounded-3xl border border-slate-200"
+      >
+        <header className={`flex items-center justify-between gap-3 px-5 py-4 ${look.chip}`}>
+          <h2 id="family-day" className="m-0 flex flex-col text-[18px] font-bold leading-snug">
+            {day === today && <span className="text-[13px] font-semibold opacity-80">วันนี้</span>}
+            <span>
+              {formatThaiWeekday(asDate(day))} {formatThaiDate(asDate(day))}
+            </span>
+          </h2>
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/80 px-3 py-1 text-[15px] font-bold">
+            <LevelIcon aria-hidden className="size-4" strokeWidth={2.5} /> {LEVEL[level].label}
+          </span>
+        </header>
+
+        {main === null ? (
+          <div className="flex items-center gap-4 px-5 py-6">
             <Mascot pose="happy" className="h-16 w-auto shrink-0" />
             <p className="m-0 text-[16px] text-ink">
               {day === today ? `วันนี้น้องหลานยังไม่ได้โทรหา${elder.name}` : `วันนั้นไม่มีสายของ${elder.name}`}
             </p>
           </div>
         ) : (
-          <ol className="m-0 list-none border-y border-slate-200 p-0">
-            {calls.map((c) => {
-              const lv = LEVEL[c.level];
-              const I = STATUS_META[lv.status].icon;
-              return (
-                <li
-                  key={c.started_at}
-                  className="flex flex-col gap-3 border-t border-slate-100 px-1 py-4 first:border-t-0 sm:px-3"
-                >
-                  <span className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[13px] font-bold ${STATUS_LOOK[lv.status].chip}`}
-                    >
-                      <I aria-hidden className="size-3.5" /> {lv.label}
-                    </span>
-                    <span className="text-[14px] text-ink-muted">
-                      {formatThaiTime(c.started_at)} น.
-                      {c.level !== "unreachable" && ` · คุย ${minutes(c)}`}
-                      {c.acknowledged && " · รับทราบแล้ว"}
-                    </span>
-                  </span>
-                  {c.summary && (
-                    <p
-                      className={`m-0 text-[18px] leading-relaxed ${c.level === "red" ? "font-semibold text-danger" : "text-ink"}`}
-                    >
-                      {c.summary}
-                    </p>
-                  )}
-                  {c.good_moment && (
-                    <p className="m-0 flex items-start gap-2 rounded-2xl bg-slate-50 px-4 py-3 text-[16px] text-ink">
-                      <MessageCircleHeart
-                        aria-hidden
-                        className="mt-0.5 size-5 shrink-0 text-brand-600"
-                      />
-                      <span>วันนี้เล่าว่า… {c.good_moment}</span>
-                    </p>
-                  )}
-                  {recent && (
-                    <Link
-                      href={`/family?${e}&day=${day}`}
-                      className="inline-flex min-h-11 items-center gap-1 self-end text-[15px] font-semibold text-brand-600 hover:underline"
-                    >
-                      ดูสรุปสาย <ArrowRight aria-hidden className="size-4" />
-                    </Link>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
+          <div className="flex flex-col gap-4 px-5 py-5">
+            <dl className="m-0 grid grid-cols-3 gap-2">
+              <Fact icon={Clock} label="เวลาโทร" value={`${formatThaiTime(main.started_at)} น.`} />
+              <Fact icon={Timer} label="คุยนาน" value={minutes(main)} />
+              <Fact icon={Pill} label="ยา" value={med(main)} />
+            </dl>
+            {main.summary && (
+              <p
+                className={`m-0 text-[18px] leading-relaxed ${main.level === "red" ? "font-semibold text-danger" : "text-ink"}`}
+              >
+                {main.summary}
+              </p>
+            )}
+            <p className="m-0 flex items-start gap-1.5 text-[13px] text-ink-muted">
+              <Bot aria-hidden className="mt-0.5 size-4 shrink-0" />
+              <span>
+                สรุปโดย AI · ไม่ใช่การวินิจฉัย
+                {main.level === "green" && " · “ปกติ” คือไม่พบสัญญาณผิดปกติในสาย ไม่ได้แปลว่าปลอดภัย"}
+              </span>
+            </p>
+            {main.good_moment && (
+              <p className="m-0 flex items-start gap-2 rounded-2xl bg-slate-50 px-4 py-3 text-[16px] text-ink">
+                <MessageCircleHeart aria-hidden className="mt-0.5 size-5 shrink-0 text-brand-600" />
+                <span>วันนี้เล่าว่า… {main.good_moment}</span>
+              </p>
+            )}
+            {main.acknowledged && <p className="m-0 text-[14px] text-ink-muted">รับทราบแล้ว</p>}
+            {others.length > 0 && (
+              <div className="flex flex-col gap-2 border-t border-slate-100 pt-4">
+                <h3 className="m-0 text-[15px] font-bold text-ink">สายอื่นของวันนั้น</h3>
+                <ul className="m-0 flex list-none flex-col gap-3 p-0">
+                  {others.map((c) => {
+                    const I = STATUS_META[LEVEL[c.level].status].icon;
+                    return (
+                      <li key={c.started_at} className="flex flex-col gap-1">
+                        <span className="flex flex-wrap items-center gap-2 text-[14px] text-ink-muted">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-bold ${STATUS_LOOK[LEVEL[c.level].status].chip}`}
+                          >
+                            <I aria-hidden className="size-3" /> {LEVEL[c.level].label}
+                          </span>
+                          {formatThaiTime(c.started_at)} น.
+                          {c.level !== "unreachable" && ` · คุย ${minutes(c)}`}
+                        </span>
+                        {c.summary && <p className="m-0 text-[16px] text-ink">{c.summary}</p>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+            {recent && (
+              <Link
+                href={`/family?${e}&day=${day}`}
+                className="inline-flex min-h-11 items-center gap-1 self-end text-[15px] font-semibold text-brand-600 hover:underline"
+              >
+                ดูในหน้าภาพรวม <ArrowRight aria-hidden className="size-4" />
+              </Link>
+            )}
+          </div>
         )}
-      </section>
-
-      <p className="m-0 text-[14px] text-ink-muted">
-        สรุปสร้างโดย AI (Amazon Bedrock) ใช้ประกอบการดูแล ไม่ใช่การวินิจฉัย · สถานะ “ปกติ”
-        หมายถึงไม่พบสัญญาณผิดปกติในสาย ไม่ได้ยืนยันว่าปลอดภัย · เหตุฉุกเฉินโทร 1669
-      </p>
+      </article>
     </>
   );
 }
 
-function StatusTile({ level }: { level: Level }) {
-  const { label, status } = LEVEL[level];
-  const I = STATUS_META[status].icon;
+function Fact({ icon: I, label, value }: { icon: LucideIcon; label: string; value: string }) {
   return (
-    <div className="flex flex-col gap-2 bg-white px-4 py-4">
-      <span className="text-[14px] text-ink-muted">สถานะวันนั้น</span>
-      <span className="flex items-center gap-2">
-        <span
-          className={`flex size-8 items-center justify-center rounded-full text-white ${STATUS_LOOK[status].dot}`}
-        >
-          <I aria-hidden className="size-4" strokeWidth={2.5} />
-        </span>
-        <span className="text-[22px] font-extrabold leading-none text-ink">{label}</span>
-      </span>
-    </div>
-  );
-}
-
-function Tile({ icon: I, label, value }: { icon: LucideIcon; label: string; value: string }) {
-  return (
-    <div className="flex flex-col gap-2 bg-white px-4 py-4">
-      <span className="flex items-center gap-2 text-[14px] text-ink-muted">
+    <div className="rounded-2xl bg-slate-50 px-3 py-2.5">
+      <dt className="flex items-center gap-1.5 text-[13px] text-ink-muted">
         <I aria-hidden className="size-4 text-brand-600" /> {label}
-      </span>
-      <span className="text-[22px] font-extrabold leading-none text-ink">{value}</span>
+      </dt>
+      <dd className="m-0 mt-0.5 text-[16px] font-bold leading-snug text-ink sm:text-[17px]">
+        {value}
+      </dd>
     </div>
   );
 }

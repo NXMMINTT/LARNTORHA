@@ -124,6 +124,19 @@ class AiOutput(BaseModel):
 # ---------------------------------------------------------------- helpers shared with fake.py
 
 
+# Technical words about speech recognition never reach the อสม. (5 Dec review): "(asr/การฟัง
+# มีปัญหาบางคำ)" is dropped; the plain-language note about unclear lines is added separately.
+_TECH = re.compile(
+    r"\s*[(\[][^()\[\]]*?(?<![A-Za-z])(?:asr|stt|transcri\w*|confidence)(?![A-Za-z])[^()\[\]]*[)\]]",
+    re.I,
+)
+_TECH_WORD = re.compile(r"(?<![A-Za-z])(?:asr|stt)(?![A-Za-z])\s*/?\s*", re.I)
+
+
+def plain_words(text: str) -> str:
+    return _TECH_WORD.sub("", _TECH.sub("", text)).strip()
+
+
 def _squash(text: str) -> str:
     return re.sub(r"\s+", "", text)
 
@@ -309,11 +322,10 @@ def merge(
         warnings.append("family_answer_dropped")
     note = out.change_note.strip() if out.change_note and ctx.history else None
 
+    osm = plain_words(out.summary_osm) or out.summary_osm
     analysis = CallAnalysis(
         summary_family=family,
-        summary_osm=(f"{out.summary_osm} · {listen_note}" if listen_note else out.summary_osm)[
-            :500
-        ],
+        summary_osm=(f"{osm} · {listen_note}" if listen_note else osm)[:500],
         topics=[t[:30] for t in out.topics][:5],
         med_taken=out.med_taken,
         risk_level=risk,

@@ -118,7 +118,7 @@ def seed(repo: Repo, now: datetime | None = None, password: str = DEV_DEMO_PASSW
             78,
             "0892222345",
             "09:00",
-            "standard",
+            "premium",
             [("ยาเบาหวาน", ["07:30", "18:00"])],
         ),
         (
@@ -127,11 +127,11 @@ def seed(repo: Repo, now: datetime | None = None, password: str = DEV_DEMO_PASSW
             75,
             "0893333456",
             "09:30",
-            "standard",
+            "premium",
             [("ยาความดัน", ["08:00"])],
         ),
-        ("eld_somsri", "ยายสมศรี", 74, "0894444567", "08:30", "light", [("วิตามินบี", ["08:00"])]),
-        ("eld_thongdee", "ตาทองดี", 80, "0895555678", "10:00", "standard", [("ยาไขมัน", ["20:00"])]),
+        ("eld_somsri", "ยายสมศรี", 74, "0894444567", "08:30", "premium", [("วิตามินบี", ["08:00"])]),
+        ("eld_thongdee", "ตาทองดี", 80, "0895555678", "10:00", "premium", [("ยาไขมัน", ["08:00"])]),
         (
             "eld_samlee",
             "ยายสำลี",
@@ -143,6 +143,17 @@ def seed(repo: Repo, now: datetime | None = None, password: str = DEV_DEMO_PASSW
         ),
         ("eld_kham", "ยายคำ", 71, "0897777890", "09:00", "light", []),
     ]
+    # Seeded calls are daily, so every elder with calls is on the daily plan (5 Dec review).
+    # Fictional family names that read like real people (the seed is still all made up, §14).
+    family = {
+        "eld_somchai": ("สุดา ใจดี", "ลูกสาว"),
+        "eld_malee": ("วิชัย แสงทอง", "ลูกชาย"),
+        "eld_bualoy": ("กนกพร ศรีสุข", "หลาน"),
+        "eld_somsri": ("มาลัย บุญมา", "ลูกสาว"),
+        "eld_thongdee": ("ประเสริฐ ทองคำ", "ลูกชาย"),
+        "eld_samlee": ("นิภา รักไทย", "ลูกสาว"),
+        "eld_kham": ("อนุชา คำแก้ว", "หลาน"),
+    }
     elders: dict[str, Elder] = {}
     for n, (eid, name, age, phone, call_time, plan, meds) in enumerate(people, start=1):
         e = Elder(
@@ -167,9 +178,9 @@ def seed(repo: Repo, now: datetime | None = None, password: str = DEV_DEMO_PASSW
         g = Guardian(
             id=f"gdn_{eid[4:]}",
             elder_id=eid,
-            name="ลูกหลาน (ตัวอย่าง)",
+            name=family[eid][0],
             phone=f"08000000{n:02d}",
-            relation="ลูกสาว",
+            relation=family[eid][1],
             # Fixed demo link codes LTH-10000N so a real LINE account can link during the demo.
             line_link_code=f"LTH-{100000 + n}",
             line_link_code_expires_at=now + timedelta(days=7),

@@ -13,6 +13,7 @@ import {
   UserRound,
   Siren,
   type LucideIcon,
+  TriangleAlert,
 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -80,6 +81,7 @@ const STATE: Record<ScheduleItem["state"], { label: string; cls: string }> = {
   no_answer: { label: "ไม่รับสาย 2 ครั้ง", cls: "bg-danger-bg text-red-800" },
   unclear: { label: "ฟังไม่ชัด", cls: "bg-amber-100 text-amber-800" },
   pending: { label: "รอโทร", cls: "bg-slate-100 text-ink-muted" },
+  missed: { label: "ยังไม่ได้โทร", cls: "bg-orange-100 text-orange-800" },
 };
 
 export function SchedulePanel({ items }: { items: ScheduleItem[] }) {
@@ -92,7 +94,8 @@ export function SchedulePanel({ items }: { items: ScheduleItem[] }) {
       sub={
         <>
           <span className="block">
-            คุยแล้ว {n(["done"])} · ไม่รับ/ไม่ชัด {n(["no_answer", "unclear"])} · รอโทร {n(["pending"])}
+            คุยแล้ว {n(["done"])} · ไม่รับ/ไม่ชัด {n(["no_answer", "unclear"])}
+            {n(["missed"]) > 0 && <> · ยังไม่ได้โทร {n(["missed"])}</>} · รอโทร {n(["pending"])}
           </span>
           {items.length > 0 && (
             <span
@@ -122,7 +125,8 @@ export function SchedulePanel({ items }: { items: ScheduleItem[] }) {
               >
                 <span className="flex min-w-0 items-center gap-3">
                   <span className="w-14 shrink-0 rounded-md bg-slate-50 py-0.5 text-center text-[14px] font-medium tabular-nums text-ink-muted">
-                    {i.call_time}
+                    {/* a call that happened shows when it really was, not the planned time */}
+                    {i.call_at ? formatThaiTime(i.call_at) : i.call_time}
                   </span>
                   <Link
                     href={`/dashboard/elders/${i.elder_id}`}
@@ -155,6 +159,7 @@ const STREAK: Record<StreakItem["kind"], { label: string; unit: string; icon: Lu
   unreachable: { label: "ติดต่อไม่ได้", unit: "วันติด", icon: PhoneOff },
   meds: { label: "ลืมยา", unit: "สายติด", icon: Pill },
   mood: { label: "ซึม/เหงา", unit: "สายติด", icon: Frown },
+  concern: { label: "ควรติดตามหรือเร่งด่วน", unit: "วันติด", icon: TriangleAlert },
 };
 
 export function StreaksPanel({ items }: { items: StreakItem[] }) {
@@ -341,7 +346,7 @@ export function AreaTrendPanel({ trend }: { trend: AreaTrend }) {
             >
               {days.map((d, i) => {
                 const n = care(d);
-                const label = `${formatThaiDate(d.date)}: ต้องดูแล ${n} คน (เร่งด่วน ${d.red}, ควรติดตาม ${d.yellow}, ไม่รับสาย ${d.unreachable}) · ปกติ ${d.green} คน`;
+                const label = `${formatThaiDate(d.date)}: ต้องดูแล ${n} คน (เร่งด่วน ${d.red}, ควรติดตาม ${d.yellow}, ไม่รับสาย ${d.unreachable}) · ปกติ ${d.green} คน${d.none ? ` · ไม่มีสาย ${d.none} คน` : ""}`;
                 return (
                   <li
                     key={d.date}

@@ -6,7 +6,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { RiskBadge } from "@/components/Badge";
 import { ApiError, getCallTranscript } from "@/lib/api";
+import { formatThaiDate, formatThaiTime } from "@/lib/format";
 
 export const metadata: Metadata = { title: "บทสนทนา", robots: { index: false } };
 
@@ -33,7 +35,14 @@ export default async function CallTranscriptPage({
       >
         <ArrowLeft aria-hidden className="size-4" /> กลับไปสรุปรายวัน
       </Link>
-      <h1 className="m-0 text-[24px] font-extrabold text-ink">บทสนทนา</h1>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h1 className="m-0 text-[24px] font-extrabold text-ink">บทสนทนา</h1>
+        {data.risk_level && <RiskBadge level={data.risk_level} outcome="answered" />}
+      </div>
+      <p className="m-0 -mt-3 text-[16px] text-ink-muted">
+        สายวันที่ {formatThaiDate(data.started_at)} · เริ่ม {formatThaiTime(data.started_at)} น. · คุยนาน{" "}
+        {Math.max(1, Math.round(data.duration_sec / 60))} นาที
+      </p>
       {data.retained ? (
         <ol className="m-0 flex list-none flex-col gap-3 p-0">
           {data.turns.map((t, i) => (

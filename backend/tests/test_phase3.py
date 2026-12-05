@@ -267,4 +267,6 @@ def test_transcripts_are_not_kept_by_default(env: dict[str, Any]) -> None:  # no
     }
     call_id = c.post("/v1/demo/calls", json=body, headers=H).json()["call_id"]
     t = c.get(f"/v1/osm/elders/eld_somsri/calls/{call_id}/transcript", headers=login(c)).json()
-    assert t == {"retained": False, "retain_days": 0, "turns": []}
+    assert (t["retained"], t["retain_days"], t["turns"]) == (False, 0, [])
+    # the page shows which call it is (date, time, length)
+    assert t["duration_sec"] == 60 and t["risk_level"] == "green" and t["started_at"]

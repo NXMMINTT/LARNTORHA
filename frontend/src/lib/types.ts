@@ -75,7 +75,7 @@ export interface ScheduleItem {
   elder_id: string;
   name: string;
   call_time: string; // "HH:MM"
-  state: "done" | "no_answer" | "unclear" | "pending";
+  state: "done" | "no_answer" | "unclear" | "pending" | "missed"; // missed = time passed, no call
   call_at: string | null;
   duration_sec: number | null;
   first_call: boolean;
@@ -84,7 +84,7 @@ export interface ScheduleItem {
 export interface StreakItem {
   elder_id: string;
   name: string;
-  kind: "unreachable" | "meds" | "mood";
+  kind: "unreachable" | "meds" | "mood" | "concern"; // concern = red/yellow days in a row
   count: number;
 }
 
@@ -463,6 +463,9 @@ export interface WeeklyFollowUps {
 export interface CallTranscript {
   retained: boolean;
   retain_days: number;
+  started_at: string;
+  duration_sec: number;
+  risk_level: RiskLevel | null;
   turns: { speaker: "ai" | "elder" | "other"; text: string }[];
 }
 

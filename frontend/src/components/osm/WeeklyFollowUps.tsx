@@ -24,7 +24,7 @@ const ICON: Record<FollowUpKind, LucideIcon> = {
 
 function Delta({ now, before }: { now: number; before: number }) {
   const d = now - before;
-  if (d === 0) return <span className="text-[13px] text-ink-muted">เท่าสัปดาห์ก่อน</span>;
+  if (d === 0) return <span className="text-[13px] text-ink-muted">เท่ากับสัปดาห์ก่อน</span>;
   return (
     <span className={`text-[13px] font-semibold ${d > 0 ? "text-ok" : "text-ink-muted"}`}>
       {d > 0 ? `+${d}` : d} จากสัปดาห์ก่อน

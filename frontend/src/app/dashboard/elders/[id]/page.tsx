@@ -165,9 +165,10 @@ export default async function ElderDailyPage({ params }: { params: Promise<{ id:
         </div>
         <div className="relative flex shrink-0 flex-col gap-2 rounded-2xl bg-slate-50 p-4 text-sm lg:w-64">
           <span className="flex items-center gap-2 font-semibold text-ink">
-            <CalendarClock aria-hidden className="size-4 text-brand-600" /> โทรทุก {elder.call_time}{" "}
-            น.
+            <CalendarClock aria-hidden className="size-4 text-brand-600" />
+            {line.auto_call ? `โทรทุกวัน ${elder.call_time} น.` : `เวลาโทร ${elder.call_time} น.`}
           </span>
+          {!line.auto_call && <span className="text-ink-muted">โทรอัตโนมัติปิดอยู่ (กดส่งเองได้)</span>}
           <span className="text-ink-muted">
             แพ็กเกจ{plan?.name} · {plan?.detail}
           </span>

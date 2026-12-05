@@ -1,14 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 
 // /register is step by step (2 Dec): fill a step, press "ถัดไป", and so on to the consents.
-async function fillRegister(page: Page, age: string) {
+async function fillRegister(page: Page, age: string, referral = "osm-demo") {
   const next = () => page.getByRole("button", { name: "ถัดไป" }).click();
   await page.goto("/register");
   // 1. elder
   await page.fill('[name="elder_name"]', "ยายทดสอบ");
   await page.fill('[name="elder_age"]', age);
   await page.fill('[name="elder_phone"]', "0891234567");
-  await page.fill('[name="referral_code"]', "osm-demo");
+  await page.fill('[name="referral_code"]', referral);
   await next();
   // 2. medicines
   await page.fill('[name="med_name"]', "ยาความดัน");
@@ -42,12 +42,31 @@ test.beforeEach(async ({ request }) => {
   });
 });
 
-test("register: invalid input keeps values", async ({ page }) => {
-  await fillRegister(page, "59");
-  await page.getByRole("button", { name: "สมัครบริการ" }).click();
-  // the step with the error opens again, and every value is still there
+test("register: a step with empty required fields cannot be skipped", async ({ page }) => {
+  await page.goto("/register");
+  await page.getByRole("button", { name: "ถัดไป" }).click();
+  // still on step 1, with the errors shown and the first field focused
+  await expect(page.getByText("ขั้นที่ 1 จาก 5")).toBeVisible();
+  await expect(page.locator('[name="elder_name"]')).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator('[name="elder_name"]')).toBeFocused();
+  await page.fill('[name="elder_name"]', "ยายทดสอบ");
+  await page.fill('[name="elder_age"]', "59");
+  await page.fill('[name="elder_phone"]', "0891234567");
+  await page.getByRole("button", { name: "ถัดไป" }).click();
   await expect(page.locator('[name="elder_age"]')).toHaveAttribute("aria-invalid", "true");
-  await expect(page.locator('[name="elder_age"]')).toBeVisible();
+  await expect(page.locator('[name="elder_name"]')).not.toHaveAttribute("aria-invalid", "true");
+  await page.fill('[name="elder_age"]', "74");
+  await page.getByRole("button", { name: "ถัดไป" }).click();
+  await expect(page.getByText("ขั้นที่ 2 จาก 5")).toBeVisible();
+});
+
+test("register: invalid input keeps values", async ({ page }) => {
+  // the server rejects an unknown อสม. code: that step opens again, every value is still there
+  await fillRegister(page, "74", "osm-zzzz");
+  await page.getByRole("button", { name: "สมัครบริการ" }).click();
+  await expect(page.locator('[name="referral_code"]')).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator('[name="referral_code"]')).toBeVisible();
+  await expect(page.locator('[name="elder_age"]')).toHaveValue("74");
   await expect(page.locator('[name="guardian_name"]')).toHaveValue("สุดา ทดสอบ");
   await expect(page.locator('[name="med_name"]')).toHaveValue("ยาความดัน");
   await expect(page.locator('[name="consent_record"]')).toBeChecked();

@@ -101,7 +101,8 @@ export default async function DashboardPage() {
   const unresolved = new Set(data.rows.filter((r) => !r.resolved).map((r) => r.elder_id));
   const visitFirst = digest.visit_first.filter((v) => unresolved.has(v.elder_id));
   const total = ORDER.reduce((n, s) => n + c[s], 0);
-  const done = data.schedule.filter((s) => s.state !== "pending").length;
+  const done = data.schedule.filter((s) => s.state !== "pending" && s.state !== "missed").length;
+  const missed = data.schedule.filter((s) => s.state === "missed").length;
   const nextCall = data.schedule
     .filter((s) => s.state === "pending")
     .sort((x, y) => x.call_time.localeCompare(y.call_time))[0];
@@ -178,6 +179,8 @@ export default async function DashboardPage() {
                           {nextCall.call_time} น. {nextCall.name}
                         </strong>
                       </>
+                    ) : missed > 0 ? (
+                      `ยังไม่ได้โทร ${missed} สาย (เลยเวลาแล้ว)`
                     ) : (
                       "โทรครบทุกสายแล้ววันนี้"
                     )}

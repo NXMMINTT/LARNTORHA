@@ -163,7 +163,8 @@ def transcript(elder_id: str, call_id: str, osm: OsmDep, deps: DepsDep) -> dict[
     """Read a call back (only kept when RETAIN_TRANSCRIPT_DAYS > 0 and consent (1))."""
     if dash.owned_elder(deps.repo, osm.id, elder_id) is None:
         raise HTTPException(404, "not_found")
-    if deps.repo.get_call(elder_id, call_id) is None:
+    call = deps.repo.get_call(elder_id, call_id)
+    if call is None:
         raise HTTPException(404, "not_found")
     turns = deps.repo.get_transcript(elder_id, call_id)
     if turns is not None:
@@ -173,6 +174,10 @@ def transcript(elder_id: str, call_id: str, osm: OsmDep, deps: DepsDep) -> dict[
     return {
         "retained": turns is not None,
         "retain_days": deps.settings.retain_transcript_days,
+        # which call this is (review 2026-12-05: the page had no date, time or length)
+        "started_at": call.started_at.isoformat(),
+        "duration_sec": call.duration_sec,
+        "risk_level": call.analysis.risk_level if call.analysis else None,
         "turns": [{"speaker": t.speaker, "text": t.text} for t in turns or []],
     }
 

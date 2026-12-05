@@ -83,6 +83,18 @@ def _card_call(
     )
 
 
+def notify_reach(repo: Any, elder: Elder) -> str:
+    """Who a red card would reach right now (same rules as raise_alert): "both", "family",
+    "osm" or "none". น้องหลาน only says it is letting someone know when someone will get it
+    (5 Dec review: it told an elder "ส่งข่าวแล้ว" with no family on LINE)."""
+    from app.services.calls import guardian_lines  # calls imports this module
+
+    family = elder.consents.family_summary and bool(guardian_lines(repo, elder))
+    osm = repo.get_osm(elder.osm_id) if elder.osm_id else None
+    osm_ok = elder.consents.osm_share and osm is not None and bool(osm.line_user_id)
+    return "both" if family and osm_ok else "family" if family else "osm" if osm_ok else "none"
+
+
 def _schedule_check(deps: Deps, alert: UrgentAlert) -> bool:
     s = deps.settings
     if not (s.escalation_lambda_arn and s.escalation_role_arn):

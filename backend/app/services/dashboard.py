@@ -153,11 +153,35 @@ def _streak(
     return n
 
 
+def _concern_days(calls: Sequence[CallResult]) -> int:
+    """Consecutive call days (newest first) whose most serious call was red or yellow. A day
+    without a call ends the run, so two bad days a week apart are not "in a row"."""
+    worst: dict[str, CallResult] = {}
+    for c in calls:
+        k = bangkok_date(c.started_at)
+        if k not in worst or _rank(c) > _rank(worst[k]):
+            worst[k] = c
+    n = 0
+    prev: str | None = None
+    for k in sorted(worst, reverse=True):
+        a = worst[k].analysis
+        if a is None or a.risk_level == "green":
+            break
+        gap = (datetime.fromisoformat(prev) - datetime.fromisoformat(k)).days if prev else 1
+        if gap != 1:
+            break
+        n += 1
+        prev = k
+    return n
+
+
 def overview(repo: Repo, elders: Sequence[Elder], now: datetime | None = None) -> dict[str, Any]:
     """Today's call schedule, multi-day signals, families not on LINE and a 14-day area trend.
     All derived from stored calls; nothing is estimated."""
     now = now or datetime.now(UTC)
     today = bangkok_date(now)
+    # Bangkok is UTC+7 all year: the clock time today, to tell "not yet" from "missed"
+    now_hm = (now.astimezone(UTC) + timedelta(hours=7)).strftime("%H:%M")
     days = [bangkok_date(now - timedelta(days=i)) for i in range(13, -1, -1)]
     schedule: list[dict[str, Any]] = []
     streaks: list[dict[str, Any]] = []
@@ -173,13 +197,17 @@ def overview(repo: Repo, elders: Sequence[Elder], now: datetime | None = None) -
         state = "pending"
         if c0 and bangkok_date(c0.started_at) == today:
             state = {"answered": "done", "no_answer": "no_answer", "unclear": "unclear"}[c0.outcome]
+        elif e.call_time < now_hm:
+            state = "missed"  # its time has passed and no call was saved today
         schedule.append(
             {
                 "elder_id": e.id,
                 "name": e.name,
                 "call_time": e.call_time,
                 "state": state,
-                "call_at": c0.started_at.isoformat() if state != "pending" and c0 else None,
+                "call_at": c0.started_at.isoformat()
+                if state not in ("pending", "missed") and c0
+                else None,
                 "duration_sec": c0.duration_sec if state == "done" and c0 else None,
                 "first_call": not calls and e.consents.voice_confirmed_at is None,
             }
@@ -197,6 +225,7 @@ def overview(repo: Repo, elders: Sequence[Elder], now: datetime | None = None) -
                 ),
             ),
         ]
+        signals.append(("concern", _concern_days(calls)))
         streaks += [
             {"elder_id": e.id, "name": e.name, "kind": k, "count": n} for k, n in signals if n >= 2
         ]
@@ -264,7 +293,10 @@ def _rank(c: CallResult) -> float:
     return 1.5 if c.outcome == "no_answer" else 0
 
 
-def elder_daily(repo: Repo, elder: Elder, days: int) -> dict[str, Any]:
+def elder_daily(repo: Repo, elder: Elder, days: int, now: datetime | None = None) -> dict[str, Any]:
+    now = now or datetime.now(UTC)
+    # the last `days` calendar days (not the last `days` days that had a call)
+    since = bangkok_date(now - timedelta(days=days - 1))
     calls = repo.list_calls(elder.id, 200)
     st = compute_status(calls[:14], repo.list_open_tasks(elder.id))
     by_day: dict[str, CallResult] = {}
@@ -273,7 +305,7 @@ def elder_daily(repo: Repo, elder: Elder, days: int) -> dict[str, Any]:
         if k not in by_day or _rank(c) > _rank(by_day[k]):
             by_day[k] = c
     entries = []
-    for date in sorted(by_day, reverse=True)[:days]:
+    for date in sorted((d for d in by_day if d >= since), reverse=True):
         c = by_day[date]
         a = c.analysis
         entries.append(

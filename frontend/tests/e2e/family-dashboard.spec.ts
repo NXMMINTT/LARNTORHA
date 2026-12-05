@@ -92,8 +92,8 @@ test("family daily: one elder, menu tabs, 7 days, family-safe", async ({
   await menu.getByRole("link", { name: "สรุปรายวัน" }).click();
   await expect(page).toHaveURL(/\/family\/daily\?elder=/);
   await expect(page.getByRole("heading", { name: "สรุปรายวัน", level: 1 })).toBeVisible();
-  await expect(page.getByText(/ยายสำลี · น้องหลานโทรทุก/)).toBeVisible();
-  const days = page.getByRole("navigation", { name: "เลือกวัน" }).locator("ol li");
+  await expect(page.getByText(/น้องหลานโทรทุก/)).toBeVisible();
+  const days = page.getByRole("region", { name: "เลือกวัน" }).locator("ol li");
   await expect(days).toHaveCount(7);
   await days.first().getByRole("link").click();
   await expect(page).toHaveURL(/date=\d{4}-\d{2}-\d{2}/);

@@ -9,7 +9,7 @@ import secrets
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeout
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
@@ -49,7 +49,12 @@ from app.repo.seed import OSM_ID as DEMO_OSM_ID
 from app.repo.seed import link_demo_line, seed
 from app.routers.common import DepsDep, client_key, require_internal
 from app.services import usage
-from app.services.alerts import demo_call_id, raise_alert, urgent_in_last_line
+from app.services.alerts import (
+    demo_call_id,
+    notify_reach,
+    raise_alert,
+    urgent_in_last_line,
+)
 from app.services.calls import CallError, CallIn, bangkok_day, gender_for, process_call
 from app.services.calls import _context as call_context
 
@@ -185,11 +190,13 @@ def demo_call(body: DemoCallIn, deps: DepsDep) -> dict[str, Any]:
     now = datetime.now(UTC)
     raw_id = body.call_id or secrets.token_hex(8)
     duration = body.client.duration_sec if body.client and body.client.duration_sec else 0
+    duration = min(3600, duration or 30 * len(turns))
     req = CallIn(
         call_id=f"demo_{raw_id}",
         elder_id=body.elder_id,
-        started_at=now,
-        duration_sec=min(3600, duration or 30 * len(turns)),
+        # saved at hang-up: the call started `duration` seconds ago (same time as a mid-call card)
+        started_at=now - timedelta(seconds=duration),
+        duration_sec=duration,
         outcome="answered",
         transcript=turns,
     )
@@ -320,6 +327,7 @@ def _live_turn(
             ctx.gender,
         )
         profile["osm_notice"] = osm_notice(deps, elder, body.history)
+        profile["notify"] = notify_reach(deps.repo, elder)
         hosted = agent_turn(deps.agent_runtime, elder.id, profile, body.history)
         if hosted is not None:
             return hosted.as_dict()
@@ -419,6 +427,7 @@ def live_turn_stream(body: LiveStreamIn, deps: DepsDep) -> StreamingResponse:
             ctx.gender,
         )
         profile["osm_notice"] = osm_notice(deps, elder, body.history)
+        profile["notify"] = notify_reach(deps.repo, elder)
 
         def hosted_then_fallback() -> LiveTurn:
             # The one-piece AgentCore call first (e.g. a runtime without streaming), then Converse.

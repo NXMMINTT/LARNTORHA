@@ -131,8 +131,12 @@ def short_address(full: str | None) -> str | None:
 
 
 def tidy(text: str, st: "CallState", full: str | None) -> str:
-    """What น้องหลาน says is always: without a medicine name, with the right name for the phase."""
-    return fix_name(strip_med_names(text), st, full)
+    """What น้องหลาน says is always: without a medicine name, with the right name for the phase,
+    and without quote marks (5 Dec review: 'มากเลย" เสียง…' echoed her words with a stray ")."""
+    return _QUOTES.sub("", fix_name(strip_med_names(text), st, full))
+
+
+_QUOTES = re.compile(r'["“”„]')
 
 
 def fix_name(text: str, st: "CallState", full: str | None) -> str:

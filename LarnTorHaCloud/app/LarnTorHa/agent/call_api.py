@@ -139,6 +139,8 @@ def _profile(raw: object) -> dict | None:
         "family_note": (str(raw["family_note"])[:400] if raw.get("family_note") else None),
         # The อสม.'s notice of the day (4 Dec), a ready-made line; gone once said in this call.
         "osm_notice": (str(raw["osm_notice"])[:160] if raw.get("osm_notice") else None),
+        # Who a red card reaches right now (5 Dec): "both" | "family" | "osm" | "none".
+        "notify": raw.get("notify") if raw.get("notify") in ("both", "family", "osm", "none") else None,
         # 3 topic ideas from the website's topic bank (5 Dec): "หมวด: คำถาม"
         "topic_ideas": [f"{str(i.get('category', ''))[:30]}: {str(i.get('ask', ''))[:100]}"
                         for i in (raw.get("topic_ideas") or [])[:3]

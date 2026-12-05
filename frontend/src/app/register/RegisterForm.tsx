@@ -9,6 +9,7 @@
 import { ArrowLeft, ArrowRight, Check as CheckIcon, LogIn, Plus, X } from "lucide-react";
 import {
   useActionState,
+  useRef,
   useState,
   ViewTransition,
   type KeyboardEvent,
@@ -21,7 +22,12 @@ import { Mascot } from "@/components/Brand";
 import { FieldError, fieldAria } from "@/components/Field";
 import { MAX_MEDICATIONS, PLANS, RELATIONS } from "@/lib/constants";
 import { CALL_TIME_OPTIONS, formatThaiDate } from "@/lib/format";
-import { EMPTY_REGISTER_VALUES, type RegisterErrors } from "@/lib/register-validation";
+import {
+  EMPTY_REGISTER_VALUES,
+  readRegisterForm,
+  validateRegister,
+  type RegisterErrors,
+} from "@/lib/register-validation";
 import type { RegisterResult } from "@/lib/types";
 
 import { registerAction, type RegisterState } from "./actions";
@@ -79,13 +85,46 @@ function stepOf(field: string): number {
 export function RegisterForm({ lineOaUrl }: { lineOaUrl: string | null }) {
   const [state, action, pending] = useActionState(registerAction, initial);
   const v = state.values;
-  const e = state.errors;
+  const formRef = useRef<HTMLFormElement>(null);
+  // Errors found in the browser before "ถัดไป" ("" = checked and fine, hides a stale server error).
+  const [checked, setChecked] = useState<RegisterErrors>({});
+  const [stepError, setStepError] = useState(false);
+  const e: RegisterErrors = { ...state.errors, ...checked };
   const [step, setStep] = useState(0);
   // which way the steps slide: forward comes in from the right, back from the left
   const [dir, setDir] = useState<1 | -1>(1);
   const go = (n: number) => {
-    const to = Math.max(0, Math.min(LAST, n));
+    let to = Math.max(0, Math.min(LAST, n));
     if (to === step) return;
+    if (to > step && formRef.current) {
+      // Going forward: every step before the target must pass the same checks the server runs
+      // (review 2026-12-05: an empty step 1 could be skipped). Values stay; nothing is sent.
+      const { errors } = validateRegister(readRegisterForm(new FormData(formRef.current)));
+      const next: RegisterErrors = {};
+      // everything checked again: earlier errors (client or server) on these steps clear first
+      for (const k of Object.keys({ ...state.errors, ...checked }))
+        if (stepOf(k) < to) next[k] = "";
+      let first = to;
+      for (const [k, msg] of Object.entries(errors)) {
+        if (stepOf(k) >= to || !msg) continue;
+        next[k] = msg;
+        first = Math.min(first, stepOf(k));
+      }
+      setChecked((c) => ({ ...c, ...next }));
+      setStepError(first < to);
+      if (first < to) {
+        to = first;
+        // focus the first field that needs fixing once the step is shown
+        setTimeout(() => {
+          formRef.current
+            ?.querySelector<HTMLElement>(`section[data-step="${first + 1}"] [aria-invalid="true"]`)
+            ?.focus();
+        }, 0);
+        if (to === step) return;
+      }
+    } else {
+      setStepError(false);
+    }
     setDir(to > step ? 1 : -1);
     setStep(to);
   };
@@ -95,6 +134,8 @@ export function RegisterForm({ lineOaUrl }: { lineOaUrl: string | null }) {
   const [seen, setSeen] = useState(state.submission);
   if (seen !== state.submission) {
     setSeen(state.submission);
+    setChecked({});
+    setStepError(false);
     const fields = Object.keys(state.errors);
     if (fields.length) {
       setDir(-1);
@@ -115,6 +156,7 @@ export function RegisterForm({ lineOaUrl }: { lineOaUrl: string | null }) {
 
   return (
     <form
+      ref={formRef}
       action={action}
       noValidate
       onKeyDown={onKeyDown}
@@ -212,6 +254,15 @@ export function RegisterForm({ lineOaUrl }: { lineOaUrl: string | null }) {
                 </p>
               )}
 
+              {stepError && (
+                <p
+                  role="alert"
+                  className="m-0 mt-5 rounded-lg border-l-4 border-[#ba1a1a] bg-[#fff6f5] px-4 py-3 font-semibold text-[#93000a]"
+                >
+                  กรุณากรอกข้อมูลที่จำเป็นให้ครบก่อนไปขั้นถัดไป
+                </p>
+              )}
+
               <div className="mt-6">
                 <Row
                   id="elder"
@@ -219,7 +270,7 @@ export function RegisterForm({ lineOaUrl }: { lineOaUrl: string | null }) {
                   active={step === 0}
                   dir={dir}
                   title="ข้อมูลผู้สูงอายุ"
-                  note="น้องหลานจะเรียกชื่อนี้ตอนทักทาย และเข้าใจภาษาถิ่นทุกภาค"
+                  note="น้องหลานจะเรียกชื่อนี้ตอนทักทาย และเข้าใจภาษาถิ่นเหนือ อีสาน และใต้"
                 >
                   <div className="grid grid-cols-1 gap-5 sm:grid-cols-[1fr_140px]">
                     <F
