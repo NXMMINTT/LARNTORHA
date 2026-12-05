@@ -22,7 +22,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { logoutAction } from "@/app/login/actions";
-import { Logo } from "@/components/Brand";
+import { Face, Logo } from "@/components/Brand";
 import { LangToggle } from "@/components/i18n/LangToggle";
 
 export interface ConsoleUser {
@@ -93,7 +93,12 @@ export function ConsoleNav({
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden"; // the page behind the menu does not scroll
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
   }, [open]);
 
   const groups: NavGroup[] = [
@@ -139,21 +144,24 @@ export function ConsoleNav({
   return (
     <>
       {/* ---------------------------------------------------------- mobile top bar */}
-      <header className="sticky top-0 z-40 flex min-h-14 items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-2 backdrop-blur lg:hidden">
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-expanded={open}
-          aria-controls="console-sidebar"
-          aria-label="เปิดเมนู"
-          className="inline-flex size-11 items-center justify-center rounded-full text-ink hover:bg-slate-100"
-        >
-          <Menu aria-hidden className="size-6" />
-        </button>
+      {/* 5 Dec: logo on the left, language and the menu button on the right (thumb side) */}
+      <header className="sticky top-0 z-40 flex min-h-14 items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 backdrop-blur lg:hidden">
         <Link href="/dashboard" aria-label="หลานโทรหา ภาพรวมวันนี้" className="flex items-center">
           <Logo priority className="h-9 w-auto" />
         </Link>
-        <LangToggle lang={lang} inline />
+        <div className="flex items-center gap-1">
+          <LangToggle lang={lang} inline />
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            aria-expanded={open}
+            aria-controls="console-menu"
+            aria-label="เปิดเมนู"
+            className="inline-flex size-11 items-center justify-center rounded-full text-ink hover:bg-slate-100"
+          >
+            <Menu aria-hidden className="size-6" />
+          </button>
+        </div>
       </header>
 
       {/* ---------------------------------------------------------- desktop top bar */}
@@ -162,29 +170,114 @@ export function ConsoleNav({
         <LangToggle lang={lang} inline />
       </div>
 
-      {/* ---------------------------------------------------------- overlay (mobile) */}
+      {/* ---------------------------------------------------------- mobile menu (full screen) */}
       {open && (
-        <div aria-hidden onClick={close} className="fixed inset-0 z-40 bg-ink/40 lg:hidden" />
+        <div
+          id="console-menu"
+          role="dialog"
+          aria-modal="true"
+          aria-label="เมนูคอนโซล อสม."
+          className="fixed inset-0 z-50 flex flex-col bg-white lg:hidden"
+        >
+          <div className="flex min-h-14 shrink-0 items-center justify-between gap-2 px-3">
+            <Link href="/dashboard" onClick={close} aria-label="หลานโทรหา ภาพรวมวันนี้">
+              <Logo className="h-9 w-auto" />
+            </Link>
+            <button
+              type="button"
+              onClick={close}
+              aria-label="ปิดเมนู"
+              className="inline-flex size-11 items-center justify-center rounded-full bg-slate-100 text-ink hover:bg-slate-200"
+            >
+              <X aria-hidden className="size-5" />
+            </button>
+          </div>
+
+          <div className="flex flex-1 flex-col gap-3 overflow-y-auto px-4 pb-3">
+            <div className="flex items-center gap-3 rounded-2xl bg-brand-50 p-3">
+              <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-white">
+                <Face className="size-11" />
+              </span>
+              <div className="min-w-0 leading-snug">
+                <p className="m-0 truncate text-[17px] font-bold text-ink">สวัสดี {user.name}</p>
+                <p className="m-0 truncate text-[14px] text-ink-muted">อสม. {user.tambon}</p>
+              </div>
+            </div>
+
+            <nav aria-label="เมนูหลัก">
+              <ul className="m-0 grid list-none grid-cols-2 gap-2.5 p-0">
+                {groups
+                  .flatMap((g) => g.items)
+                  .map(({ label, href, icon: I, badge, tone }) => {
+                    const on = href === current;
+                    return (
+                      <li key={href}>
+                        <Link
+                          href={href}
+                          onClick={close}
+                          aria-current={on ? "page" : undefined}
+                          className={`relative flex min-h-24 h-full flex-col items-center justify-center gap-2 rounded-2xl border px-2 py-3 text-center text-[15px] leading-snug transition-colors ${on ? "border-brand-600 bg-brand-50 font-bold text-brand-900" : "border-slate-200 font-semibold text-ink hover:bg-slate-50"}`}
+                        >
+                          <I aria-hidden className="size-6 shrink-0 text-brand-600" />
+                          {label}
+                          {badge ? (
+                            <span
+                              className={`absolute right-2 top-2 inline-flex min-w-6 items-center justify-center rounded-full px-1.5 text-[12px] font-bold ${tone === "alert" ? "bg-brand-900 text-white" : "bg-slate-100 text-ink-muted"}`}
+                            >
+                              {badge}
+                              <span className="sr-only"> รายการ</span>
+                            </span>
+                          ) : null}
+                        </Link>
+                      </li>
+                    );
+                  })}
+              </ul>
+            </nav>
+          </div>
+
+          <div className="flex shrink-0 flex-col gap-2 border-t border-slate-200 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
+            <div className="flex items-center justify-between gap-2 text-[14px]">
+              <span className="text-ink-muted">รหัสให้ครอบครัวสมัคร</span>
+              <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[14px] font-bold tracking-wider text-brand-900">
+                {user.referralCode}
+              </span>
+            </div>
+            <Link
+              href="/dashboard/settings"
+              onClick={close}
+              className="flex min-h-9 items-center gap-1.5 text-[14px] hover:underline"
+            >
+              <MessageCircle
+                aria-hidden
+                className={`size-4 ${user.lineLinked ? "text-[#06c755]" : "text-ink-muted"}`}
+              />
+              <span className={user.lineLinked ? "text-ink" : "text-ink-muted"}>
+                {user.lineLinked ? "เชื่อม LINE แล้ว" : "ยังไม่ได้เชื่อม LINE"}
+              </span>
+            </Link>
+            <form action={logoutAction}>
+              <button
+                type="submit"
+                className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-brand-600 px-6 text-[17px] font-bold text-white transition hover:bg-brand-900"
+              >
+                <LogOut aria-hidden className="size-5" /> ออกจากระบบ
+              </button>
+            </form>
+          </div>
+        </div>
       )}
 
-      {/* ---------------------------------------------------------- sidebar / drawer */}
+      {/* ---------------------------------------------------------- sidebar (laptop) */}
       <aside
         id="console-sidebar"
         aria-label="เมนูคอนโซล อสม."
-        className={`${open ? "flex" : "hidden"} fixed inset-y-0 left-0 z-50 w-64 flex-col border-r border-slate-200 bg-white lg:flex`}
+        className="fixed inset-y-0 left-0 z-50 hidden w-64 flex-col border-r border-slate-200 bg-white lg:flex"
       >
         <div className="flex min-h-16 items-center justify-between gap-2 px-4">
-          <Link href="/dashboard" onClick={close} aria-label="หลานโทรหา ภาพรวมวันนี้">
+          <Link href="/dashboard" aria-label="หลานโทรหา ภาพรวมวันนี้">
             <Logo className="h-11 w-auto" />
           </Link>
-          <button
-            type="button"
-            onClick={close}
-            aria-label="ปิดเมนู"
-            className="inline-flex size-11 items-center justify-center rounded-full text-ink-muted hover:bg-slate-100 lg:hidden"
-          >
-            <X aria-hidden className="size-5" />
-          </button>
         </div>
 
         <nav aria-label="เมนูหลัก" className="flex flex-1 flex-col gap-4 overflow-y-auto px-3 pt-1">

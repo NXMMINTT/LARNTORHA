@@ -73,7 +73,9 @@ test("osm follows up only after confirming a synthetic proposal", async ({ page,
   await expect(panel).toHaveCount(0);
 });
 
-test("withdrawing consent (1) asks twice, can be cancelled, then stops the calls", async ({ page }) => {
+test("withdrawing consent (1) asks twice, can be cancelled, then stops the calls", async ({
+  page,
+}) => {
   await login(page);
   await page.goto("/dashboard/elders/eld_somsri");
   const box = page.getByRole("region", { name: "ถอนความยินยอม" });
@@ -87,4 +89,25 @@ test("withdrawing consent (1) asks twice, can be cancelled, then stops the calls
   await page.reload();
   await expect(page.getByText("ถอนความยินยอมการบันทึกการสนทนาแล้ว")).toBeVisible();
   await expect(page.getByText(/โดย อสม\./)).toBeVisible();
+});
+
+test("osm mobile menu: button on the right, full-screen tiles, closes after a tap", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page);
+  const open = page.getByRole("button", { name: "เปิดเมนู" });
+  const box = await open.boundingBox();
+  expect(box!.x).toBeGreaterThan(390 / 2); // 5 Dec: the menu button is on the right
+  await open.click();
+  const menu = page.getByRole("dialog", { name: "เมนูคอนโซล อสม." });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByText("สวัสดี พี่แดง")).toBeVisible();
+  for (const name of ["ควรเยี่ยมก่อน", "งาน 9Q", "ผู้สูงอายุทั้งหมด", "คู่มือ อสม."]) {
+    await expect(menu.getByRole("link", { name: new RegExp(name) })).toBeVisible();
+  }
+  await expect(menu.getByRole("button", { name: "ออกจากระบบ" })).toBeVisible();
+  await menu.getByRole("link", { name: /ผู้สูงอายุทั้งหมด/ }).click();
+  await page.waitForURL("**/dashboard/elders");
+  await expect(menu).toBeHidden();
 });
