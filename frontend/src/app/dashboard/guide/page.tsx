@@ -22,7 +22,7 @@ const STATUS_GUIDE: { status: ElderStatus; when: string; todo: string; bar: stri
   },
   {
     status: "unreachable",
-    when: "ไม่รับสาย 2 ครั้ง ห่างกัน 30 นาที",
+    when: "ไม่รับสาย 2 ครั้ง ห่างกัน 15 นาที",
     todo: "ระบบไม่ได้ตีความว่าเกิดเหตุ ให้ประสานลูกหลานหรือเพื่อนบ้านเพื่อตรวจสอบ",
     bar: "bg-yellow-700",
   },

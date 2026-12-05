@@ -223,10 +223,8 @@ def process_call(deps: Deps, req: CallIn, now: datetime | None = None) -> dict[s
     if not repo.put_call_if_absent(call):
         return {"ok": True, "duplicate": True}
 
-    # 4a. transcript for the อสม. to read back (§5A.6): only when enabled and with consent (1),
-    # and only for yellow and red calls (มายมิ้น 4 Dec): a green call keeps its summary only.
-    risky = call.analysis is not None and call.analysis.risk_level in ("yellow", "red")
-    if s.retain_transcript_days > 0 and turns and elder.consents.record_conversation and risky:
+    # 4a. transcript for the อสม. to read back (§5A.6): every call, when enabled and with consent (1).
+    if s.retain_transcript_days > 0 and turns and elder.consents.record_conversation:
         ttl = int((now + timedelta(days=s.retain_transcript_days)).timestamp())
         repo.put_transcript(elder.id, call.id, list(turns), ttl)
 

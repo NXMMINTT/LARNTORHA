@@ -215,9 +215,11 @@ export default async function ElderDailyPage({ params }: { params: Promise<{ id:
             <span className="text-lg font-semibold text-ink-muted">/{days.length} วัน</span>
           </Big>
           <p className="m-0 text-sm text-ink-muted">
-            {days.length - answered.length > 0
-              ? `ไม่รับสาย ${days.length - answered.length} วัน`
-              : "รับสายครบทุกวันที่โทร"}
+            {days.length === 0
+              ? "—"
+              : days.length - answered.length > 0
+                ? `ไม่รับสาย ${days.length - answered.length} วัน`
+                : "รับสายครบทุกวันที่โทร"}
           </p>
         </StatTile>
 

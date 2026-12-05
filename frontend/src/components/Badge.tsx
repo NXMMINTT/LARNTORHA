@@ -59,7 +59,7 @@ export const STATUS_META: Record<
 
 /** Per-call risk wording (elder detail timeline); visuals reuse the status palette. */
 export const RISK_META: Record<RiskLevel, { label: string; status: ElderStatus }> = {
-  red: { label: "เสี่ยงสูง", status: "red" },
+  red: { label: "เร่งด่วน", status: "red" },
   yellow: { label: "ควรติดตาม", status: "yellow" },
   green: { label: "ไม่พบสัญญาณผิดปกติ", status: "green" },
 };

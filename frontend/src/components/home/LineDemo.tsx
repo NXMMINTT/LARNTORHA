@@ -24,7 +24,7 @@ const STEPS: { kind: Kind; icon: LucideIcon; title: string; body: string }[] = [
     kind: "followup",
     icon: TriangleAlert,
     title: "มีเรื่องควรติดตาม",
-    body: "เช่น ลืมกินยาหลายวัน ไม่สบาย หรือฟังไม่ชัด อสม. ในพื้นที่ได้รับแจ้งด้วย",
+    body: "เช่น ลืมกินยาหลายวัน หรือมีอาการไม่สบายที่พูดชัด อสม. ในพื้นที่ได้รับแจ้งด้วย",
   },
   {
     kind: "red",

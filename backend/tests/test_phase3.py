@@ -211,11 +211,11 @@ def test_osm_feedback_followups_weekly_and_transcript(env: dict[str, Any]) -> No
             {"speaker": "elder", "text": "สบายดีจ้า ไปวัดมา"},
         ],
     }
-    # 4 Dec: a green call keeps its summary only
+    # 5 Dec: all calls retain transcript (not just yellow/red); green is kept too
     green = c.post("/v1/demo/calls", json=body, headers=H).json()
     assert green["risk_level"] == "green"
     t = c.get(f"/v1/osm/elders/eld_somsri/calls/{green['call_id']}/transcript", headers=osm)
-    assert t.json()["retained"] is False
+    assert t.json()["retained"] is True
     # a yellow call is kept for the อสม. to read back
     body["transcript"][1]["text"] = "ไปวัดมา แต่วันนี้เวียนหัวมาก มีไข้ด้วย"
     yellow = c.post("/v1/demo/calls", json=body, headers=H).json()

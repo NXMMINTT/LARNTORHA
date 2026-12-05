@@ -297,6 +297,7 @@ export function AreaTrendPanel({ trend }: { trend: AreaTrend }) {
         </h2>
         <p className="m-0 mt-2 text-[14px] text-ink-muted">
           นับคนที่เร่งด่วน ควรติดตาม หรือไม่รับสาย · 7 วันล่าสุดรวม {recent} ครั้ง (7 วันก่อนหน้า {before} ครั้ง)
+          · <em>แต่ละแท่งนับตามผลของสายวันนั้น ไม่รวมงานที่ค้างข้ามวัน</em>
         </p>
         <ul className="m-0 mt-2 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[13px] text-ink-muted">
           {(

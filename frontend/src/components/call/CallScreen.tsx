@@ -142,7 +142,7 @@ const MASCOT: Record<Phase, { pose: Pose; label: string }> = {
   listening: { pose: "headset", label: "น้องหลานกำลังฟัง" },
   thinking: { pose: "laptop", label: "น้องหลานกำลังคิด…" },
   problem: { pose: "care", label: "ขอโทษครับ มีปัญหานิดหน่อย" },
-  ending: { pose: "report", label: "กำลังส่งสรุปให้ลูกหลาน…" },
+  ending: { pose: "report", label: "กำลังส่งสรุปและบันทึกสาย…" },
   ended: { pose: "wink", label: "วางสายแล้ว" },
 };
 
