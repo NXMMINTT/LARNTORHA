@@ -137,6 +137,10 @@ def get_elder_profile() -> str:
         lines.append(f"ลูกหลานฝากถามวันนี้: {elder['family_question']}")
     if elder.get("osm_notice"):
         lines.append(f"ประกาศวันนี้จาก อสม.: {elder['osm_notice']}")
+    if elder.get("topic_ideas"):
+        # 5 Dec: topics not talked about in the last 7 calls (festival of the month first)
+        lines.append("เรื่องชวนคุยวันนี้ (ใช้ตอนเปลี่ยนเรื่องแบบสะพาน หรือเมื่อผู้สูงอายุให้เลือกเรื่อง ทีละเรื่อง): "
+                     + " / ".join(elder["topic_ideas"]))
     if two_q_due():
         lines.append(f"{SCREENING} วันนี้: ถึงกำหนด ถามตามถ้อยคำนี้ทีละข้อ")
         lines += [f"  ข้อ {i}: {q}" for i, q in enumerate(TWO_Q, 1)]

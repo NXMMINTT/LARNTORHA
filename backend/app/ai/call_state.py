@@ -516,6 +516,8 @@ class CallState:
     next_topics: list[str] = field(default_factory=list)  # nearby topics not talked about yet
     ai_text: str = ""  # everything น้องหลาน said in this call, without spaces
     memory_text: str = ""  # what น้องหลาน remembers of her from earlier calls, without spaces
+    # today's topic ideas from the topic bank (ai/topics.py): (category, question, words)
+    ideas: list[tuple[str, str, str]] = field(default_factory=list)
 
     def unknown(self) -> list[Item]:
         return [i for i in ITEMS if not self.known[i] and i not in self.refused]
@@ -534,7 +536,21 @@ class CallState:
         )
 
 
-def state(history: Sequence[Any], memory: str | None = None) -> CallState:
+def state_for(history: Sequence[Any], profile: Any) -> "CallState":
+    """The state with what the profile adds: her memory and today's topic ideas."""
+    p = profile if isinstance(profile, dict) else {}
+    return state(history, p.get("last_story"), p.get("topic_ideas"))
+
+
+def _ideas(raw: Any) -> list[tuple[str, str, str]]:
+    out: list[tuple[str, str, str]] = []
+    for i in raw if isinstance(raw, list) else []:
+        if isinstance(i, dict) and i.get("ask"):
+            out.append((str(i.get("category", "")), str(i["ask"]), str(i.get("words", ""))))
+    return out
+
+
+def state(history: Sequence[Any], memory: str | None = None, ideas: Any = None) -> CallState:
     """memory: what น้องหลาน remembers of her (profile last_story); its words are hers, not the
     prompt's examples."""
     lines = _pairs(history)
@@ -657,6 +673,7 @@ def state(history: Sequence[Any], memory: str | None = None) -> CallState:
         next_topics=story.next_topics,
         ai_text=_compact(" ".join(t for sp, t in lines if sp == "ai")),
         memory_text=_compact(memory or ""),
+        ideas=_ideas(ideas),
         no_doctor=bool(said)
         and bool(_NO_DOCTOR.search(said))
         and any(_AILMENT.search(b) for b in blocks),
@@ -936,8 +953,30 @@ def note(st: CallState, me: str = "ผม", r: str = "ครับ", full: str |
     return " · ".join(parts)
 
 
+def fresh_ideas(st: CallState) -> list[tuple[str, str]]:
+    """Today's topic ideas not talked about in this call yet: (category, question)."""
+    out: list[tuple[str, str]] = []
+    for cat, ask, words in st.ideas:
+        if any(w and _compact(w) in st.elder_text for w in words.split()):
+            continue  # she already told about it
+        if repeats_question(ask, st.asked_questions):
+            continue
+        out.append((cat, ask))
+    return out
+
+
+def next_idea(st: CallState) -> tuple[str, str] | None:
+    """The first fresh topic idea (for the offer when she asks น้องหลาน to pick)."""
+    ideas = fresh_ideas(st)
+    return ideas[0] if ideas else None
+
+
 def offer_line(st: CallState, r: str = "ครับ", q: str = "ครับ", elder: str | None = None) -> str:
-    """The topic น้องหลาน offers when she asks it to pick: the first one not talked about yet."""
+    """The topic น้องหลาน offers when she asks it to pick: today's idea first, else the first
+    category not talked about yet."""
+    idea = next_idea(st)
+    if idea:
+        return f"อยากฟังเรื่อง{idea[0]}{r} {idea[1]}"
     name = elder or "คุณยาย"
     left = [line for cat, line in OFFER_TOPICS if cat in st.next_topics] or [OFFER_TOPICS[0][1]]
     return left[0].format(elder=name, r=r, q=q)
@@ -967,12 +1006,17 @@ def topic_note(st: CallState, q: str = "ครับ") -> str:
             "(ตามช่วงแทรกเรื่องสุขภาพ) ห้ามถามลึกในเรื่องเดิมเพิ่ม"
         )
     if st.switch_topic:
-        nxt = st.next_topics[0] if st.next_topics else "ของที่ชอบ"
-        ask = BRIDGE_ASK.get(nxt, "ว่าง ๆ ชอบทำอะไรที่สุด{q}").format(q=q)
+        idea = next_idea(st)
+        if idea:
+            nxt, ask = idea
+        else:
+            nxt = st.next_topics[0] if st.next_topics else "ของที่ชอบ"
+            ask = BRIDGE_ASK.get(nxt, "ว่าง ๆ ชอบทำอะไรที่สุด{q}").format(q=q)
         return (
             f"เรื่อง '{st.topic}' ถามต่อครบ 2 ข้อแล้ว: เปลี่ยนไปเรื่อง '{nxt}' แบบสะพาน "
-            "(เรื่องใหม่จริง ไม่ใช่เรื่องเดิมในมุมใหม่) รับคำ 1 ประโยคแล้วใช้คำจากเรื่องเดิม 1–2 คำเป็นสะพาน "
-            f"เช่น '<คำจากเรื่องเดิม>…แบบนี้ {ask}' "
+            "(เรื่องใหม่จริง ไม่ใช่เรื่องเดิมในมุมใหม่) รับคำ 1 ประโยค แล้วใช้คำของผู้สูงอายุ 1–2 คำ "
+            f"('{last}') เป็นสะพานเข้าคำถามนี้ (ปรับคำได้): '{ask}' "
+            "ห้ามขึ้นต้นห้วน ๆ ว่า 'พูดถึงเรื่อง…' "
             "ถ้าผู้สูงอายุยังเล่าเรื่องเดิมต่อเอง รับคำหรือชมได้ แต่ห้ามถามลึกในเรื่องเดิมเพิ่ม"
         )
     step = STEP_LABEL[st.next_step] if st.next_step else "เรื่องที่ผู้สูงอายุอยากเล่าต่อ"
@@ -1029,6 +1073,8 @@ def digs_deeper(sentence: str, st: CallState) -> bool:
         return False
     if health_items(sentence, st) or _BRIDGE_WORDS.search(sentence):
         return False
+    if any(w and w in sentence for _, _, words in st.ideas for w in words.split()):
+        return False  # one of today's topic ideas
     return not any(pat.search(sentence) for name, pat in CATEGORIES if name in st.next_topics)
 
 

@@ -510,7 +510,7 @@ def agent_turn(
     if not text:
         return None
     text = fix_endings(text, g)  # the words always match the voice
-    st = call_state.state(history, profile.get("last_story"))
+    st = call_state.state_for(history, profile)
     # "คุณยาย" between the greeting and the goodbye, the full name only then (5 Dec)
     text = call_state.tidy(text, st, profile.get("nickname"))
     end = end or reply.end
@@ -535,7 +535,7 @@ def settle(
     is regenerated once with notes. Only if that one breaks a rule too are the style rules cut.
     No fixed line is added: a reply need not end with a question (5 Dec)."""
     g = as_gender(profile.get("voice"))
-    st = call_state.state(history, profile.get("last_story"))
+    st = call_state.state_for(history, profile)
     nick = profile.get("nickname")
     if urgent:
         return guarded(one_question(text, urgent), history, urgent, profile.get("last_story")), end
@@ -695,7 +695,7 @@ def agent_turn_stream(
     # Listen first (4 Dec): no question while the elder keeps telling, no happy word after a sad
     # line, no acknowledgement twice. Never after an urgent word.
     # The call state (5 Dec): phase, checklist, refused topics, recent acknowledgements.
-    st = call_state.state(history, profile.get("last_story"))
+    st = call_state.state_for(history, profile)
     nick = profile.get("nickname")
     # b39 test: questions are not cut while she tells (that left only echoes); the prompt and
     # the note keep the listening, the goodbye has no question

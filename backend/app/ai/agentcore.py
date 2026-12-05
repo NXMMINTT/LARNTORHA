@@ -24,6 +24,7 @@ import boto3
 from botocore.config import Config
 
 from app.ai import call_state
+from app.ai import topics as topic_bank
 from app.domain.asr_quality import is_gibberish
 from app.domain.assistant_settings import AssistantSettings, profile_note
 from app.domain.models import CallResult, Elder, NineQTask, TranscriptTurn
@@ -98,6 +99,9 @@ def build_profile(
     gender: str = "male",
 ) -> dict[str, Any]:
     s = settings or AssistantSettings()
+    female = gender == "female"
+    avoid = [*s.avoid_topics, *(memories or {}).get("avoid", [])]
+    ideas = topic_bank.pick(calls, now, avoid, seed=elder.id)
     return {
         "nickname": s.address_as or elder.name,
         "first_call": not calls,
@@ -112,7 +116,9 @@ def build_profile(
         "family_question": family_question,
         "family_note": profile_note(s),
         # The voice the family picked: the agent speaks as "ผม"/"ครับ" or "หนู"/"ค่ะ" (2 Dec).
-        "voice": "female" if gender == "female" else "male",
+        "voice": "female" if female else "male",
+        # 3 topic ideas from the topic bank not talked about in the last 7 calls (5 Dec)
+        "topic_ideas": topic_bank.as_profile(ideas, "คะ" if female else "ครับ"),
     }
 
 
@@ -147,7 +153,7 @@ def state_note(profile: dict[str, Any], history: list[TranscriptTurn]) -> str:
     hidden note for this reply (ai/call_state.py, 5 Dec)."""
     female = profile.get("voice") == "female"
     return call_state.note(
-        call_state.state(history),
+        call_state.state_for(history, profile),
         "หนู" if female else "ผม",
         "ค่ะ" if female else "ครับ",
         str(profile.get("nickname") or "") or None,

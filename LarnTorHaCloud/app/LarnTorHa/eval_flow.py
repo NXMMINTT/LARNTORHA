@@ -61,6 +61,12 @@ PROFILE = {
     "medicines": [{"name": "ยาตามตาราง", "when": "08:00, 20:00"}],
     "last_story": "เรื่องที่จำได้ (ใช้ได้ไม่เกิน 2 เรื่อง เมื่อเข้ากับบทสนทนา): ปลูกผักบุ้งที่สวน",
     "voice": VOICE,
+    # today's ideas from the topic bank, as the website sends them (backend/app/ai/topics.py)
+    "topic_ideas": [
+        {"category": "เทศกาลและฤดูกาล", "ask": as_voice("ใกล้ปีใหม่แล้ว ปีใหม่ที่บ้านทำอะไรกันบ้างครับ"), "words": "ปีใหม่"},
+        {"category": "เพลงและความบันเทิง", "ask": as_voice("ชอบฟังเพลงลูกทุ่งของใครครับ"), "words": "เพลง ลูกทุ่ง นักร้อง"},
+        {"category": "ความหลัง", "ask": as_voice("บ้านเกิดอยู่ที่ไหน ตอนเด็ก ๆ บ้านเป็นยังไงครับ"), "words": "บ้านเกิด ตอนเด็ก"},
+    ],
 }
 INTRO = as_voice("สวัสดีครับยาย ผมน้องหลาน ผู้ช่วย AI ครับ")
 OPENING = as_voice("ผักบุ้งที่ยายปลูกไว้ งามหรือยังครับ")
@@ -274,7 +280,7 @@ async def _reply(
     if unclear:
         payload["unclear"] = True
     if not BEFORE:
-        note = cs.note(cs.state(history), ME, R, profile["nickname"])
+        note = cs.note(cs.state_for(history, profile), ME, R, profile["nickname"])
         payload["state_note"] = f"{note} · {extra}" if extra else note
     text, first = "", None
     async for ev in live_turn_stream(payload):
@@ -294,7 +300,7 @@ def _settle(raw: str, history: list[dict], profile: dict | None = None) -> str:
         return _website(raw, history)
     profile = profile or PROFILE
     full = profile["nickname"]
-    st = cs.state(history, profile.get("last_story"))
+    st = cs.state_for(history, profile)
     text = cs.tidy(raw, st, full)
     first, _ = cs.filter_reply(cs.one_ask(text), st, strict=False)
     issues = cs.style_issues(first, st)
