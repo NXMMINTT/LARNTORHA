@@ -449,8 +449,16 @@ def test_nowhere_is_not_a_question() -> None:
 
 def test_no_made_up_medicine_time_or_amount() -> None:
     """5 Dec (ตาทองดี replay): "กินยาตอนบ่ายโมงด้วยไหมครับ" when he never said a time."""
-    st = cs.state([INTRO, ("elder", "สบายดี"), ("ai", "ดีใจด้วยครับ เลี้ยงควายอยู่ไหมครับ"),
-                   ("elder", "เลี้ยงควายแล้วก็ดูหลาน"), ("ai", "หลานซนไหมครับ"), ("elder", "กินแล้ว")])
+    st = cs.state(
+        [
+            INTRO,
+            ("elder", "สบายดี"),
+            ("ai", "ดีใจด้วยครับ เลี้ยงควายอยู่ไหมครับ"),
+            ("elder", "เลี้ยงควายแล้วก็ดูหลาน"),
+            ("ai", "หลานซนไหมครับ"),
+            ("elder", "กินแล้ว"),
+        ]
+    )
     for bad in (
         "กินมื้อเที่ยงแล้วได้กินยาตอนบ่ายโมงด้วยไหมครับ",
         "ยาหลังอาหารเรียบร้อยไหมครับ",
@@ -511,8 +519,9 @@ def test_status_answer_is_not_a_life_turn_and_knees_are_health() -> None:
 
 def test_no_repeated_question() -> None:
     """b41 replay: "มีควายกี่ตัวครับ" asked three times in one call."""
-    st = cs.state([*TONG_B41, ("ai", "ดูหลานไปด้วยคงเพลินนะครับ หลานกี่ขวบแล้วครับ"),
-                   ("elder", "แล้วนี่หลานทำอะไรอยู่จ๊ะ")])
+    st = cs.state(
+        [*TONG_B41, ("ai", "ดูหลานไปด้วยคงเพลินนะครับ หลานกี่ขวบแล้วครับ"), ("elder", "แล้วนี่หลานทำอะไรอยู่จ๊ะ")]
+    )
     assert "มีควายกี่ตัว" in st.asked_questions
     for again in ("มีควายกี่ตัวครับ", "มีควายกี่ตัวครับคุณตา", "คุณตามีควายกี่ตัวครับ", "หลานกี่ขวบแล้วครับคุณตา"):
         assert cs.repeats_question(again, st.asked_questions), again
@@ -521,3 +530,19 @@ def test_no_repeated_question() -> None:
     for fresh in ("ควายชื่ออะไรบ้างครับ", "หลานชอบขี่หลังควายไหมครับ", "แล้วตอนเย็นพาควายไปไหนครับ"):
         assert not cs.repeats_question(fresh, st.asked_questions), fresh
     assert "ถามไปแล้ว ห้ามถามซ้ำ" in cs.note(st)
+
+
+def test_no_goodbye_right_after_she_asks_something() -> None:
+    """5 Dec (/demo): at ~4 minutes ยาย asked "เล่าเรื่องอะไรดีล่ะ อยากรู้อะไรล่ะ" and got a bare
+    goodbye. Her question is answered first (CLOSE_GRACE more replies at most)."""
+    long = h(INTRO, ("elder", "ไปตลาดมา"))
+    for _ in range(cs.CLOSE_AI_TURNS):
+        long += h(("ai", "อือครับ"), ("elder", "ไปตลาดมา"))
+    assert cs.state(long).phase == "closing"
+    asked = [*long[:-1], *h(("elder", "เล่าเรื่องอะไรดีล่ะ อยากรู้อะไรล่ะ"))]
+    assert cs.state(asked).phase != "closing"
+    late = list(long)
+    for _ in range(cs.CLOSE_GRACE):
+        late += h(("ai", "อือครับ"), ("elder", "ไปตลาดมา"))
+    late += h(("elder", "อยากรู้อะไรล่ะ"))
+    assert cs.state(late).phase == "closing"

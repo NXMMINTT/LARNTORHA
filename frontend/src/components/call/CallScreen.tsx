@@ -61,7 +61,9 @@ const MIC_HELP: Record<string, string> = {
   "service-not-allowed": "เบราว์เซอร์นี้ไม่อนุญาตให้แปลงเสียง ลองเปิดด้วย Chrome หรือ Safari",
   "audio-capture": "ไม่พบไมโครโฟน หรือแอปอื่นกำลังใช้อยู่ ตรวจไมค์แล้วกดลองอีกครั้ง",
 };
-const MAX_AI_FAILS = 2; // then stop and show the problem panel instead of looping
+// 5 Dec (มายมิ้น): an error never ends the call by itself. 1-2 failures in a row: a sorry line and
+// listen on; only the 3rd in a row stops on the problem panel (retry or hang up).
+const MAX_AI_FAILS = 3;
 
 function newStats() {
   return {
@@ -452,7 +454,7 @@ export function CallScreen({
         });
         return;
       }
-      await say(LINES[genderRef.current].retry);
+      await say(withName(LINES[genderRef.current].retry, addressRef.current || elderName));
       listen();
       return;
     }
@@ -461,7 +463,7 @@ export function CallScreen({
     turnsRef.current = [...turnsRef.current, { speaker: "ai", text }];
     if (end || aiTurns + 1 >= MAX_AI_TURNS) void hangUp();
     else listen();
-  }, [api.base, audioFor, countError, countVoice, elderId, hangUp, listen, mode, say, showProblem]);
+  }, [api.base, audioFor, countError, countVoice, elderId, elderName, hangUp, listen, mode, say, showProblem]);
 
   const onHeard = useCallback(
     async (heard: string, confidence?: number, silent = false, engine?: SttEngine) => {

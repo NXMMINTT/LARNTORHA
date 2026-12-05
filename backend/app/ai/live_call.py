@@ -12,6 +12,7 @@ fails, a short scripted call is used instead (source="script") so the demo still
 
 import logging
 import re
+import time
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -203,6 +204,7 @@ LINES: dict[Gender, dict[str, str]] = {
         "confirm": "เมื่อกี้ผมได้ยินไม่ค่อยชัด {elder}บอกว่า{what}ใช่ไหมครับ",
         "hand_back": "เล่าให้ผมฟังอีกหน่อยได้ไหมครับ",
         "invite": "ไม่รีบนะครับ เล่าให้ผมฟังได้เรื่อย ๆ เลยครับ",
+        "slipped": "ขอโทษครับ เมื่อกี้ผมหลุดไปนิดนึง {elder}เล่าต่อได้เลยครับ",
     },
     "female": {
         "1669": "อาการแบบนี้ แนะนำให้โทร 1669 ทันทีนะคะ",
@@ -220,6 +222,7 @@ LINES: dict[Gender, dict[str, str]] = {
         "confirm": "เมื่อกี้หนูได้ยินไม่ค่อยชัด {elder}บอกว่า{what}ใช่ไหมคะ",
         "hand_back": "เล่าให้หนูฟังอีกหน่อยได้ไหมคะ",
         "invite": "ไม่รีบนะคะ เล่าให้หนูฟังได้เรื่อย ๆ เลยค่ะ",
+        "slipped": "ขอโทษค่ะ เมื่อกี้หนูหลุดไปนิดนึง {elder}เล่าต่อได้เลยค่ะ",
     },
 }
 
@@ -424,9 +427,32 @@ def _script_ai(
         return LiveTurn("ai", text, False, "script", urgent)
     if not said:
         return LiveTurn("ai", line("script_open", g).format(elder=ctx.name), False, "script")
-    if len(said) == 1 and ctx.medications and not urgent:
-        return LiveTurn("ai", line("script_meds", g), False, "script")
-    return LiveTurn("ai", line("goodbye", g), True, "script")
+    # 5 Dec (มายมิ้น): a failure never ends the call. Every model failed: a sorry and listen on;
+    # the goodbye only when she wants to hang up or after MAX_SLIPS failures in a row.
+    if call_state.state(history).wants_end or slips_in_a_row(history) >= MAX_SLIPS - 1:
+        return LiveTurn("ai", line("goodbye", g), True, "script")
+    return LiveTurn("ai", slipped_line(ctx.name, g), False, "script")
+
+
+MAX_SLIPS = 3  # failures in a row before the call may end (5 Dec)
+
+
+def slipped_line(name: str | None, gender: object = "male") -> str:
+    """ "ขอโทษครับ เมื่อกี้ผมหลุดไปนิดนึง คุณยายเล่าต่อได้เลยครับ"."""
+    short = call_state.short_address(name) or ""
+    return re.sub(r"\s+", " ", line("slipped", gender).format(elder=f"{short} " if short else ""))
+
+
+def slips_in_a_row(history: Sequence[TranscriptTurn]) -> int:
+    """How many of น้องหลาน's last replies in a row were the sorry line after a failure."""
+    n = 0
+    for t in reversed(history):
+        if t.speaker != "ai":
+            continue
+        if "หลุดไปนิดนึง" not in t.text:
+            break
+        n += 1
+    return n
 
 
 def _script_elder(history: Sequence[TranscriptTurn], brief: ScenarioBrief | None) -> LiveTurn:
@@ -453,6 +479,9 @@ def _fresh_urgent(history: Sequence[TranscriptTurn]) -> tuple[str | None, bool]:
     return (hit[0], hit[1]) if hit else (None, False)
 
 
+RETRY_WAIT_SEC = 0.5
+
+
 def agent_turn(
     runtime: AgentRuntime,
     elder_id: str,
@@ -472,9 +501,14 @@ def agent_turn(
         return again
     try:
         reply = runtime.turn(elder_id, profile, list(history))
-    except Exception as e:  # any runtime failure falls back to the in-process path
-        log.warning("live_call_agentcore_failed error=%s", type(e).__name__)
-        return None
+    except Exception as e:  # 5 Dec: one more try (a conflict clears once the last call ends)
+        log.warning("live_call_agentcore_failed attempt=1 error=%s", type(e).__name__)
+        time.sleep(RETRY_WAIT_SEC)
+        try:
+            reply = runtime.turn(elder_id, profile, list(history))
+        except Exception as e2:  # then the in-process path (Converse, then the sorry line)
+            log.warning("live_call_agentcore_failed attempt=2 error=%s", type(e2).__name__)
+            return None
     text, end = _clean(reply.text)
     if not text:
         return None

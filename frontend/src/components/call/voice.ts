@@ -57,7 +57,7 @@ export const LINES: Record<
     nudges: readonly string[];
     checks: readonly string[];
     notHeard: string;
-    retry: string; // the network dropped mid-reply
+    retry: string; // no reply at all (stream, one-piece and Converse failed): sorry, listen on
     giveUp: string;
     sorry: string; // the mascot's line when something went wrong
     calling: string; // "น้องหลานโทรมาหา{n}ครับ" on the ringing screen
@@ -71,7 +71,7 @@ export const LINES: Record<
     nudges: NUDGES,
     checks: CHECKS,
     notHeard: "ผมยังไม่ได้ยินเลยครับ ลองพูดอีกครั้งนะครับ",
-    retry: "ขอโทษครับ สัญญาณไม่ค่อยดี พูดอีกครั้งได้ไหมครับ",
+    retry: "ขอโทษครับ เมื่อกี้ผมหลุดไปนิดนึง {n}เล่าต่อได้เลยครับ", // 5 Dec: then listen on
     giveUp: "ไม่เป็นไรนะครับ{n} วันนี้ผมขอวางสายก่อนนะครับ พรุ่งนี้เวลาเดิมผมโทรมาใหม่นะครับ",
     sorry: "ขอโทษครับ มีปัญหานิดหน่อย",
     calling: "น้องหลานโทรมาหา{n}ครับ",
@@ -89,7 +89,7 @@ export const LINES: Record<
     ],
     checks: ["{n}ยังได้ยินหนูอยู่ไหมคะ", "{n}ยังอยู่ในสายไหมคะ"],
     notHeard: "หนูยังไม่ได้ยินเลยค่ะ ลองพูดอีกครั้งนะคะ",
-    retry: "ขอโทษค่ะ สัญญาณไม่ค่อยดี พูดอีกครั้งได้ไหมคะ",
+    retry: "ขอโทษค่ะ เมื่อกี้หนูหลุดไปนิดนึง {n}เล่าต่อได้เลยค่ะ",
     giveUp: "ไม่เป็นไรนะคะ{n} วันนี้หนูขอวางสายก่อนนะคะ พรุ่งนี้เวลาเดิมหนูโทรมาใหม่นะคะ",
     sorry: "ขอโทษค่ะ มีปัญหานิดหน่อย",
     calling: "น้องหลานโทรมาหา{n}ค่ะ",

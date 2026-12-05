@@ -8,8 +8,9 @@ from app.services import auto_call
 from tests.test_api import CALLS, H, env, login, repo  # noqa: F401 - fixtures
 from tests.test_elder_call import el, elder_login, link  # noqa: F401 - fixtures
 
-# 09:00 Bangkok = 02:00 UTC
-NINE = datetime(2026, 12, 5, 2, 0, tzinfo=UTC)
+# 09:00 Bangkok = 02:00 UTC, on a day the seed has no call yet (the seed is relative to now: on
+# 5 Dec 2026 after 10:00 it had today's call, so the elder had "answered" and nothing rang)
+NINE = datetime(2030, 1, 7, 2, 0, tzinfo=UTC)
 TICK = {"Authorization": f"Bearer {CALLS}"}
 
 
@@ -26,7 +27,11 @@ def test_next_step_rules() -> None:
     assert next_step(s, "09:00", NINE + timedelta(minutes=30), False) == "give_up"
     assert next_step(s, "09:00", NINE + timedelta(minutes=30), True) == "wait"  # answered
     # a new day starts with no rings, the switch stays
-    old = AutoCall(enabled=True, day="2026-12-04", rings=[NINE - timedelta(days=1)])
+    old = AutoCall(
+        enabled=True,
+        day=(NINE - timedelta(days=1)).date().isoformat(),
+        rings=[NINE - timedelta(days=1)],
+    )
     new = today_state(old, NINE.date())
     assert new.rings == [] and new.enabled is True
 

@@ -531,3 +531,74 @@ def test_stream_goodbye_ends_at_tomorrow(make: Any) -> None:
     events = stream(client, a_seed_elder(repo), bye)
     said = [e["text"] for e in events if e["type"] == "sentence"]
     assert said == ["ไปวัดมาชื่นใจเลยครับ", "พรุ่งนี้ผมโทรมาใหม่นะครับ"]
+
+
+# ---------------------------------------------------------------- 5 Dec: an error never hangs up
+
+
+class FlakyRuntime(FakeRuntime):
+    """Fails the first `fails` calls, then answers."""
+
+    def __init__(self, fails: int) -> None:
+        super().__init__({"text": "เลี้ยงควายด้วยเหรอครับ มีกี่ตัวครับ", "end": False})
+        self.fails = fails
+
+    def invoke_agent_runtime(self, **kw: Any) -> dict[str, Any]:
+        self.calls.append(kw)
+        if len(self.calls) <= self.fails:
+            raise RuntimeError("RetryableConflictException")
+        return {"response": io.BytesIO(json.dumps(self.reply, ensure_ascii=False).encode())}
+
+
+CHAT = [
+    {"speaker": "ai", "text": "สวัสดีครับยาย ผมน้องหลาน ผู้ช่วย AI ครับ ตอนนี้ทำอะไรอยู่ครับ"},
+    {"speaker": "elder", "text": "เลี้ยงควายอยู่"},
+    {"speaker": "ai", "text": "เลี้ยงควายแต่เช้าเลยนะครับ"},
+    {"speaker": "elder", "text": "เล่าเรื่องอะไรดีล่ะ อยากรู้อะไรล่ะ"},
+]
+
+
+@pytest.fixture
+def no_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.ai import live_call
+
+    monkeypatch.setattr(live_call, "RETRY_WAIT_SEC", 0)
+
+
+def test_one_runtime_error_is_retried_once(make: Any, no_wait: None) -> None:
+    rt = FlakyRuntime(fails=1)
+    client, repo = make(rt)
+    out = turn(client, a_seed_elder(repo), CHAT)
+    assert len(rt.calls) == 2 and out["source"] == "bedrock" and out["end"] is False
+
+
+def test_errors_one_two_three_times_in_a_row(make: Any, no_wait: None) -> None:
+    """AgentCore (and its retry) and Converse down: a sorry and listen on; never hung up after
+    1 or 2 failures in a row, only the 3rd may end the call."""
+    client, repo = make(FakeRuntime(fail=True))
+    eid = a_seed_elder(repo)
+    history = list(CHAT)
+    for n in (1, 2):
+        out = turn(client, eid, history)
+        assert out["end"] is False, n
+        assert "หลุดไปนิดนึง" in out["text"] and "โทรมาใหม่" not in out["text"]
+        history += [{"speaker": "ai", "text": out["text"]}, {"speaker": "elder", "text": "จ้ะ"}]
+    third = turn(client, eid, history)
+    assert third["end"] is True and "โทรมาใหม่" in third["text"]
+
+
+def test_a_stream_error_does_not_hang_up(make: Any, no_wait: None) -> None:
+    client, repo = make(FakeRuntime(fail=True))
+    events = stream(client, a_seed_elder(repo), CHAT)
+    done = events[-1]["turn"]
+    assert done["end"] is False and "หลุดไปนิดนึง" in done["text"]
+
+
+def test_she_wants_to_hang_up_after_an_error(make: Any, no_wait: None) -> None:
+    client, repo = make(FakeRuntime(fail=True))
+    history = [
+        *CHAT,
+        {"speaker": "ai", "text": "ขอโทษครับ"},
+        {"speaker": "elder", "text": "แค่นี้ก่อนนะ"},
+    ]
+    assert turn(client, a_seed_elder(repo), history)["end"] is True

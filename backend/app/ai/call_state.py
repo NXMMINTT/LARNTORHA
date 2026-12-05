@@ -42,6 +42,7 @@ LABEL: dict[Item, str] = {
 CHAT_ELDER_TURNS = 2  # the elder answers at least twice before any health question
 MAX_HEALTH_ASKS = 2  # direct health questions per call (what she tells herself is free)
 CLOSE_AI_TURNS = 12  # ~4 minutes: one exchange is ~20 s on a real phone (30 Nov test calls)
+CLOSE_GRACE = 3  # replies past CLOSE_AI_TURNS kept open while she asks something back
 ENOUGH_AI_TURNS = 8  # and from here on, a checklist that is mostly known closes the call
 ENOUGH_KNOWN = 4
 LONG_TELLING = 40  # an elder line longer than this (no spaces) is a story: listen, do not ask
@@ -470,11 +471,17 @@ def state(history: Sequence[Any]) -> CallState:
     said = elder_since_ai(lines)
     silence = bool(lines) and lines[-1][0] == "ai" and elder_turns > 0
     wants_end = bool(_WANTS_END.search(said))
+    asks_back_now = bool(said) and bool(_ASKS_BACK.search(said.strip()))
     life_turns = sum(1 for b in blocks if _tells_life(b))
     if elder_turns == 0:
         phase: Phase = "greeting"
-    elif wants_end or (ai_turns >= CLOSE_AI_TURNS and not last_ai_health):
-        # b39 test: never because the checklist is done, never right after a health answer
+    elif wants_end or (
+        ai_turns >= CLOSE_AI_TURNS
+        and not last_ai_health
+        and not (asks_back_now and ai_turns < CLOSE_AI_TURNS + CLOSE_GRACE)
+    ):
+        # b39 test: never because the checklist is done, never right after a health answer;
+        # 5 Dec: never right after she asked something ("เล่าเรื่องอะไรดี อยากรู้อะไรล่ะ")
         phase = "closing"
     elif life_turns <= CHAT_ELDER_TURNS:
         phase = "chat"  # until she told 2 things about her life (greetings do not count)
