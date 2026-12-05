@@ -10,7 +10,11 @@ COPY . .
 # NEXT_PUBLIC_* values are inlined at build time (.env is not copied into the image).
 ARG NEXT_PUBLIC_LINE_OA_URL=""
 ENV NEXT_PUBLIC_LINE_OA_URL=$NEXT_PUBLIC_LINE_OA_URL NEXT_TELEMETRY_DISABLED=1
-RUN npm run build
+# Version skew protection (5 Dec: pages opened before a deploy called Server Actions that no longer
+# existed): a new deployment id per image build, so a tab from the old build reloads on its next
+# navigation (next.config deploymentId docs). DEPLOYMENT_ID may be passed; default = build time.
+ARG DEPLOYMENT_ID=""
+RUN NEXT_DEPLOYMENT_ID="${DEPLOYMENT_ID:-b$(date +%s)}" npm run build
 
 FROM public.ecr.aws/docker/library/node:24-alpine AS run
 WORKDIR /app

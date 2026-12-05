@@ -19,7 +19,13 @@ import {
 } from "@/app/demo/actions";
 import { elderHangUpAction, elderSttAction, elderTurnAction } from "@/app/family/call/actions";
 import { Mascot, type Pose } from "@/components/Brand";
-import { micBlocked, useSpeech, type SpeechFail, type SttEngine } from "@/components/demo/useSpeech";
+import { reloadOnStale } from "@/lib/staleBuild";
+import {
+  micBlocked,
+  useSpeech,
+  type SpeechFail,
+  type SttEngine,
+} from "@/components/demo/useSpeech";
 
 import { type Preroll, useBargeIn } from "./bargeIn";
 import { waitForOpening } from "./openingWait";
@@ -45,9 +51,13 @@ type Problem = { kind: "mic" | "ai"; message: string };
 /** osm = /call (demo, logged-in อสม.) · elder = /family/call (the elder in LINE, LIFF). */
 export type CallMode = "osm" | "elder";
 const API: Record<CallMode, { base: string; stt: typeof sttSessionAction }> = {
-  osm: { base: "/call", stt: sttSessionAction },
-  elder: { base: "/family/call", stt: elderSttAction },
+  osm: { base: "/call", stt: reloadOnStale(sttSessionAction) },
+  elder: { base: "/family/call", stt: reloadOnStale(elderSttAction) },
 };
+// A page from before a deploy reloads instead of going quiet (lib/staleBuild.ts). Not the
+// hang-up action: a reload there would drop the chat that is about to be sent.
+const elderTurn = reloadOnStale(elderTurnAction);
+const liveTurn = reloadOnStale(liveTurnAction);
 
 const MAX_AI_TURNS = 24; // same limit as /demo
 const MAX_CALL_MS = 10 * 60 * 1000;
@@ -118,8 +128,8 @@ async function safeLiveTurn(
   callId: string,
 ): Promise<LiveTurnResult> {
   try {
-    if (mode === "elder") return await elderTurnAction(history, callId);
-    return await liveTurnAction(elderId, "ai", null, history, callId);
+    if (mode === "elder") return await elderTurn(history, callId);
+    return await liveTurn(elderId, "ai", null, history, callId);
   } catch {
     return { ok: false, message: navigator.onLine ? AI_DOWN : OFFLINE };
   }
@@ -254,7 +264,6 @@ export function CallScreen({
     },
     [audioFor, countError],
   );
-
 
   /** Send the summary; on a dropped connection keep it so "ส่งอีกครั้ง" can retry (same call_id). */
   const send = useCallback(
@@ -463,7 +472,19 @@ export function CallScreen({
     turnsRef.current = [...turnsRef.current, { speaker: "ai", text }];
     if (end || aiTurns + 1 >= MAX_AI_TURNS) void hangUp();
     else listen();
-  }, [api.base, audioFor, countError, countVoice, elderId, elderName, hangUp, listen, mode, say, showProblem]);
+  }, [
+    api.base,
+    audioFor,
+    countError,
+    countVoice,
+    elderId,
+    elderName,
+    hangUp,
+    listen,
+    mode,
+    say,
+    showProblem,
+  ]);
 
   const onHeard = useCallback(
     async (heard: string, confidence?: number, silent = false, engine?: SttEngine) => {
@@ -556,7 +577,9 @@ export function CallScreen({
       body: JSON.stringify({ call_id: callId, elder_id: elder }),
     })
       .then((r) =>
-        r.ok ? (r.json() as Promise<{ intro?: unknown; address?: unknown; gender?: unknown }>) : null,
+        r.ok
+          ? (r.json() as Promise<{ intro?: unknown; address?: unknown; gender?: unknown }>)
+          : null,
       )
       .then((j) => {
         if (typeof j?.address === "string") addressRef.current = j.address;
@@ -873,7 +896,10 @@ export function CallScreen({
           >
             ให้น้องหลานโทรมา (ทดสอบ)
           </button>
-          <Link href="/call/voice-preview" className="py-2 text-center text-sm font-semibold text-brand-700 underline">
+          <Link
+            href="/call/voice-preview"
+            className="py-2 text-center text-sm font-semibold text-brand-700 underline"
+          >
             ลองฟังเสียงเทียบ Inline Audio Tags
           </Link>
           {!speech.supported && (

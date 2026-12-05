@@ -44,8 +44,9 @@ test("family dashboard: today, 7 days, actions, no screening or medicine names",
   await expect(page.getByRole("heading", { name: /ฝากเรื่องให้น้องหลานถาม/ })).toBeVisible();
   const week = page.locator("main ol").first().locator("li");
   await expect(week).toHaveCount(7);
-  for (const name of ["น้องหลานจำอะไรได้บ้าง", "ตั้งค่าการแจ้งเตือนและน้องหลาน", "โทรหายายสำลี"]) {
-    await expect(page.getByRole("link", { name })).toBeVisible();
+  // the other family pages are in the menu (5 Dec: four items); calling stays a button
+  for (const name of ["น้องหลานจำอะไรได้บ้าง", "ตั้งค่าและแจ้งเตือน", "โทรหายายสำลี"]) {
+    await expect(page.getByRole("link", { name }).filter({ visible: true })).toBeVisible();
   }
   await expect(page.getByRole("link", { name: "โทรหายายสำลี" })).toHaveAttribute(
     "href",
@@ -83,8 +84,14 @@ test("family daily: one elder, menu tabs, 7 days, family-safe", async ({
   await page.setViewportSize({ width: 360, height: 780 });
   await signIn(context, baseURL!);
   await page.goto("/family");
-  // 5 Dec: two menu tabs on the phone — today's overview and the daily summary
+  // 5 Dec: four icons in a bar at the bottom of the phone screen
   const menu = page.getByRole("navigation", { name: "เมนูครอบครัว" }).first();
+  await expect(menu.getByRole("link")).toHaveCount(4);
+  for (const short of ["ภาพรวม", "รายวัน", "ความจำ", "ตั้งค่า"]) {
+    await expect(menu.getByText(short, { exact: true })).toBeVisible();
+  }
+  const box = await menu.boundingBox();
+  expect(box && box.y + box.height).toBeGreaterThanOrEqual(779); // stuck to the bottom
   await expect(menu.getByRole("link", { name: "ภาพรวมวันนี้" })).toHaveAttribute(
     "aria-current",
     "page",
@@ -142,8 +149,7 @@ test("family dashboard: two linked elders → switch between them", async ({
   await expect(nav.getByRole("link")).toHaveCount(2);
   await nav.getByRole("link", { name: "ยายสมศรี" }).click();
   await expect(page.getByRole("heading", { name: "ยายสมศรี" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "ตั้งค่าการแจ้งเตือนและน้องหลาน" })).toHaveAttribute(
-    "href",
-    /elder=eld_somsri/,
-  );
+  await expect(
+    page.getByRole("link", { name: "ตั้งค่าและแจ้งเตือน" }).filter({ visible: true }),
+  ).toHaveAttribute("href", /elder=eld_somsri/);
 });

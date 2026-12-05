@@ -1,4 +1,4 @@
-// Frame of the family pages (/family, /family/daily): the site header on phones, the family
+// Frame of the family pages (/family, daily, memories, settings): the site header on phones, the family
 // menu (FamilyNav) once signed in, the page and the footer. Without a menu it is the plain site
 // frame (sign-in via LIFF).
 import { cookies } from "next/headers";
@@ -27,7 +27,10 @@ export async function FamilyShell({
         <SiteHeader />
       </div>
       {nav && <FamilyNav elderId={elderId} langToggle={<LangToggle lang={lang} inline />} />}
-      <div className={`flex flex-1 flex-col ${nav ? "lg:ml-64" : ""}`}>
+      {/* on a phone the menu is a bar at the bottom: keep the footer above it */}
+      <div
+        className={`flex flex-1 flex-col ${nav ? "pb-[calc(4.25rem+env(safe-area-inset-bottom))] lg:ml-64 lg:pb-0" : ""}`}
+      >
         {children}
         {nav ? <FamilyFooter /> : <SiteFooter />}
       </div>

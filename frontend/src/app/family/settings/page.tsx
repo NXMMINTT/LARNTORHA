@@ -1,10 +1,10 @@
 // /family/settings?elder=… — the family sets up น้องหลาน (CLAUDE.md §00.7 phase 3) and, from the
 // LINE menu "ตั้งค่าการแจ้งเตือน" (liff.line.me/<id>/settings, 5 Dec), its LINE notifications.
 import type { Metadata } from "next";
-import Link from "next/link";
 import { cookies } from "next/headers";
 
-import { SiteFooter, SiteHeader } from "@/components/SiteChrome";
+import { FamilyShell } from "@/components/family/FamilyShell";
+import { jakarta, sarabun } from "@/lib/fonts";
 import { WithdrawConsent } from "@/components/WithdrawConsent";
 import { ApiError, getAssistantSettings, getFamilyDashboard } from "@/lib/api";
 import { FAMILY_COOKIE } from "@/lib/constants";
@@ -43,48 +43,53 @@ export default async function FamilySettingsPage({
     }
   }
   return (
-    <div className="theme-public flex flex-1 flex-col">
-      <SiteHeader />
-      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 py-6">
-        <Link
-          href="/family"
-          className="inline-flex min-h-11 items-center text-[16px] font-semibold text-brand-600 underline"
-        >
-          ← กลับไปหน้าข้อมูลผู้สูงอายุ
-        </Link>
-        <h1 className="m-0 text-2xl font-bold text-brand-900">
-          ตั้งค่า{name && `สำหรับ${name}`}
-        </h1>
-        {data ? (
-          <>
-            <NotifyForm elderId={elderId} notifyGreen={data.notify_green ?? true} />
-            <div className="rounded-3xl border border-line bg-white p-5 shadow-sm">
-              {data.call_time && data.call_times && (
-                <CallTimeForm
-                  elderId={elderId}
-                  callTime={data.call_time}
-                  autoCall={data.auto_call ?? false}
-                  times={data.call_times}
+    // Same frame as the other family pages (5 Dec): full width, two columns on a laptop.
+    <div
+      className={`theme-console ${jakarta.variable} ${sarabun.variable} flex min-h-screen flex-col bg-white text-ink antialiased`}
+    >
+      <FamilyShell nav={Boolean(elderId)} elderId={elderId || undefined}>
+        <main className="flex w-full flex-1 flex-col gap-6 px-4 py-6 sm:px-6 lg:px-10 lg:py-8 2xl:px-14">
+          <header className="flex flex-col gap-1">
+            <h1 className="m-0 text-2xl font-bold text-ink sm:text-3xl">
+              ตั้งค่า{name && `สำหรับ${name}`}
+            </h1>
+            <p className="m-0 text-[16px] text-ink-muted">
+              เวลาโทร การแจ้งเตือนใน LINE และน้องหลาน · น้องหลานบอกว่าเป็น AI ทุกสายเสมอ
+            </p>
+          </header>
+          {data ? (
+            <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-12">
+              <div className="flex flex-col gap-8 lg:col-span-8">
+                {data.call_time && data.call_times && (
+                  <CallTimeForm
+                    elderId={elderId}
+                    callTime={data.call_time}
+                    autoCall={data.auto_call ?? false}
+                    times={data.call_times}
+                  />
+                )}
+                <SettingsForm elderId={elderId} data={data} />
+              </div>
+              <aside className="flex flex-col gap-8 lg:sticky lg:top-24 lg:col-span-4">
+                <NotifyForm elderId={elderId} notifyGreen={data.notify_green ?? true} />
+                <WithdrawConsent
+                  elderName={name}
+                  withdrawnAt={data.consent?.withdrawn_at}
+                  withdrawnBy={data.consent?.withdrawn_by}
+                  action={withdrawConsentFamilyAction.bind(null, elderId)}
+                  flat
                 />
-              )}
-              <SettingsForm elderId={elderId} data={data} />
+              </aside>
             </div>
-            <WithdrawConsent
-              elderName={name}
-              withdrawnAt={data.consent?.withdrawn_at}
-              withdrawnBy={data.consent?.withdrawn_by}
-              action={withdrawConsentFamilyAction.bind(null, elderId)}
-            />
-          </>
-        ) : !signedIn && liffId ? (
-          <FamilyLiffLogin liffId={liffId} liffPath="/settings" />
-        ) : (
-          <p className="rounded-2xl bg-slate-100 p-4 text-ink-muted">
-            เปิดหน้านี้จากเมนู &quot;ข้อมูลผู้สูงอายุ&quot; ใน LINE หลานโทรหา
-          </p>
-        )}
-      </main>
-      <SiteFooter />
+          ) : !signedIn && liffId ? (
+            <FamilyLiffLogin liffId={liffId} liffPath="/settings" />
+          ) : (
+            <p className="rounded-2xl bg-slate-100 p-4 text-ink-muted">
+              เปิดหน้านี้จากเมนู &quot;ข้อมูลผู้สูงอายุ&quot; ใน LINE หลานโทรหา
+            </p>
+          )}
+        </main>
+      </FamilyShell>
     </div>
   );
 }

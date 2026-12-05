@@ -58,6 +58,27 @@ OVERRIDES = {
     "รายการ": "Items", "อารมณ์": "Mood", "บทสนทนา": "Conversation", "เหตุผล": "Reasons",
     "ภาษาถิ่น": "Dialect", "ครบรอบ": "Full reply", "ประโยคแรก": "First sentence",
     "เยี่ยมบ้าน": "Home visit", "โทรกลับ": "Call back", "AI สรุปไม่ตรง": "AI summary is wrong",
+    # family menu and settings (5 Dec redesign)
+    "ภาพรวม": "Overview", "รายวัน": "Daily", "ความจำ": "Memory",
+    "ตั้งค่าและแจ้งเตือน": "Settings & alerts", "บันทึกเวลาโทร": "Save call time",
+    "ถอนความยินยอม": "Withdraw consent",
+    "เช่น คุณยาย แม่ใหญ่ พ่ออุ้ย": "e.g. Grandma, Mae Yai, Pho Ui",
+    "เช่น เรื่องสามีที่เสียไปแล้ว": "e.g. her late husband",
+    "ชื่อ คำเรียก เสียง และภาษาถิ่น · ผู้ช่วยยังบอกทุกสายว่าเป็น AI":
+        "Name, how to address her, voice and dialect · the assistant still says it is an AI on every call",
+    "เวลาโทร การแจ้งเตือนใน LINE และน้องหลาน · น้องหลานบอกว่าเป็น AI ทุกสายเสมอ":
+        "Call time, LINE alerts and Nong Larn · Nong Larn always says it is an AI on every call",
+    "เสียงสำเร็จรูปเท่านั้น (ไม่โคลนเสียงคนจริง) · ผู้ชาย “ผม/ครับ” · ผู้หญิง “หนู/ค่ะ”":
+        "Preset voices only (no cloning of real people) · male speaks as “phom/khrap” · female as “nu/kha”",
+    "แทรกคำถิ่นง่าย ๆ เช่น คำทักทาย แต่พูดภาษากลางเป็นหลัก":
+        "Adds simple local words such as greetings, but speaks mostly Central Thai",
+    "ไม่ถามโรคประจำตัวซ้ำทุกวัน": "Does not ask about chronic illnesses every day",
+    "ไม่จำเลขบัญชี ที่อยู่ละเอียด หรือผลการคัดกรอง":
+        "Does not remember account numbers, full addresses or screening results",
+    "หยิบเรื่องเก่ามาชวนคุยไม่เกิน 2 เรื่องต่อสาย เมื่อเข้ากับบทสนทนา":
+        "Brings up at most 2 earlier topics per call, only when they fit the conversation",
+    "น้องหลานใช้ความจำอย่างไร": "How Nong Larn uses memory",
+    "น้องหลานคุยอย่างไร": "How Nong Larn talks",
     "สรุปผิด": "Wrong summary", "ฟังผิด": "Misheard", "ระดับความเสี่ยงผิด": "Wrong risk level",
     "ไม่ชัด": "Unclear", "ไม่ทราบ": "Unknown", "สวัสดี": "Hello", "เร็ว ๆ นี้": "Coming soon",
     "ข้อมูลผู้สูงอายุ": "Elder info", "มีคนถามไถ่ทุกวัน": "Someone checks in every day",

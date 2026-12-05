@@ -1,17 +1,20 @@
 "use client";
-// Navigation of the family (ลูกหลาน) pages, user decision 2026-12-05: same look as the อสม.
-// sidebar (ConsoleNav) but only two pages — today's overview and the daily summary. Desktop (lg+):
-// sidebar; phone (LINE/LIFF): two big tabs under the header, one tap each. Keeps ?elder=.
-import { CalendarDays, LayoutDashboard, type LucideIcon } from "lucide-react";
+// Navigation of the family (ลูกหลาน) pages. Same look as the อสม. sidebar (ConsoleNav) on a
+// laptop; on a phone (LINE/LIFF) an app-style bar at the bottom with four icons and short names,
+// in reach of the thumb (user decision 2026-12-05: four pages — overview, daily summary, what
+// น้องหลาน remembers, settings; "call grandma" stays a button on the overview). Keeps ?elder=.
+import { Brain, CalendarDays, LayoutDashboard, Settings, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { Logo } from "@/components/Brand";
 
-const ITEMS: { label: string; path: string; icon: LucideIcon }[] = [
-  { label: "ภาพรวมวันนี้", path: "/family", icon: LayoutDashboard },
-  { label: "สรุปรายวัน", path: "/family/daily", icon: CalendarDays },
+const ITEMS: { label: string; short: string; path: string; icon: LucideIcon }[] = [
+  { label: "ภาพรวมวันนี้", short: "ภาพรวม", path: "/family", icon: LayoutDashboard },
+  { label: "สรุปรายวัน", short: "รายวัน", path: "/family/daily", icon: CalendarDays },
+  { label: "น้องหลานจำอะไรได้บ้าง", short: "ความจำ", path: "/family/memories", icon: Brain },
+  { label: "ตั้งค่าและแจ้งเตือน", short: "ตั้งค่า", path: "/family/settings", icon: Settings },
 ];
 
 export function FamilyNav({ elderId, langToggle }: { elderId?: string; langToggle: ReactNode }) {
@@ -22,21 +25,30 @@ export function FamilyNav({ elderId, langToggle }: { elderId?: string; langToggl
 
   return (
     <>
-      {/* ---------------------------------------------------------- phone: two tabs */}
+      {/* ---------------------------------------------------------- phone: bottom bar */}
       <nav
         aria-label="เมนูครอบครัว"
-        className="sticky top-0 z-30 grid grid-cols-2 gap-2 border-b border-slate-200 bg-white/95 px-4 py-2 backdrop-blur lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
       >
-        {items.map(({ label, href, icon: I, on }) => (
-          <Link
-            key={href}
-            href={href}
-            aria-current={on ? "page" : undefined}
-            className={`flex min-h-12 items-center justify-center gap-2 rounded-xl text-[16px] transition-colors ${on ? "bg-brand-50 font-bold text-brand-900" : "font-medium text-ink-muted hover:bg-slate-100 hover:text-ink"}`}
-          >
-            <I aria-hidden className="size-5 shrink-0" /> {label}
-          </Link>
-        ))}
+        <ul className="m-0 grid list-none grid-cols-4 p-0">
+          {items.map(({ label, short, href, icon: I, on }) => (
+            <li key={href}>
+              <Link
+                href={href}
+                aria-current={on ? "page" : undefined}
+                aria-label={label}
+                className={`flex min-h-16 flex-col items-center justify-center gap-1 text-[13px] leading-none transition-colors ${on ? "font-bold text-brand-600" : "font-medium text-ink-muted hover:text-ink"}`}
+              >
+                <span
+                  className={`flex h-8 w-14 items-center justify-center rounded-full transition-colors ${on ? "bg-brand-50" : ""}`}
+                >
+                  <I aria-hidden className="size-6 shrink-0" />
+                </span>
+                {short}
+              </Link>
+            </li>
+          ))}
+        </ul>
       </nav>
 
       {/* ---------------------------------------------------------- desktop top bar */}

@@ -101,7 +101,7 @@ export default async function FamilyDailyPage({
       className={`theme-console ${jakarta.variable} ${sarabun.variable} flex min-h-screen flex-col bg-white text-ink antialiased`}
     >
       <FamilyShell nav={Boolean(data?.elder)} elderId={data?.elder?.id}>
-        <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 lg:py-8">
+        <main className="flex w-full flex-1 flex-col gap-6 px-4 py-6 sm:px-6 lg:px-10 lg:py-8 2xl:px-14">
           {data?.elder ? (
             <Daily data={data} elder={data.elder} />
           ) : (
@@ -196,7 +196,7 @@ function Daily({ data, elder }: { data: FamilyDaily; elder: NonNullable<FamilyDa
       </div>
 
       {/* ------------------------------------------------------------ week */}
-      <section aria-label="เลือกวัน" className="rounded-3xl border border-slate-200 px-2 pt-2 pb-3">
+      <section aria-label="เลือกวัน" className="border-y border-slate-200 py-3">
         <div className="flex items-center justify-between">
           <Link
             href={href(shift(day, -7))}
@@ -260,11 +260,10 @@ function Daily({ data, elder }: { data: FamilyDaily; elder: NonNullable<FamilyDa
       </section>
 
       {/* ------------------------------------------------------------ the day */}
-      <article
-        aria-labelledby="family-day"
-        className="overflow-hidden rounded-3xl border border-slate-200"
-      >
-        <header className={`flex items-center justify-between gap-3 px-5 py-4 ${look.chip}`}>
+      <article aria-labelledby="family-day" className="flex flex-col">
+        <header
+          className={`flex items-center justify-between gap-3 rounded-2xl px-5 py-4 ${look.chip}`}
+        >
           <h2 id="family-day" className="m-0 flex flex-col text-[18px] font-bold leading-snug">
             {day === today && <span className="text-[13px] font-semibold opacity-80">วันนี้</span>}
             <span>
@@ -277,14 +276,14 @@ function Daily({ data, elder }: { data: FamilyDaily; elder: NonNullable<FamilyDa
         </header>
 
         {main === null ? (
-          <div className="flex items-center gap-4 px-5 py-6">
+          <div className="flex items-center gap-4 px-1 py-6">
             <Mascot pose="happy" className="h-16 w-auto shrink-0" />
             <p className="m-0 text-[16px] text-ink">
               {day === today ? `วันนี้น้องหลานยังไม่ได้โทรหา${elder.name}` : `วันนั้นไม่มีสายของ${elder.name}`}
             </p>
           </div>
         ) : (
-          <div className="flex flex-col gap-4 px-5 py-5">
+          <div className="flex flex-col gap-4 px-1 py-5">
             <dl className="m-0 grid grid-cols-3 gap-2">
               <Fact icon={Clock} label="เวลาโทร" value={`${formatThaiTime(main.started_at)} น.`} />
               <Fact icon={Timer} label="คุยนาน" value={minutes(main)} />

@@ -9,15 +9,12 @@
 // elder, and only what the family may see (no reasons, quotes, mood, follow-up log).
 import {
   Bot,
-  Brain,
   CalendarClock,
-  CalendarDays,
   ChevronRight,
   MessageCircleHeart,
   Phone,
   PhoneCall,
   Pill,
-  Settings,
   ShieldCheck,
   Users,
   type LucideIcon,
@@ -126,7 +123,7 @@ export default async function FamilyPage({
       className={`theme-console ${jakarta.variable} ${sarabun.variable} flex min-h-screen flex-col bg-white text-ink antialiased`}
     >
       <FamilyShell nav={Boolean(data && picked)} elderId={picked?.elder.id}>
-        <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
+        <main className="flex w-full flex-1 flex-col gap-6 px-4 py-6 sm:px-6 lg:px-10 lg:py-8 2xl:px-14">
           {data && data.elders.length > 1 && (
             <nav aria-label="เลือกผู้สูงอายุ" className="flex flex-wrap gap-2">
               {data.elders.map((e) => {
@@ -416,18 +413,13 @@ function ElderView({
             <AskQuestion elderId={elder.id} elderName={elder.name} today={question} />
           </div>
 
-          <SideCard icon={Users} title="สำหรับครอบครัว">
-            <ul className="m-0 list-none divide-y divide-line overflow-hidden rounded-2xl border border-line p-0">
-              <Action href={`/family/daily?${q}`} icon={CalendarDays} label="สรุปรายวัน" />
-              <Action href={`/family/memories?${q}`} icon={Brain} label="น้องหลานจำอะไรได้บ้าง" />
-              <Action
-                href={`/family/settings?${q}`}
-                icon={Settings}
-                label="ตั้งค่าการแจ้งเตือนและน้องหลาน"
-              />
-              <Action href={`tel:${elder.phone}`} icon={Phone} label={`โทรหา${elder.name}`} />
-            </ul>
-          </SideCard>
+          {/* the other family pages are in the menu; calling is an action, so it stays here */}
+          <a
+            href={`tel:${elder.phone}`}
+            className="flex min-h-14 items-center justify-center gap-2.5 rounded-2xl bg-brand-600 px-5 text-[18px] font-bold text-white shadow-[0_10px_24px_rgba(215,25,32,.22)] transition hover:bg-brand-900"
+          >
+            <Phone aria-hidden className="size-5" /> โทรหา{elder.name}
+          </a>
 
           <SideCard icon={CalendarClock} title="ข้อมูลการดูแล">
             <ul className="m-0 flex list-none flex-col gap-2 p-0">
@@ -608,24 +600,6 @@ function TrendStrip({ data, q, shown }: { data: FamilyElder; q: string; shown: s
         </li>
       </ul>
     </section>
-  );
-}
-
-function Action({ href, icon: I, label }: { href: string; icon: LucideIcon; label: string }) {
-  return (
-    <li>
-      <a
-        href={href}
-        className="group flex min-h-12 items-center gap-3 px-4 py-2.5 font-semibold text-ink transition hover:bg-slate-50"
-      >
-        <I aria-hidden className="size-5 shrink-0 text-brand-600" />
-        <span className="flex-1">{label}</span>
-        <ChevronRight
-          aria-hidden
-          className="size-4 shrink-0 text-ink/30 transition group-hover:translate-x-0.5"
-        />
-      </a>
-    </li>
   );
 }
 
