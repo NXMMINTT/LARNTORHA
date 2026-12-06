@@ -559,7 +559,8 @@ def test_resolve_and_daily(env: dict[str, Any]) -> None:
     rows = c.get("/v1/osm/dashboard", headers=h).json()["rows"]
     assert rows[0]["resolved"] is True
     daily = c.get("/v1/osm/elders/eld_somchai/daily?days=14", headers=h).json()
-    assert len(daily["days"]) == 14
+    # the seed skips today before 10:00 Bangkok (its last call is yesterday's): 13 or 14 days
+    assert len(daily["days"]) in (13, 14)
     assert daily["days"][0]["risk_level"] == "red"
     digest = c.get("/v1/osm/daily-digest", headers=h).json()
     assert digest["visit_first"][0]["status"] in ("yellow", "unreachable")

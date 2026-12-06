@@ -83,6 +83,16 @@ const dayOfMonth = new Intl.DateTimeFormat("th-TH", { day: "numeric", timeZone: 
 
 // ------------------------------------------------------------------ page
 
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  try {
+    const { elder } = await getElderDaily(id, 1);
+    return { title: `${elder.name} · สรุปการโทรรายวัน` };
+  } catch {
+    return { title: "สรุปการโทรรายวัน" };
+  }
+}
+
 export default async function ElderDailyPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   let data;
@@ -148,7 +158,7 @@ export default async function ElderDailyPage({ params }: { params: Promise<{ id:
               <span className="flex items-center gap-1.5">
                 <PhoneCall aria-hidden className="size-4 text-brand-600" />
                 {latest
-                  ? `สายล่าสุด ${formatThaiWeekday(latest.started_at)} ${formatThaiDate(latest.started_at)} ${formatThaiTime(latest.started_at)} น.`
+                  ? `วันล่าสุดที่มีสาย ${formatThaiWeekday(latest.started_at)} ${formatThaiDate(latest.started_at)} · สายเด่น ${formatThaiTime(latest.started_at)} น.`
                   : "ยังไม่มีสายแรก"}
               </span>
               {latest?.mood && (
@@ -157,7 +167,7 @@ export default async function ElderDailyPage({ params }: { params: Promise<{ id:
                     const M = MOOD[latest.mood].icon;
                     return <M aria-hidden className="size-4 text-brand-600" />;
                   })()}
-                  อารมณ์ในสายล่าสุด: {MOOD[latest.mood].label}
+                  อารมณ์ในวันล่าสุด: {MOOD[latest.mood].label}
                 </span>
               )}
             </p>

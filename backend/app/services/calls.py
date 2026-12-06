@@ -114,7 +114,7 @@ def _context(deps: Deps, elder: Elder, now: datetime | None = None) -> AnalysisC
         age=elder.age,
         medications=[m.name for m in elder.medications],
         recent_topics=topics[:5],
-        consent_2q=elder.consents.screening_2q,
+        consent_2q=elder.consents.screening_2q and elder.consents.voice_confirmed_at is not None,
         history=history_lines(calls),
         family_question=question,
         gender=gender_for(deps, elder.id),
@@ -223,7 +223,7 @@ def process_call(deps: Deps, req: CallIn, now: datetime | None = None) -> dict[s
     if not repo.put_call_if_absent(call):
         return {"ok": True, "duplicate": True}
 
-    # 4a. transcript for the อสม. to read back (§5A.6): every call, when enabled and with consent (1).
+    # 4a. transcript for the อสม. to read back (§5A.6): every call, when enabled + consent (1).
     if s.retain_transcript_days > 0 and turns and elder.consents.record_conversation:
         ttl = int((now + timedelta(days=s.retain_transcript_days)).timestamp())
         repo.put_transcript(elder.id, call.id, list(turns), ttl)

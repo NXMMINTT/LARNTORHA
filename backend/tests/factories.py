@@ -63,6 +63,7 @@ def elder(**kw: Any) -> Elder:
         osm_share=kw.pop("osm_share", True),
         screening_2q=kw.pop("screening_2q", True),
         given_at=NOW,
+        voice_confirmed_at=kw.pop("voice_confirmed_at", NOW),
     )
     base: dict[str, Any] = {
         "id": "eld_x",

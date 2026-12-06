@@ -18,6 +18,8 @@ import { getMe } from "@/lib/api";
 
 import { createLineLinkCodeAction } from "../actions";
 
+export const metadata = { title: "ตั้งค่า / เชื่อม LINE" };
+
 const LINE_OA_URL = process.env.NEXT_PUBLIC_LINE_OA_URL ?? null;
 const card = "flex flex-col gap-4 rounded-2xl border border-line bg-white p-5 sm:p-6";
 const codeTile =

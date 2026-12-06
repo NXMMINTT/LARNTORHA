@@ -64,6 +64,8 @@ const JUMPS: [string, string][] = [
 const section = "scroll-mt-24 border-t border-slate-200 pt-6";
 const h2 = "m-0 flex items-center gap-2 text-[20px] font-bold text-ink";
 
+export const metadata = { title: "คู่มือ อสม." };
+
 export default function GuidePage() {
   return (
     <div className="flex w-full flex-col gap-8 px-4 py-6 sm:px-6 lg:px-10 lg:py-8 2xl:px-14">

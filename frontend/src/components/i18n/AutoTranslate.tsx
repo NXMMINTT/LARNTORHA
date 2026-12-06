@@ -13,17 +13,24 @@ const ATTRS = ["placeholder", "aria-label", "title", "alt"] as const;
 
 type Dict = Record<string, string>;
 
+// Thai dates carry the Buddhist-era year (2569); English readers get the Gregorian one (2026).
+export const toGregorian = (v: string) =>
+  v.replace(/\b25(\d\d)\b/g, (_, yy: string) => String(2500 + Number(yy) - 543));
+
 export function translate(text: string, dict: Dict, pieces: [string, string][]): string | null {
   const t = text.replace(/\s+/g, " ").trim();
   if (!t || !THAI.test(t)) return null;
   const exact = dict[t];
-  if (exact !== undefined) return text.replace(t, exact);
+  if (exact !== undefined) return text.replace(t, toGregorian(exact));
   let out = t;
   for (const [th, en] of pieces) {
     if (out.includes(th)) out = out.split(th).join(en);
     if (!THAI.test(out)) break;
   }
-  return THAI.test(out) ? null : text.replace(t, out.replace(/\s+/g, " ").trim());
+  if (THAI.test(out)) return null;
+  // English readers get the Gregorian year (the Thai dates are formatted in the Buddhist era)
+  out = toGregorian(out);
+  return text.replace(t, out.replace(/\s+/g, " ").trim());
 }
 
 export function piecesOf(dict: Dict): [string, string][] {

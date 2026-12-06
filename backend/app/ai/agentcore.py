@@ -61,8 +61,9 @@ def session_id(elder_id: str) -> str:
 
 
 def two_q_due(elder: Elder, calls: list[CallResult], tasks: list[NineQTask], now: datetime) -> bool:
-    """Screen at most weekly, only with consent (4), and not while a 9Q follow-up is open."""
-    if not elder.consents.screening_2q or tasks:
+    """Screen at most weekly, only with consent (4) already confirmed by voice (6 Dec QA: an
+    elder still waiting to confirm is never asked 2Q), and not while a 9Q follow-up is open."""
+    if not elder.consents.screening_2q or elder.consents.voice_confirmed_at is None or tasks:
         return False
     asked = [c.started_at for c in calls if c.analysis and c.analysis.two_q != "not_asked"]
     return not asked or now - max(asked) >= timedelta(days=TWO_Q_EVERY_DAYS)

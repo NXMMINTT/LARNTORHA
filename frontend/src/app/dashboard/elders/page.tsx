@@ -128,7 +128,7 @@ export default async function EldersPage({
       >
         <StatCard
           href={href("all")}
-          label="โทรทั้งหมด"
+          label="ทั้งหมด (คน)"
           value={called}
           icon={Phone}
           circle="bg-ink"

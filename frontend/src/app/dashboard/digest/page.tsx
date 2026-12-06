@@ -183,7 +183,7 @@ export default async function DigestPage({
               <span className="flex size-6 items-center justify-center rounded-full bg-ink text-white">
                 <Phone aria-hidden className="size-3.5" strokeWidth={2.5} />
               </span>
-              โทรทั้งหมด
+              คุยแล้ว (คน)
             </span>
             <span className="text-[30px] font-extrabold leading-none tabular-nums text-ink">
               {digest.total_calls}

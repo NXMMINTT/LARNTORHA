@@ -382,7 +382,7 @@ transcript → red_flags (กฎ) ─┐
 
 ```python
 Plan = Literal["light", "standard", "premium"]
-# light ฿199 (3 ครั้ง/สัปดาห์) · standard ฿299 (วันเว้นวัน) · premium ฿699–799 (ทุกวัน 5 นาที)
+# light ฿199 (3 ครั้ง/สัปดาห์) · standard ฿299 (วันเว้นวัน) · premium ฿499 (ทุกวัน 5 นาที)
 
 class Osm:                      # อสม.
     id: str                     # "osm_<20 hex>"

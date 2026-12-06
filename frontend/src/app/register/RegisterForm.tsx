@@ -270,7 +270,7 @@ export function RegisterForm({ lineOaUrl }: { lineOaUrl: string | null }) {
                   active={step === 0}
                   dir={dir}
                   title="ข้อมูลผู้สูงอายุ"
-                  note="น้องหลานจะเรียกชื่อนี้ตอนทักทาย และเข้าใจภาษาถิ่นเหนือ อีสาน และใต้"
+                  note="น้องหลานจะเรียกชื่อนี้ตอนทักทาย และเข้าใจคำถิ่นที่พบบ่อย ถ้าฟังไม่ชัดจะถามซ้ำ"
                 >
                   <div className="grid grid-cols-1 gap-5 sm:grid-cols-[1fr_140px]">
                     <F

@@ -301,7 +301,15 @@ h1 strong { color: var(--red); }
 }
 .slide-dot.active { width: 31px; border-radius: 999px; background: var(--red); }
 
+.video-section { padding: 80px 20px 0; background: #fff; }
+.video-card { max-width: 960px; margin: 0 auto; text-align: center; }
+.video-card .kicker { color: var(--red-dark); }
+.video-card h2 { margin: 6px 0 22px; }
+.video-card video { width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 22px; box-shadow: 0 18px 40px rgba(60, 0, 0, 0.18); }
+.video-note { margin: 14px 0 0; font-size: 16px; }
+.video-note a { color: var(--red-dark); font-weight: 600; }
 .demo-section { padding: 96px 20px; background: #fff; }
+.login-ticket dd.pw-note { font-family: inherit; font-size: 15px; font-weight: 600; text-align: right; }
 .demo-card {
   width: min(1120px, 100%);
   margin: 0 auto;

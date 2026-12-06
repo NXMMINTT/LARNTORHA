@@ -88,6 +88,8 @@ function Kpi({
   );
 }
 
+export const metadata = { title: "ภาพรวมวันนี้" };
+
 export default async function DashboardPage() {
   const [me, data, digest, weekly, consent] = await Promise.all([
     getMe(),

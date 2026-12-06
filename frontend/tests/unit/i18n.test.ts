@@ -15,6 +15,10 @@ describe("translate", () => {
   it("leaves a sentence alone unless it translates completely (AI text stays Thai)", () => {
     expect(translate("วันนี้ยายกินยาแล้วครับ", dict, pieces)).toBeNull();
   });
+  it("shows the Gregorian year in English (2569 becomes 2026)", () => {
+    expect(translate("รับสาย 5 2569", dict, pieces)).toBe("Answer 5 2026");
+    expect(translate("รับสาย 12569", dict, pieces)).toBe("Answer 12569");
+  });
   it("ignores text without Thai", () => {
     expect(translate("LarnTorHa 1669", dict, pieces)).toBeNull();
   });

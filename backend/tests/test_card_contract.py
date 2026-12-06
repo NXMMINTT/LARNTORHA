@@ -158,6 +158,7 @@ def test_scenario_card_pipeline(case: dict[str, Any], contract_env: tuple[Deps, 
     deps, elder = contract_env
     store = deps.repo
     elder.consents.screening_2q = case["context"]["consent_2q"]
+    elder.consents.voice_confirmed_at = NOW  # 2Q is only asked after the voice confirmation
     store.update_elder_consents(elder)
     for n, previous in enumerate(case["context"]["prior_calls"], 1):
         at = NOW - timedelta(days=n)

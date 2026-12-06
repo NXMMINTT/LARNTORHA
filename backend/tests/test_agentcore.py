@@ -376,6 +376,8 @@ def test_two_q_is_due_weekly_with_consent_and_no_open_task() -> None:
     assert two_q_due(e, [old], [], f.NOW)
     assert not two_q_due(e, [], [f.task()], f.NOW)
     assert not two_q_due(f.elder(screening_2q=False), [], [], f.NOW)
+    # 6 Dec QA: nobody still waiting to confirm by voice is asked 2Q
+    assert not two_q_due(f.elder(voice_confirmed_at=None), [], [], f.NOW)
 
 
 def test_profile_has_times_topics_and_first_call() -> None:
