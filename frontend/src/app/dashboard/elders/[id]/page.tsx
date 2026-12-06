@@ -41,7 +41,6 @@ import { PLANS } from "@/lib/constants";
 import { bangkokDateKey, formatThaiDate, formatThaiTime, formatThaiWeekday } from "@/lib/format";
 import type { DailyEntry, ElderStatus, Mood } from "@/lib/types";
 
-export const metadata: Metadata = { title: "สรุปการโทรรายวัน", robots: { index: false } };
 
 const MOOD: Record<Mood, { label: string; icon: LucideIcon }> = {
   good: { label: "อารมณ์ดี", icon: Smile },
@@ -83,13 +82,17 @@ const dayOfMonth = new Intl.DateTimeFormat("th-TH", { day: "numeric", timeZone: 
 
 // ------------------------------------------------------------------ page
 
-export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
   const { id } = await params;
   try {
     const { elder } = await getElderDaily(id, 1);
-    return { title: `${elder.name} · สรุปการโทรรายวัน` };
+    return { title: `${elder.name} · สรุปการโทรรายวัน`, robots: { index: false } };
   } catch {
-    return { title: "สรุปการโทรรายวัน" };
+    return { title: "สรุปการโทรรายวัน", robots: { index: false } };
   }
 }
 
